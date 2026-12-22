@@ -1,0 +1,179 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>IRONFRAME · 기체 격납고</title>
+<link rel="stylesheet" href="style.css">
+<header><strong><i>///</i> IRONFRAME</strong><span>기체 격납고</span><button id="load">사진 기체 불러오기</button></header>
+<main><section id="stage"><canvas id="view"></canvas><div id="bay"><div class="rings"></div><div class="deck"></div><div id="tag"><small id="kind">ARMOR UNIT</small><h1 id="unit">IRIS–02</h1></div></div>
+<canvas id="actor"></canvas><div id="motion" role="group" aria-label="동작 미리보기"><button data-move="idle" aria-pressed="true">대기</button><button data-move="walk" aria-pressed="false">걷기</button><button data-move="run" aria-pressed="false">달리기</button><button data-move="turn" aria-pressed="false">전환</button><button data-move="stop" aria-pressed="false">급정지</button><button data-move="back" aria-pressed="false">후진</button><button data-move="jump" aria-pressed="false">점프</button><button data-move="boost" aria-pressed="false">부스트</button><button data-move="air" aria-pressed="false">공중</button><button data-move="shoot" aria-pressed="false">사격</button><button data-move="slash" aria-pressed="false">참격</button><button data-move="punch" aria-pressed="false">주먹</button><button data-move="kick" aria-pressed="false">발차기</button><button data-move="guard" aria-pressed="false">방어</button><button data-move="hit" aria-pressed="false">피격</button><button data-move="fall" aria-pressed="false">넘어짐</button><button data-move="break" aria-pressed="false">파괴</button></div><nav><button id="prev" aria-label="이전 방향">‹</button><span id="dir">앞 대각선</span><button id="next" aria-label="다음 방향">›</button></nav>
+<output id="fps" hidden></output><div id="hud" hidden><div class="row"><progress id="hp" max="100" value="100"></progress><b id="score"></b><button id="exit">격납고</button></div><div id="pad"><div id="nub"></div></div><div id="actions"><button data-key="KeyQ">후진</button><button data-key="KeyL">방어</button><button data-key="KeyE">점프</button><button data-key="KeyJ">주먹</button><button data-key="KeyK">발차기</button><button id="blade">참격</button><button id="boost">부스트</button></div><div id="tip">WASD 이동 · Shift 걷기 · Q 후진 · E 점프 · Space 부스트 · J 주먹 · K 발차기 · L 방어 · F 참격</div></div>
+<div id="result" hidden><h2 id="out"></h2><button id="retry" class="hot">재도전</button> <button id="back">격납고</button></div></section>
+<article><div id="quickStart"><button class="hot" id="openScan">사진으로 자동 조립</button>
+<button id="upperOpen">사진에서 머리·가슴 교체</button>
+<p>전신 조립은 정면과 윗면이 필수야. 나머지 7방향을 더하면 가려진 부품도 보완할 수 있어. 흰 장갑이 사라지면 배경 제거 값을 낮춰 줘.</p></div><div id="fleet"><small>기체 선택</small>
+<div class="row"><button id="iris" aria-pressed="true">IRIS–02</button><button id="red" aria-pressed="false">RED–01</button><button id="work" aria-pressed="false">내 조립기</button></div>
+<div id="bench" hidden>
+<div class="row"><small>ARMOR LAB</small><button id="undoArmor">실행 취소</button><button id="resetArmor">부품 초기화</button></div>
+<button id="meshSwitch" hidden aria-pressed="false">입체 장갑 3D</button>
+<div id="comparison" hidden>
+<button id="overlay" aria-pressed="false">원본 겹치기</button>
+<div class="row" hidden><span>원본 농도</span><input id="opacity" aria-label="원본 농도" type="range" min="0" max="100" value="45"><output id="opacityVal">45%</output></div>
+</div>
+<button hidden id="jointOpen">관절 동작 확인 <span>장갑 간격 조정</span></button>
+<button hidden id="volumeOpen">머리·가슴 입체 조정 <span>360°</span></button>
+<details id="sizing" hidden><summary>기체 골격 조절</summary><label id="multiRow" hidden><input type="checkbox" id="multiFit"> 다방향 입체 보정</label><small id="multiHint" hidden></small><label id="limbLockRow" hidden><input type="checkbox" id="limbLock"> 팔다리 길이 고정</label><div id="skeletonFit"></div><button id="fitReset">자동 측정값 복원</button></details>
+<div class="row" id="shapes"><span>장갑 폭</span><button data-width="85">경량</button><button data-width="100">표준</button><button data-width="125">중장갑</button></div>
+<div class="row"><select id="piece" aria-label="외장 부품"></select><select id="mountSide" aria-label="장착 위치"><option value="">양쪽</option><option value="1">왼쪽</option><option value="-1">오른쪽</option></select><select id="series" aria-label="부품 종류"><option value="iris">IRIS</option><option value="red">RED</option><option value="off">해제</option></select></div>
+<small hidden id="sourceStatus"></small><select hidden id="partForm" aria-label="부품 입체 구조"></select>
+<div class="row" id="fixPlate" hidden><button id="copyPlate">반대쪽 외형 복사</button><button id="resolved">확인 완료</button></div>
+<div class="row" id="paints"><input id="dye" type="color" aria-label="도색 선택"><button id="plain">원색</button></div>
+<div id="adjust"></div>
+<div id="viewLabel">사진 방향 <span id="viewCount"></span></div>
+<div id="armorViews" role="group" aria-label="장갑 사진 방향"></div>
+<div id="outlineState" hidden><span>사진 윤곽 장착 중</span><button id="clearOutline">이 방향 해제</button></div>
+<div class="row"><button id="decal">사진으로 부품 만들기</button><button id="removeTex">사진 제거</button></div>
+<details id="chainBay" hidden><summary>자유 관절 편집 <span id="chainCount"></span></summary>
+<p>부품 사진을 추가하거나 분리한 장비를 옮겨 와. 3D 조립기와 훈련에서 움직임을 확인할 수 있어.</p>
+<input type="file" hidden id="chainFile" accept="image/*">
+<button id="chainUpload">＋ 부품 사진 추가</button>
+<div class="row" id="chainImport"><select id="chainGear" aria-label="옮겨 올 장비"></select><button id="chainMove">관절로 전환</button></div>
+<div id="chainForm" hidden>
+<div class="row"><select id="chainPart" aria-label="편집할 관절"></select><button id="chainCopy">복제</button></div>
+<label>부품 이름<input id="chainTitle" maxlength="24" autocomplete="off"></label>
+<label>연결 대상<select id="chainParent"></select></label>
+<div class="row" id="chainPoints"><button id="chainPivot" aria-pressed="true">회전 중심</button><button id="chainTip" aria-pressed="false">다음 연결점</button></div>
+<canvas id="chainMap" width="560" height="350" aria-label="부품 위에서 회전 중심과 다음 연결점을 지정"></canvas>
+<small>바꿀 점을 고르고 사진을 눌러 줘. 다음 부품의 연결 대상으로 이 부품을 고르면 파란 점에 이어져.</small>
+<label>회전축<select id="chainAxis"><option value="z">정면에서 좌우로</option><option value="x">옆에서 앞뒤로</option><option value="y">위에서 좌우로</option></select></label>
+<label>연동 동작<select id="chainMotion"><option value="fixed">고정</option><option value="sway">흔들림</option><option value="stride">보행</option><option value="wing">비행·부스트</option><option value="strike">주먹·참격</option><option value="fire">조준·사격</option><option value="guard">방어</option></select></label>
+<div id="chainFields"></div>
+<button id="chainRemove">부품 삭제</button>
+</div></details>
+<details id="gearBay" hidden><summary>독립 장비 장착 <span id="gearCount"></span></summary>
+<small>무기·방패·날개·포드만 보이는 사진을 골라 줘. 선택한 관절과 함께 움직여. 장비는 3D 외형에만 적용돼.</small>
+<div class="row"><select id="gearMount" aria-label="장비 위치"><option value="chest">등 중앙</option><option value="back1">등 왼쪽</option><option value="back-1">등 오른쪽</option><option value="cap1">왼쪽 어깨</option><option value="cap-1">오른쪽 어깨</option><option value="lower1">왼쪽 팔</option><option value="lower-1">오른쪽 팔</option><option value="wing1">왼쪽 날개</option><option value="wing-1">오른쪽 날개</option><option value="fist1">왼손 무기</option><option value="fist-1">오른손 무기</option></select><button id="gearLoad">장비 사진</button></div>
+<input id="gearFile" type="file" accept="image/*" hidden>
+<div id="gearTune" hidden>
+<small>손잡이나 날개 뿌리를 눌러 회전 중심을 정해 줘. 초록색 원이 관절에 고정돼.</small>
+<canvas id="gearMap" width="560" height="300" style="width:100%;background:#18292c;border-radius:10px;cursor:crosshair"></canvas>
+<button id="gearReset">회전 중심 초기화</button>
+<div id="wingTune" hidden><label>부스트 전개각<input type="range" id="deployGear" min="-90" max="90"><output></output></label></div>
+<select id="gearAnchor" aria-label="장비 고정 위치"><option value="auto">자동</option><option value="back">등에 고정</option><option value="shoulder">어깨와 함께 움직임</option></select>
+<label>좌우<input type="range" id="shiftGear" min="-220" max="220"><output></output></label>
+<label>앞뒤<input type="range" id="depthGear" min="-180" max="180"><output></output></label><label>길이<input type="range" id="sizeGear" min="65" max="800"><output></output></label><label>각도<input type="range" id="angleGear" min="-180" max="180"><output></output></label><label>상하<input type="range" id="liftGear" min="-280" max="280"><output></output></label><button id="gearRemove">장비 해제</button></div></details>
+<div class="row"><select id="garageSlot" aria-label="저장 위치"><option value="1">1호기</option><option value="2">2호기</option><option value="3">3호기</option><option value="4">4호기</option><option value="5">5호기</option></select><button id="storeArmor">조립 저장</button><button id="readArmor">조립 불러오기</button></div>
+<details id="audit" hidden><summary>8방향 외형 비교</summary><p>수정 전에 기준을 저장해 줘. 선택한 호기마다 대기 자세 8장을 따로 보관해. 조립 저장과는 별개야.</p><div class="row"><button id="auditSave">비교 기준 저장</button><button id="auditCompare">현재와 비교</button></div><p id="auditStatus" role="status"></p><div id="auditGrid"></div></details>
+<div id="reviewParts" hidden><small>미검출 및 보완 부품 · 눌러서 확인</small><div></div></div>
+<div id="feedback" role="status"></div></div>
+<button id="demo" class="hot">IRIS–02로 훈련하기</button></div><details id="legacy"><summary>기존 사진 기체 · 수동 관절 편집</summary><div class="row"><h2>사진 관절 등록</h2><b id="count"></b></div>
+<div class="kitbox">
+<small>01　/　SKELETON</small><h3>관절용 사진</h3>
+<p>정면에서 양팔을 옆으로 뻗고 다리를 벌려 촬영해 줘. 단색 배경에 손끝과 발끝까지 담으면 좋아.</p>
+<div class="row"><label class="upload" id="uploadRig"><span id="rigLabel">＋ 펼친 사진 선택</span><input id="spread" type="file" accept="image/*"></label><button id="sample">예시 체험</button></div>
+<div id="baseTools" hidden><img id="thumb" alt="관절용 기체"><div><b id="kitState"></b><div class="row"><button id="bg">배경 편집</button><button id="bones">관절 · 분리</button></div></div></div>
+</div>
+<small>02　/　VIEWS</small><h3>방향별 사진</h3>
+<p>각 사진을 눌러 ‘관절 연결’을 마치면 해당 방향에 적용돼. 연결하지 않은 방향은 관절용 사진을 사용해.</p>
+<label class="upload">＋　사진 여러 장 선택<input id="batch" type="file" multiple accept="image/*"></label>
+<div id="slots"></div><p class="note">✓ 관절 연결 완료 · 한 장씩 칸을 누르거나 빈칸 순서대로 여러 장을 등록해 줘.</p>
+<div id="msg" role="status"></div><div class="row"><button id="save" disabled>기체 저장</button><button id="build" class="hot" disabled>내 기체로 출격</button></div>
+
+</details><div class="row" id="performance"><span>화질</span><select id="quality" aria-label="화질"><option value="auto">자동 조절</option><option value="eco">절전</option><option value="high">고화질</option></select><button id="stats" aria-pressed="false">FPS 표시</button></div>
+<details><summary>촬영 및 조작 안내</summary><p>기체와 색이 다른 단색 배경에서 발끝까지 나오게 찍어 줘. 대각선 포함 45°씩 돌려 촬영하고 투명 PNG도 사용할 수 있어. 사진 선택이 안 열리면 Chrome이나 Safari에서 직접 열어 줘.</p><p>스틱을 살짝 밀면 걷고 끝까지 밀면 달려. 화면을 끌어 시점을 돌리고 왼쪽 스틱으로 이동해. 가까운 적을 자동 사격하고 참격으로 주변 적을 공격해. 후진과 방어를 누르는 동안 가까운 적을 바라봐. 점프 중 부스트를 누르면 공중에서 가속해. 기체는 이 브라우저에 한 대만 저장돼.</p></details>
+</article></main>
+<dialog id="autoBuild">
+<div class="row"><h3>사진으로 자동 조립</h3><button id="cancelScan">취소</button></div>
+<select id="scanMode" aria-label="조립 방식"><option value="all">전신 사진 · 사진 장갑 3D 조립</option><option value="parts">전신 사진 · 선택 부품 교체</option><option value="single">부품 단독 사진 · 한 종류 교체</option></select>
+<div id="buildType"><details><summary>부품 분리 방식 조정</summary><p>사진에서 부품 경계를 찾는 방식만 골라 줘. 미검출 부품은 자동 복사하지 않아. 조립 전 부품별 사진을 확인해 줘.</p><select id="armorType" aria-label="부품 분리 방식"><option value="auto">자동 분리 · 사진 외형 유지</option><option value="basic">일반형</option><option value="round">둥근 단안형</option><option value="heavy">대형 각진 장갑형</option><option value="orb">원형 코어형</option><option value="long">장거리 포드형</option><option value="curved">대형 어깨 · 곡면형</option></select></details><p id="topStatus" aria-live="polite"></p></div>
+<div id="partPicker" hidden>
+<div id="partGroups"></div><div id="partList"></div>
+<div class="row"><select id="onePart" aria-label="사진 속 부품"></select><select id="scanSide" aria-label="교체 위치"><option value="0">양쪽</option><option value="1">왼쪽</option><option value="-1">오른쪽</option></select></div>
+</div>
+<div id="scanViews" role="group" aria-label="자동 조립 사진 방향"></div>
+<div class="row"><label class="upload" id="chooseView">정면 선택<input type="file" id="scanInput" accept="image/*"></label><button id="useSlot" hidden>등록 사진 사용</button><button id="dropView" hidden>제외</button></div>
+<div id="topTools" hidden><div class="row"><label for="topFacing">기체 앞쪽</label><select id="topFacing"><option value="up">사진 위 ↑</option><option value="down">사진 아래 ↓</option></select></div><label><input type="checkbox" id="topClean" checked> 책상 배경 보정</label></div>
+<label hidden id="restoreLabel"><input type="checkbox" id="restorePanel"> 배경색과 비슷한 장갑 내부 복원</label>
+<label hidden id="scanCut">배경 제거<input type="range" min="5" max="115" id="scanThreshold"><output id="cutValue"></output></label>
+<label id="snapLabel" hidden><input type="checkbox" id="snapEdges" checked> 장갑 경계 자동 보정 <small id="snapCount"></small></label>
+<div id="gearChoice" hidden><label><input id="takeGear" type="checkbox" checked>표시한 장비 분리 장착</label><small>장비 정밀 분리로 손·팔·어깨·등에 따로 장착할 수 있어. 정밀 선택을 시작하면 자동 사각형 대신 직접 고른 영역만 사용해.</small></div>
+<div id="maskBar" hidden><select id="maskMode" aria-label="정면 편집 도구"><option value="joints">관절 조절</option><option value="region">장비 정밀 분리</option><option value="trace-head">머리 윤곽 지정</option><option value="trace-chest">가슴 윤곽 지정</option><option value="trace-cap1">왼쪽 어깨 윤곽 지정</option><option value="trace-cap-1">오른쪽 어깨 윤곽 지정</option><option value="paint">장갑 복원</option><option value="erase">배경 지우기</option><option value="cap1">왼쪽 장비 지정</option><option value="cap-1">오른쪽 장비 지정</option></select><button id="maskUndo">실행 취소</button><button id="clearGear" hidden>영역 해제</button><input hidden type="range" min="2" max="25" value="8" id="maskWidth" aria-label="브러시 반경"></div>
+<div id="regionBar" hidden>
+<div class="row"><select id="regionMount" aria-label="분리할 장비 위치"><option value="lower1">왼팔</option><option value="lower-1">오른팔</option><option value="cap1">왼쪽 어깨</option><option value="cap-1">오른쪽 어깨</option><option value="back1">등 왼쪽</option><option value="back-1">등 오른쪽</option><option value="chest">등 중앙</option><option value="wing1">왼쪽 날개</option><option value="wing-1">오른쪽 날개</option><option value="fist1">왼손 무기</option><option value="fist-1">오른손 무기</option></select>
+<select id="regionAction" aria-label="장비 선택 도구"><option value="grow">색상 선택</option><option value="add">브러시로 추가</option><option value="subtract">브러시로 빼기</option></select></div>
+<label id="regionLevel">색상 허용 범위<input type="range" id="regionTol" min="5" max="120" value="38"><output id="regionVal">38</output></label>
+<small id="regionSummary"></small></div>
+<canvas id="guide" hidden></canvas>
+<p id="guideHelp" hidden>주황색 점을 위아래로 끌어 손목 경계를 맞춰 줘. 골반 점은 중심을, 어깨 점은 폭을 조절해.</p>
+<p id="scanInfo" role="status"></p>
+<div class="row" id="optional"><span>추가 부품</span><label><input type="checkbox" id="takePack" checked> 날개·꼬리</label><label><input type="checkbox" id="takeBlade" checked> 검</label></div>
+<button id="checkCrops" hidden>부품별 사진 확인</button>
+<div id="cropList" hidden></div>
+<button id="assembleNow" class="hot" disabled>내 조립기로 만들기</button>
+</dialog>
+<dialog id="texture">
+<div class="row"><b id="texName"></b><button id="dismiss">닫기</button></div>
+<div class="row"><label>사진 선택<input type="file" accept="image/*" id="sourcePic"></label><button id="testPic">예시 사진</button></div>
+<button id="useLinked" hidden>등록된 방향 사진 가져오기</button><p>확대 후 이동을 켜고 사진을 끌어 줘. 이동을 끄면 영역을 선택할 수 있어. 장착 크기는 조립 메뉴에서 조절해.</p>
+<canvas id="crop" hidden></canvas>
+<div id="shapeTools" hidden>
+<div class="row"><input id="cleanPart" type="checkbox" checked aria-label="주변 부품 제외"><label for="cleanPart" id="cleanText">주변 부품 제외</label></div>
+<div class="row"><span>배경 제거</span><input id="cutLevel" type="range" min="0" max="150" aria-label="배경 제거 강도" value="43"><output id="levelText">43</output></div>
+<div class="row"><button id="multiShape">여러 부품 추출</button><button id="editShape">윤곽 다듬기</button><button id="mountShape" class="hot">형태 적용</button></div>
+</div>
+<div id="retouch" hidden>
+<div class="row"><button id="byBrush">브러시</button><button id="byColor">같은 색 선택</button></div>
+<p id="paintHint">밝은 부분이 장갑이 돼. 빠진 곳은 복원하고 주변 부품은 지워 줘.</p>
+<canvas id="detail"></canvas>
+<div class="row"><button id="trim">지우기</button><button id="include">복원</button><button id="undoTrim">되돌리기</button></div>
+<div class="row" id="colorRange" hidden>색 허용치<input id="similarity" type="range" min="8" max="105" value="38" aria-label="색 허용치"></div>
+<div class="row" id="brushSize">붓 크기<input type="range" id="penSize" aria-label="윤곽 붓 크기" min="1" max="18" value="6"></div>
+<div class="row"><button id="reselect">영역 다시 선택</button><button class="hot" id="useTrim">다듬은 형태 적용</button></div>
+</div>
+<div id="suggestions" class="row"></div><div id="texInfo" role="status"></div>
+<div class="row"><button id="tone" disabled>대표색만 적용</button><button id="stamp" class="hot" disabled>무늬 적용</button></div></dialog>
+<dialog id="batchParts">
+<small>QUICK BUILD</small><h3>사진에서 찾은 장갑</h3>
+<p>장착할 부품만 선택해 줘. 양쪽 팔다리는 대칭으로 조립돼. 빠진 부품은 기존 형태를 유지해.</p>
+<div id="candidates"></div><div class="row"><button id="cancelBatch">돌아가기</button><button id="useBatch" class="hot">장착</button></div></dialog>
+<dialog id="editor"><div class="row"><b id="angle"></b><button id="finish" class="hot">완료</button></div><canvas id="mask"></canvas>
+<div class="row">배경 제거 강도<input type="range" id="threshold" min="0" max="160"></div><div class="row">브러시 크기<input id="radius" type="range" min="1" max="42" value="8"></div>
+<div class="row"><button id="erase" class="hot">지우기</button><button id="restore">복원</button><button id="undo">되돌리기</button></div>
+<button id="connect" class="hot">관절 연결</button><div class="row" id="photoActions"><select id="direction"></select><label>교체<input type="file" id="replace" accept="image/*"></label><button id="remove">삭제</button></div></dialog>
+<dialog id="setup">
+<div class="row"><b id="kitTitle"></b><button onclick="this.closest('dialog').close()">취소</button></div>
+<p id="explain"></p>
+<div id="jointLayers" role="group" aria-label="편집할 관절"><button data-set="all">전체</button><button data-set="body">몸통</button><button data-set="arms">팔</button><button data-set="legs">다리</button></div>
+<canvas id="skeleton"></canvas>
+<div class="row"><select id="tools"><option value="joint">관절 설정</option><option value="cut">부품 분리</option></select><button id="undoKit">되돌리기</button><button id="resetKit">초기화</button></div>
+<div id="jointRow"><select id="point" aria-label="관절 선택"></select><div class="row" id="hinges">무릎<select id="bendL" aria-label="왼쪽 무릎 방향"><option value="1">왼쪽 정방향</option><option value="-1">왼쪽 역방향</option></select><select id="bendR" aria-label="오른쪽 무릎 방향"><option value="1">오른쪽 정방향</option><option value="-1">오른쪽 역방향</option></select></div></div>
+<div id="cutRow" hidden>
+<div class="row"><button id="alignEdges" aria-pressed="true">사진 경계 보정</button><select id="borrow" aria-label="선택 부품의 사진"><option value="auto">가림 자동 보완</option><option value="base">기본 사진 사용</option><option value="photo">방향 사진 우선</option></select></div><div class="row"><i id="swatch"></i><select id="part" aria-label="부품 선택"></select><input type="range" id="brush" aria-label="칠하기 크기" min="2" max="30" value="9"></div>
+<div id="equipment"><div class="slot">A<select aria-label="무장 A 위치" id="mountA"><option value="5">왼손</option><option value="13">오른손</option><option value="1">몸통</option></select><select id="roleA" aria-label="무장 A 동작"><option value="auto">자동</option><option value="gun">사격</option><option value="blade">참격</option><option value="fixed">고정</option></select></div><div class="slot">B<select aria-label="무장 B 위치" id="mountB"><option value="5">왼손</option><option value="13">오른손</option><option value="1">몸통</option></select><select id="roleB" aria-label="무장 B 동작"><option value="auto">자동</option><option value="gun">사격</option><option value="blade">참격</option><option value="fixed">고정</option></select></div></div></div>
+<div id="kitError" role="alert"></div><button id="applyKit" class="hot">적용하고 동작 확인</button></dialog>
+<dialog id="jointLab" aria-labelledby="jointTitle">
+<div class="volHeader"><b id="jointTitle">관절 동작 확인</b><select aria-label="동작" id="jointMode"><option value="kick">발차기</option><option value="walk">걷기</option><option value="dash">부스트</option><option value="guard">방어</option><option value="attack">주먹</option><option value="slash">참격</option><option value="aim">조준</option></select></div>
+<canvas id="jointCanvas" width="420" height="420" aria-label="관절 동작 미리보기"></canvas>
+<div class="jointRow">동작 진행<input type="range" aria-label="동작 진행" id="jointPhase" min="0" max="100"><output id="jointPhaseOut"></output></div>
+<div class="jointRow">회전 각도<input type="range" aria-label="회전 각도" id="jointYaw" min="-180" max="180"><output id="jointYawOut"></output></div>
+<div class="jointRow">장갑 간격<input type="range" aria-label="장갑 간격" id="jointGap" min="0" max="150"><output id="jointGapOut"></output></div>
+<div class="volActions"><button id="jointCancel">취소</button><button id="jointReset">간격 초기화</button><button class="hot" id="jointSave">기체에 적용</button></div>
+</dialog>
+<dialog id="volumeLab" aria-labelledby="volumeTitle">
+<div class="volHeader"><b id="volumeTitle">입체 조정</b><select id="volumeFocus" aria-label="확대할 부품"><option value="">머리 + 가슴</option><option value="head">머리만</option><option value="chest">가슴만</option></select></div>
+<div id="volumeDisplay"><canvas id="volumeCanvas" width="448" height="448" aria-label="회전 가능한 입체 미리보기"></canvas>
+<div id="volumeViews"><button data-angle="0,0">정면</button><button data-angle="45,10">대각</button><button data-angle="90,0">측면</button><button data-angle="180,0">후면</button><button data-angle="0,90">윗면</button></div></div>
+<p id="volumeHint"></p>
+<div class="volOrbit">회전<input type="range" id="orbitYaw" min="-180" max="180" aria-label="좌우 회전">높이<input type="range" id="orbitPitch" min="-30" max="90" aria-label="시점 높이"></div>
+<div id="volumeFields"></div>
+<button id="facePipes" hidden aria-pressed="false">볼 배관</button>
+<div id="headPaint" hidden><div id="headColors"></div><button id="autoHeadColors">자동 색상 복원</button></div>
+<div class="volActions"><button id="volumeCancel">취소</button><button id="volumeReset">초기화</button><button class="hot" id="volumeSave">기체에 적용</button></div>
+</dialog>
+<dialog id="upperFit" aria-labelledby="upperTitle">
+<div class="row"><strong id="upperTitle">머리·가슴 사진 교체</strong><button id="upperClose">닫기</button></div>
+<p>사진에서 머리와 가슴의 외곽선을 각각 지정해 줘. 노란색은 머리, 연두색은 가슴이야.</p>
+<input id="upperFile" type="file" accept="image/*" aria-label="상반신 사진">
+<div class="upperGrid"><canvas width="480" height="480" id="upperSource" aria-label="사진 범위"></canvas><canvas width="480" height="480" id="upperResult" aria-label="3D 미리보기"></canvas></div>
+<p id="upperHint">왼쪽은 분석 범위, 오른쪽은 조립 예상 모습이야.</p>
+<div class="row"><select id="upperTrace" aria-label="윤곽 지정 부위"><option value="head">머리 지정</option><option value="chest">가슴 지정</option></select><button id="upperUndo">한 점 취소</button><button id="upperClear">다시 그리기</button></div>
+<label>모델 회전<input id="upperAngle" type="range" min="-180" max="180" value="28"></label>
+<div class="row"><select id="upperSlot" aria-label="교체 범위"><option value="">머리 + 가슴</option><option value="head">머리만</option><option value="chest">가슴만</option></select><button class="hot" id="upperApply" disabled>기체에 적용</button></div>
+</dialog>
+<script type="module" src="game.js"></script></html>

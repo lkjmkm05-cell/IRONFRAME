@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRONFRAME · 9장과 17장 복원 비교</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><path fill="currentColor" d="M0 0h8v26H0zm12 0h18v6H19v5h9v6h-9v9h-7z"/></svg>IRONFRAME</div>
+  <span class="tag">V64 &nbsp; / &nbsp; 실험 1-A2</span>
+</header>
+<main>
+  <div class="intro">
+    <div><h1>9장과 17장 복원 비교</h1>
+      <p>입력에 없는 16개 시점에서 날개와 총열, 장갑 모서리, 가슴 안쪽을 살펴보세요.</p></div>
+    <div id="modes" class="buttons" aria-label="표시 방식">
+      <button data-value="0">사진 색상</button><button data-value="1">무채색</button><button data-value="2">실루엣 차이</button>
+    </div>
+  </div>
+  <div id="loading" role="status"><span id="status">비교 준비 중</span><progress max="100" value="0"></progress><button id="retry" hidden>다시 실행</button></div>
+  <section id="results" hidden>
+    <div class="bar">
+      <div class="buttons" id="variants" aria-label="비교 대상">
+        <button data-value="final">경량화 후</button>
+        <button data-value="raw">보정 전</button>
+        <button data-value="steps">17장 단계별</button>
+      </div>
+      <div class="controls">
+        <button id="full">전체</button><button id="chest">가슴 확대</button>
+        <button id="previous" aria-label="이전 시점">←</button><button id="next" aria-label="다음 시점">→</button>
+      </div>
+    </div>
+    <div id="cards"></div>
+    <div class="caption"><strong id="angle"></strong><span id="hint"></span></div>
+    <div class="scores"><h2>평가 시점 선택</h2><div id="angles"></div></div>
+    <details open>
+      <summary>전체 결과와 실험 조건</summary>
+      <div class="table"><table>
+        <thead><tr><th>복원 방식</th><th>삼각형</th><th>평균 IoU</th><th>최저 IoU</th><th>미관측 면적</th></tr></thead>
+        <tbody id="stats"></tbody>
+      </table></div>
+      <p>모든 입력은 768 × 768 균일 조명 사진입니다. 수평 8장과 윗면 1장에 고도 35° 사진 8장을 추가했습니다. 평가용 방위각은 입력 사이의 중간각입니다. 모든 수치는 확대 전 전체 화면 기준입니다.</p>
+      <p>보정 전에는 Surface Nets 결과에 색상만 투영했습니다. 경량화 후에는 면을 정리하고 각진 부분의 법선을 분리한 뒤 사진을 투영했습니다. 관측할 수 없는 면은 회색으로 표시합니다.</p>
+      <p id="note"></p>
+    </details>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

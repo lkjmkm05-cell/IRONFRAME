@@ -1,0 +1,50 @@
+body { max-width:1820px; padding:0 3vw 42px }
+.intro { margin:22px 0 }
+.buttons { display:flex; gap:4px; padding:4px; background:#e5ebeb; border-radius:10px }
+.buttons button, .controls button { padding:8px 13px; font-size:14px; line-height:1.45 }
+.buttons button { border:0; background:none; color:#435963 }
+.buttons button[aria-pressed=true] { background:#00675e; color:white }
+#variants button[aria-pressed=true] { background:white; color:#0c403c; box-shadow:0 1px 4px #192b3a20 }
+#cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+#cards.three { grid-template-columns:repeat(3,minmax(0,1fr)) }
+figure { background:#14232e }
+.frame { background:radial-gradient(ellipse at center, #314957, transparent 80%) }
+figcaption { padding:13px 14px 0; font-size:16px }
+figcaption small { font:500 12px ui-monospace,monospace; color:#b7cdd9 }
+figure:last-of-type:nth-child(4) figcaption { color:#85e8cc }
+figcaption, .caption, .numbers { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap }
+.numbers { padding:10px 14px; border-top:1px solid #ffffff17; color:#bdd2df; font-size:13px; font-variant-numeric:tabular-nums }
+.numbers b { color:white; font-family:ui-monospace,monospace }
+.caption { color:var(--muted); margin:12px 0 22px; font-size:14px }
+.caption strong { color:#00675e }
+.cell { font-size:14px; padding:9px 0; font-variant-numeric:tabular-nums }
+.row > div { font-size:14px }
+.table { overflow-x:auto }
+table { border-collapse:collapse; width:100%; max-width:940px; font-variant-numeric:tabular-nums; margin:10px 0 18px; font-size:14px }
+td, th { text-align:right; padding:7px 14px; border-bottom:1px solid #d8e0e3; white-space:nowrap }
+td:first-child, th:first-child { text-align:left }
+th { background:#e7eeee; color:#48616c }
+details p { max-width:108ch }
+@media(max-width:1040px) {
+ #cards, #cards.three { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .numbers, figcaption { padding:8px 10px }
+ figcaption { padding-bottom:0 }
+}
+@media(max-width:680px) {
+ body { padding:0 11px 24px }
+ .intro { gap:10px; margin:14px 0 }
+ .buttons button, .controls button { font-size:13px; padding:7px 10px }
+ .bar { gap:6px; margin-bottom:7px }
+ .controls { flex:1; min-width:266px }
+ #previous { margin-left:auto }
+ #cards { gap:5px }
+ figcaption { font-size:13px }
+ figcaption small { display:none }
+ .numbers { font-size:11px; gap:2px; padding:6px }
+ .caption { font-size:12px; margin:9px 0 12px }
+ table { font-size:12px }
+ td, th { padding:5px 7px }
+ .row { gap:4px }
+}
+/* Keep the final candidate in reading order on narrow screens. */
+#cards figure:last-of-type { grid-area:auto; display:block }

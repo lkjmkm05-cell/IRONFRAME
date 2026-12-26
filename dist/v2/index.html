@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRONFRAME · 9방향 복원 실험</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><path fill="currentColor" d="M0 0h8v26H0zm12 0h18v6H19v5h9v6h-9v9h-7z"/></svg>IRONFRAME</div>
+  <span class="tag">V64 &nbsp; / &nbsp; 실험 1-A</span>
+</header>
+<main>
+  <div class="intro">
+    <div>
+      <h1>9방향 실루엣 복원</h1>
+      <p>가상 로봇의 마스크 9장으로 복원하고, 입력에 없는 16개 시점에서 비교합니다.</p>
+    </div>
+    <dl>
+      <div><dt>평균 IoU</dt><dd id="mean">—</dd></div>
+      <div><dt>최저 IoU</dt><dd id="low">—</dd></div>
+      <div><dt>복원 삼각형</dt><dd id="faces">—</dd></div>
+    </dl>
+  </div>
+  <div id="loading" role="status"><span id="status">실험 준비 중</span><progress id="progress" max="100" value="0"></progress><button id="retry" hidden>다시 실행</button></div>
+  <section id="results" hidden>
+    <div class="bar">
+      <div class="current"><span id="angle"></span><b id="score"></b></div>
+      <div class="controls">
+        <div class="switch"><button id="full" aria-pressed="true">전체</button><button id="zoom" aria-pressed="false">2배 확대</button></div>
+        <button id="previous" aria-label="이전 시점">←</button><button id="next" aria-label="다음 시점">→</button>
+      </div>
+    </div>
+    <div class="panels">
+      <figure><figcaption>원본 <span>REFERENCE</span></figcaption><div class="frame"><img alt="가상 로봇 원본"></div></figure>
+      <figure><figcaption>복원 <span>SURFACE NETS</span></figcaption><div class="frame"><img alt="복원된 가상 로봇"></div></figure>
+      <figure><figcaption>실루엣 차이 <span>MASK DIFF</span></figcaption><div class="frame"><img alt="원본과 복원의 실루엣 차이"></div></figure>
+      <div class="legend"><span>일치</span><span id="extra"></span><span id="lost"></span></div>
+      <span id="hint">이미지를 누르면 같은 위치가 함께 확대됩니다.</span>
+    </div>
+    <section class="scores">
+      <h2>평가 시점별 IoU</h2>
+      <div id="angles"></div>
+    </section>
+    <details>
+      <summary>실험 조건과 읽는 법</summary>
+      <p>입력은 정면에서 45°씩 돌아가며 촬영한 수평 8장과 수직 윗면 1장입니다. 모든 카메라는 중심에서 거리 6, 수직 화각 29.5°인 원근 카메라입니다. 768 × 768 해상도에서 배경을 제외한 불투명 픽셀을 사용합니다.</p>
+      <p>정확한 카메라여서 신뢰도는 모두 1입니다. Visual Hull은 192³ 표본에서 아홉 실루엣의 교집합을 구하고 Surface Nets는 이 경계에 삼각형을 만듭니다. 경량화와 텍스처는 적용하지 않았습니다.</p>
+      <p>수평 중간각과 위 대각선의 평균은 각 시점 IoU의 산술평균입니다. 주황은 복원에만 있는 영역, 청록은 사라진 영역입니다. 외곽이 같아도 가슴의 오목한 곳, 날개 틈, 무장의 두께가 달라질 수 있습니다. 두 모델은 같은 재질과 조명으로 표시합니다.</p>
+    </details>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

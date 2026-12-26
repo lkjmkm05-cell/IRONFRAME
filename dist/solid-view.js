@@ -16,6 +16,8 @@ export function raster(root,size=400){
    o.projectSkin?.()
    const {position:p,color:c,normal:n}=o.geometry.attributes
    const tex=o.material.map?.image,uv=o.geometry.attributes.uv
+   const blend=o.viewBlend?.value||0,fade=o.viewFallback?.value||0
+   const alt=o.geometry.attributes.alternateUv,base=o.geometry.attributes.fallbackUv
    matrix.getNormalMatrix(o.matrixWorld)
    for(let i=0;i<p.count;i+=3){
     normal.fromBufferAttribute(n,i).applyMatrix3(matrix).normalize()
@@ -45,7 +47,23 @@ export function raster(root,size=400){
      const ty=u*uv.getY(i)+v*uv.getY(i+1)+(1-u-v)*uv.getY(i+2)
      const off=4*(Math.floor(ty*tex.height)*tex.width+Math.floor(tx*tex.width))
      const level=(u*c.getX(i)+v*c.getX(i+1)+(1-u-v)*c.getX(i+2))**.45
-     for(let m=0;m<3;m++)bytes[q+m]=tex.data[off+m]*level
+     if(blend||fade){
+      let j=off,baseOff=off
+      if(blend){
+       const sx=u*alt.getX(i)+v*alt.getX(i+1)+(1-u-v)*alt.getX(i+2)
+       const sy=u*alt.getY(i)+v*alt.getY(i+1)+(1-u-v)*alt.getY(i+2)
+       j=4*(Math.floor(sy*tex.height)*tex.width+Math.floor(sx*tex.width))
+      }
+      if(fade){
+       const sx=u*base.getX(i)+v*base.getX(i+1)+(1-u-v)*base.getX(i+2)
+       const sy=u*base.getY(i)+v*base.getY(i+1)+(1-u-v)*base.getY(i+2)
+       baseOff=4*(Math.floor(sy*tex.height)*tex.width+Math.floor(sx*tex.width))
+      }
+      for(let m=0;m<3;m++){
+       const a=tex.data[off+m],b=tex.data[j+m],c=tex.data[baseOff+m]
+       bytes[q+m]=Math.sqrt((a*a*(1-blend)+b*b*blend)*(1-fade)+c*c*fade)*level
+      }
+     }else for(let m=0;m<3;m++)bytes[q+m]=tex.data[off+m]*level
      bytes[q+3]=255
      continue
     }

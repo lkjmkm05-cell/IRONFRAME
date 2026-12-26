@@ -1,3 +1,4 @@
+import {chooseViews,enableBlend,registerPaint,projectCamera} from './photo-blend.js'
 // Local coordinates: +Z faces the front camera. For bearing theta the
 // horizontal screen coordinate is X cos(theta) + Z sin(theta).
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
@@ -110,40 +111,45 @@ export function paintViews(v,start,coords,groups,skins,uv){
 // Cache only camera constants, rather than eight copies of a mesh or atlas.
 export function bindProjection(mesh,skins,uv,k){
  const geo=mesh.geometry,{position:p,uv:tex}=geo.attributes
- const start=geo.userData.shellStart
- const base=tex.array.slice(),cameras=[]
- for(let i=0;i<8;i++){
-  if(!skins[i])continue
-  const c=Math.cos(i*Math.PI/4),s=Math.sin(i*Math.PI/4)
-  let l=Infinity,r=-Infinity,top=-Infinity,bottom=Infinity
-  for(let j=start;j<p.count;j++){
-   const x=p.getX(j)*c+p.getZ(j)*s
-   l=Math.min(l,x);r=Math.max(r,x)
-   top=Math.max(top,p.getY(j));bottom=Math.min(bottom,p.getY(j))
+ const start=geo.userData.shellStart,base=tex.clone()
+ const next=tex.clone(),cameras=[],pair={}
+ geo.setAttribute('alternateUv',next)
+ geo.setAttribute('fallbackUv',base)
+ enableBlend(mesh)
+ let last,other,ready=false
+ function initialize(){
+  for(let i=0;i<8;i++){
+   if(!skins[i])continue
+   // The final part scale is applied by forge after mesh construction.
+   const c=Math.cos(i*Math.PI/4)*mesh.scale.x,s=Math.sin(i*Math.PI/4)*mesh.scale.z
+   let l=Infinity,r=-Infinity,top=-Infinity,bottom=Infinity
+   for(let j=start;j<p.count;j++){
+    const x=p.getX(j)*c+p.getZ(j)*s
+    l=Math.min(l,x);r=Math.max(r,x)
+    top=Math.max(top,p.getY(j));bottom=Math.min(bottom,p.getY(j))
+   }
+   if(r-l<.001||top-bottom<.001)continue
+   const flip=i?!!skins[i].flip:!!skins[i].flip!==(k===1)
+   const [u,v]=uv(i,flip?1:0,0),[end,b]=uv(i,flip?0:1,1)
+   const cam={i,c,s,l,r,top,bottom,u,v,du:end-u,dv:b-v,flip}
+   registerPaint(p,start,skins[i],cam)
+   cameras.push(cam)
   }
-  if(r-l<.001||top-bottom<.001)continue
-  const flip=i?skins[i].flip:!!skins[i].flip!==(k===1)
-  const [u,v]=uv(i,flip?1:0,0),[end,b]=uv(i,flip?0:1,1)
-  cameras.push({i,c,s,l,top,u,v,du:(end-u)/(r-l),dv:(b-v)/(top-bottom)})
  }
- let last
+ function apply(attr,cam){
+  if(cam)projectCamera(attr,p,start,cam)
+  else{attr.array.set(base.array);attr.needsUpdate=true}
+ }
  mesh.projectSkin=()=>{
+  if(!ready){initialize();ready=true}
   const e=mesh.matrixWorld.elements
   const x=-e[2]/mesh.scale.x,z=e[10]/mesh.scale.z,len=Math.hypot(x,z)
-  let best,score=.79
-  if(len>.45)for(const camera of cameras){
-   const alignment=(camera.s*x+camera.c*z)/len+(camera===last?.045:0)
-   if(alignment>score){score=alignment;best=camera}
-  }
-  if(best===last)return
-  last=best
-  if(!best)tex.array.set(base)
-  else{
-   const {c,s,l,top,u,v,du,dv}=best
-   for(let j=start;j<p.count;j++){
-    tex.setXY(j,u+(p.getX(j)*c+p.getZ(j)*s-l)*du,v+(top-p.getY(j))*dv)
-   }
-  }
-  tex.needsUpdate=true
+  chooseViews(cameras,Math.atan2(x,z),pair)
+  const fade=clamp((.45-len)/.22,0,1)
+  mesh.viewFallback.value=fade*fade*(3-2*fade)
+  if(fade===1){pair.a=null;pair.mix=0}
+  if(last!==pair.a){apply(tex,pair.a);last=pair.a}
+  if(pair.mix&&other!==pair.b){apply(next,pair.b);other=pair.b}
+  mesh.viewBlend.value=pair.mix
  }
 }

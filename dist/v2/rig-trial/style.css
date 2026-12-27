@@ -1,0 +1,50 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--mint:#6ce9cd;--line:#2a3945;--muted:#adc0cd;--sub:#91a7b6;--panel:#131e27;--pink:#ff8b88;--sand:#ffd48a;accent-color:var(--mint)}
+body{margin:0;background:#0a1016;color:#f2f7fa;font:15px/1.5 "Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;word-break:keep-all}
+main{width:min(1410px,96%);margin:auto;padding:23px 0 50px}
+header,.intro,.tools,.title,.transport,nav,#legend,.toolbar,.toolbar div,#badge,label{display:flex;align-items:center;gap:12px}
+header{padding-bottom:15px;border-bottom:1px solid var(--line)}
+header b{font:italic 800 21px Arial;letter-spacing:1.2px}
+header i{display:inline-block;background:var(--mint);width:9px;height:15px;transform:skew(-18deg);margin-right:3px}
+header i+i{opacity:.5;margin-right:10px}
+small,em,output,.live{font:600 13px/1.35 ui-monospace,Consolas,monospace;color:var(--muted);font-variant-numeric:tabular-nums}
+header small{margin-left:auto;letter-spacing:.12em;color:var(--mint)}
+em{border-left:1px solid var(--line);padding-left:14px}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,2vw,30px);letter-spacing:-.05em}h2{font-size:17px;letter-spacing:-.02em}
+.intro{margin:16px 0 18px;gap:20px}.intro p,p{color:var(--muted);font-size:14px}
+.live{margin-left:auto;color:#9fcabb;font:500 13px sans-serif}
+.deck{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+.deck>*,aside>*{min-width:0}
+button,select{cursor:pointer;background:#1a2a36;border:1px solid #344756;color:#deebf3;font:inherit;font-size:14px;font-weight:550;padding:7px 13px;border-radius:8px;line-height:1.4}
+button:hover,select:hover{border-color:var(--mint);color:white}button[aria-pressed=true],#play{color:#071f1a;background:var(--mint);border-color:transparent;font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button:disabled{opacity:.5}
+nav{gap:8px;margin-bottom:12px}nav button{flex:1;padding:10px;font-size:16px}
+article,#results,dialog{border:1px solid var(--line);border-radius:15px;overflow:hidden;background:var(--panel)}
+.view{display:flex;flex-direction:column;flex:1} .deck>div{display:flex;flex-direction:column}
+#stage{isolation:isolate;min-height:clamp(515px,42vw,640px);position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#425d67 0,#263842 48%,#111b26 92%);flex:1;touch-action:none;cursor:grab;user-select:none}
+#stage:active{cursor:grabbing}#model,#marks{position:absolute;width:100%;height:100%;top:0;left:0;pointer-events:none}
+#tip,#badge,.toolbar{position:absolute;left:15px;right:15px;justify-content:space-between;pointer-events:none} .toolbar{top:14px}.toolbar div{gap:4px}
+.toolbar button{padding:6px 10px;font-size:13px;background:#0e1923c9;border-color:#40505c;pointer-events:auto}
+#tip{bottom:15px;text-align:right;color:#b8ceda;font-size:12px}
+#badge{bottom:14px;justify-content:start;font-size:13px;gap:8px}
+#badge span{background:#0b1521ba;padding:5px 10px;border-radius:6px;color:#deeff6}#badge span:first-child{color:var(--mint)}
+.controls{padding:14px 18px;border-top:1px solid var(--line)}
+.transport{gap:14px;margin-bottom:13px}#time{min-width:0;flex:1}#play{font-family:sans-serif;font-size:15px;width:40px;height:36px;padding:0}output{min-width:59px}
+.tools{flex-wrap:wrap;gap:9px}label{gap:6px;cursor:pointer;color:var(--muted);font-size:14px}input{margin:0;cursor:pointer}input[type=checkbox]{width:16px;height:16px}
+.spacer{flex:1}.title{justify-content:space-between}.arena .title{padding:11px 16px}.arena .title small{margin-right:auto}.arena button,#close{padding:4px 9px;font-size:13px}
+#fight{display:block;width:100%;height:auto}
+aside{display:flex;flex-direction:column;gap:14px}
+.detail{padding:15px 18px;flex:1}.color{margin-top:15px;gap:6px}.color button{flex:1;padding:7px 3px}
+.opts{margin:16px 0;gap:19px}
+.stats button{display:grid;align-items:center;grid-template-columns:1fr auto;gap:4px;width:100%;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 1px;text-align:left;background:none}
+.stats button:hover{background:#192832}.stats small{color:var(--sub);grid-column:1/-1;font:400 13px/1.45 "Noto Sans CJK KR",sans-serif}.stats strong{font-weight:650;color:var(--mint);font-variant-numeric:tabular-nums}
+#gap strong{color:var(--sand)}#hit strong{color:var(--pink)}.hint{font-size:13px;margin:8px 0 12px}
+#legend{gap:12px;font-size:13px}#legend span:first-child{color:var(--mint)}#legend span:nth-child(2){color:var(--sand)}#legend span:last-child{color:var(--pink)}
+#results{margin-top:18px;padding:20px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:14px;margin:12px 0}
+th,td{padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}th:first-child,td:first-child{text-align:left}
+tr.active{background:#173432;color:#99ffe3}
+#results p{margin-top:10px;font-size:13px;line-height:1.75}
+dialog{padding:0;max-width:98vw}dialog::backdrop{background:#000b}dialog .title{padding:10px 14px}.scroll{overflow-x:auto}#large{display:block}#loader{max-width:700px;margin:12vh auto;text-align:center}#message{margin:15px}
+@media(max-width:1050px){.deck{grid-template-columns:1.25fr 1fr;gap:10px}.controls,.detail{padding:12px}.intro{gap:12px}.tools{gap:7px}.tools button{font-size:13px}#tip{display:none}.toolbar{left:10px;right:10px}.toolbar button{padding:6px 8px}label{font-size:13px}#legend{font-size:12px}.live{display:none}main{padding-top:15px}}
+@media(max-width:800px){.deck{grid-template-columns:minmax(0,1fr)}header b{font-size:16px}header{padding-bottom:10px}header small{font-size:11px}.intro{display:block;margin:11px 0 13px}.intro p{font-size:13px;margin-top:3px}nav button{font-size:14px;padding:9px 3px}nav{gap:6px;margin-bottom:8px}#stage{min-height:clamp(360px,105vw,540px)}.toolbar{top:8px}.toolbar button{font-size:12px;padding:6px}.toolbar div{gap:3px}#badge{bottom:7px;left:8px}.transport{gap:7px;margin-bottom:10px}.controls{padding:10px}.controls button{padding:6px 7px}.controls label{font-size:12px}#results{padding:13px}#results small{font-size:11px}.spacer{display:none}.tools{gap:8px}.arena .title{padding:9px 12px}#rate{padding:6px}.intro h1{font-size:21px}#time{width:20%}}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRONFRAME · 수동 리깅 시험</title>
+<link rel="stylesheet" href="./style.css">
+</head><body>
+<main>
+<header><b><i></i><i></i>IRONFRAME</b><em>V64</em><small>RIGGING TEST &nbsp; / &nbsp; 01</small></header>
+<section id="loader"><h1>수동 리깅 시험</h1><p id="message" role="status">로컬 기체 데이터를 준비하고 있습니다.</p><input id="file" type="file" accept=".html" hidden></section>
+<section id="desk" hidden>
+<div class="intro"><h1>수동 리깅 시험</h1><p id="about"></p><span class="live">오프라인 · WebGL 2</span></div>
+<section class="deck">
+<div>
+<nav id="modes" aria-label="동작 선택"><button data-mode="idle">대기</button><button data-mode="walk">걷기</button><button data-mode="punch">주먹</button><button data-mode="kick">발차기</button></nav>
+<article class="view">
+<div id="stage">
+<canvas id="model" aria-label="회전 가능한 3D 기체"></canvas><canvas id="marks"></canvas>
+<div class="toolbar"><div><button id="front">정면</button><button id="side">측면</button><button id="tilt">사선</button></div><div><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">＋</button><button id="reset">초기화</button></div></div>
+<div id="badge"><span id="mode"></span><span id="ground"></span></div>
+<div id="tip">드래그로 회전 · 휠로 확대</div>
+</div>
+<div class="controls">
+<div class="transport">
+<button id="play" aria-label="일시 정지">Ⅱ</button><input type="range" id="time" min="0" max="1000" step="1" value="0" aria-label="동작 시간">
+<output id="frame"></output>
+<select id="rate" aria-label="재생 속도"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option></select>
+</div>
+<div class="tools">
+<button id="peak">대표 자세</button><button id="step">한 칸씩 ›</button>
+<label><input id="auto" type="checkbox">연속 재생</label>
+<span class="spacer"></span><label><input id="cover" type="checkbox" checked>내부 관절</label>
+</div></div>
+</article>
+</div>
+<aside>
+<article class="arena"><div class="title"><h2>전투 크기</h2><small>844 × 390</small><button id="full">원래 크기 ↗</button></div><canvas id="fight" width="844" height="390"></canvas></article>
+<article class="detail">
+<div class="title"><h2>동작별 진단</h2><small id="sample"></small></div>
+<div class="tools color"><button id="photo">사진 색상</button><button id="parts">파츠 색상</button><button id="plain">무채색</button></div>
+<div class="tools opts"><label><input type="checkbox" id="pins">관절 핀</label><label><input type="checkbox" id="warn">벌어짐·관통 표시</label></div>
+<div class="stats" id="stats">
+<button id="gap"><span>경계 벌어짐</span><strong></strong><small></small></button>
+<button id="stretch"><span>장갑 변형</span><strong></strong><small></small></button>
+<button id="hit"><span>표면 관통</span><strong></strong><small></small></button>
+<button id="slip"><span>발 미끄러짐</span><strong></strong><small></small></button>
+</div>
+<p class="hint">항목을 누르면 동작 중 가장 큰 값이 나온 자세에서 멈춥니다.</p>
+<div id="legend"><span>● 관절</span><span>━ 분할 경계</span><span>◉ 교차 지점</span></div>
+</article></aside>
+</section>
+<section id="results">
+<div class="title"><h2>동작별 최대값</h2><small>기체 전체 높이 기준</small></div>
+<div class="scroll"><table><thead><tr><th>동작</th><th>분할 경계 이동</th><th>장갑 변 길이 변화</th><th>비인접 파츠 교차</th><th>접지점 이동</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>주황색 선은 원래 같은 위치였던 분할 경계의 두 점을 잇습니다. 선 길이는 강체가 따로 움직인 거리이며, 눈에 보이는 빈틈의 폭은 가림과 겹침에 따라 달라집니다. 내부 관절을 끄면 절단면을 더 쉽게 확인할 수 있습니다.</p>
+<p>빨간 원은 표면을 가로지른 파츠 쌍마다 교차 위치 한 곳을 표시합니다. 서로 붙어 있던 파츠와 떨어져 있던 파츠를 구분했습니다. 내부 관절 덮개, 같은 평면의 겹침과 한 파츠가 다른 파츠에 완전히 들어간 경우는 검사에서 제외했습니다.</p>
+<p>장갑 변형은 원래 삼각형의 세 변 길이 변화율입니다. 발 미끄러짐은 연속으로 디딘 구간에서 발바닥의 최저점이 처음 접지한 위치로부터 수평으로 움직인 거리입니다. 카메라가 따라간 거리도 반영했습니다. 접지점 한 곳이 고정돼도 발바닥 전체가 지면에 닿는다는 뜻은 아닙니다.</p>
+<p>표시한 문제 지점은 한 주기를 64등분해 검사한 표본에 해당합니다. 전투 화면은 V64의 투영과 크기를 적용한 미리보기입니다. 실제 전투 판정이나 기기 성능은 측정하지 않았습니다.</p>
+</section>
+</section>
+</main>
+<dialog id="dialog"><div class="title"><h2>V64 전투 미리보기</h2><button id="close">닫기 ×</button></div><div class="scroll"><canvas id="large" width="844" height="390"></canvas></div></dialog>
+<script type="module" src="./app.js"></script>
+</body></html>

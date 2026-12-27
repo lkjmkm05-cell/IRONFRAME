@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>IRONFRAME · 마커 촬영과 3D 비교</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div><strong>IRONFRAME</strong><span>V64 &nbsp; / &nbsp; PHOTO LAB</span><b>1–B</b></div></header>
+<main>
+ <section class="intro">
+  <div>
+   <div class="kicker">17 VIEWS &nbsp; / &nbsp; 01–17</div>
+   <h1>한 기체, 두 가지 복원</h1>
+   <p>같은 사진에서 9장과 17장으로 만든 결과를 확대 화면과 전투 화면 크기로 비교합니다. 사진은 이 브라우저 안에서만 처리하며 새로고침하면 사라집니다.</p>
+   <a href="IRONFRAME-1B-A4.pdf" class="primary" download="IRONFRAME-1B-A4.pdf">↓ &nbsp; A4 마커 매트 받기</a>
+  </div>
+  <div class="mat" id="mat"></div>
+  <div class="guide">
+   <h2>매트 중앙에 고정하고 정면은 0°로</h2>
+   <p>A4 세로 · 실제 크기 100% · 페이지 맞춤 끄기. 눈금 양 끝의 중심 간 거리가 100mm인지 확인하세요.</p>
+   <div><b>01 – 08</b><span>낮은 각도 약 20° &nbsp;·&nbsp; 0°부터 45°씩 한 바퀴</span></div>
+   <div><b>09</b><span>수직 윗면 &nbsp;·&nbsp; 매트와 휴대폰을 평행하게</span></div>
+   <div><b>10 – 17</b><span>위 대각선 약 45° &nbsp;·&nbsp; 같은 순서로 한 바퀴</span></div>
+  </div>
+ </section>
+ <details open id="tips">
+  <summary>촬영 전 확인</summary>
+  <p>세로 일반 사진 모드 3:4 · 같은 표준 렌즈 1× · 확대, 인물 모드, 필터, 자르기 끄기. 반사 없는 종이와 단색 무광 배경을 쓰고 빛을 넓게 확산하세요. 기체나 매트를 따로 움직이지 마세요.</p>
+  <p>기체 끝과 발, 매트 두 변 이상에 걸친 마커를 6개 이상 온전히 담는 것을 권장합니다. 최소 3개가 일렬이 아닌 위치에서 읽혀야 합니다. 첫 장부터 아래에서 검출을 확인할 수 있습니다.</p>
+ </details>
+ <section class="workspace">
+  <div class="row"><h2>사진 확인 <span id="count">0 / 17</span></h2>
+    <button id="many" class="primary">사진 묶음 열기</button>
+    <input hidden type="file" multiple accept="image/jpeg,image/png,image/webp" id="files">
+    <input hidden type="file" accept="image/jpeg,image/png,image/webp" id="file">
+  </div>
+  <p>묶음은 파일명 순으로 빈칸을 채웁니다. 파일명을 01~17로 지정하면 순서를 맞추기 쉽습니다. 번호를 선택해 한 장씩 넣거나 교체할 수도 있습니다.</p>
+  <div id="strip"></div>
+  <div class="row"><h3 id="name"></h3><button id="one">이 칸에 사진 넣기</button></div>
+  <div class="editor">
+   <div class="frame" id="frame">
+    <div class="empty" id="empty"><b>0°</b>기체 정면에서 첫 사진을 찍어 주세요.</div>
+    <canvas id="editor" hidden></canvas>
+   </div>
+   <div class="tools">
+    <div class="modes" id="modes">
+     <button data-layer="raw">원본</button><button data-layer="tags">정렬</button><button data-layer="mask">누끼</button><button data-layer="glare">반사</button>
+    </div>
+    <div id="diagnostics">
+     <article><b>정렬</b><div id="pose">마커 개수와 촬영 방향을 확인합니다.</div></article>
+     <article><b>누끼</b><div id="cut">배경은 어둡게, 기체는 원래 색으로 표시합니다.</div></article>
+     <article><b>반사</b><div id="reflection">자홍색은 밝은 반사 후보입니다. 흰 장갑도 표시될 수 있습니다.</div></article>
+    </div>
+    <fieldset id="edit" disabled>
+     <legend>누끼 보정</legend>
+     <label>제거 강도 <input type="range" min="0" max="160" value="43" id="threshold"><output id="value">43</output></label>
+     <div class="row"><button id="recut">색상 컷 다시 적용</button><button id="clean">분리된 매트 자국 제거</button></div>
+     <div class="row"><button id="erase">지우개</button><button id="paint">복원 브러시</button><button id="undo">되돌리기</button></div>
+     <label>붓 반경 <input type="range" min="1" max="48" value="10" id="radius"><output id="size">10</output></label>
+     <label>화면 배율 <input type="range" min="1" max="4" value="1" step=".5" id="zoom"><output id="scale">1×</output></label>
+     <p>처음에는 마커 잔여물도 추정해 제거합니다. 색상 컷을 다시 적용하면 이 추정과 수동 보정이 초기화됩니다. 확대 후 원본 모드에서 이동하고 누끼 모드에서 칠하세요.</p>
+    </fieldset>
+   </div>
+  </div>
+  <div class="row run"><div><button id="build" class="primary" disabled>9장과 17장 복원 비교</button></div><span id="progress" role="status">사진 17장이 필요합니다.</span></div>
+  <p id="error" role="alert" hidden></p>
+ </section>
+ <section id="results" hidden>
+  <div class="row"><h2>동일 시점 비교</h2><select id="angle" aria-label="비교 시점"></select><button id="fit">사진 전체</button></div>
+  <p id="scope"></p>
+  <div class="close" id="close">
+   <figure id="reference"><figcaption>원본 사진</figcaption><canvas id="source"></canvas></figure>
+   <figure><figcaption id="score9">9장</figcaption><canvas id="close9"></canvas></figure>
+   <figure><figcaption id="score17">17장</figcaption><canvas id="close17"></canvas></figure>
+  </div>
+  <p id="stats"></p>
+  <div class="row"><h2>전투 크기 정지 미리보기</h2><button id="actual">원래 크기 844 × 390</button></div>
+  <p>V64의 투영과 기체 배율로 만든 비교용 장면입니다. 기준 높이 약 111px를 두 결과에 공통 적용합니다. 위에서 본 사진은 정면 전투 구도로 표시합니다.</p>
+  <div id="battles">
+   <figure><figcaption>9장</figcaption><canvas id="battle9"></canvas></figure>
+   <figure><figcaption>17장</figcaption><canvas id="battle17"></canvas></figure>
+  </div>
+ </section>
+ <section id="report" hidden>
+  <h2>사진별 점검 기록</h2>
+  <p>번호를 선택해 보정하세요. 정렬 오차는 작업 사진의 마커 모서리 기준입니다. 반사 모드의 자홍색은 국소 과노출 후보이며 흰 장갑도 표시될 수 있습니다. 누끼와 반사는 자동 경고이므로 원본을 함께 확인하세요.</p>
+  <div class="scroll"><table><thead><tr><th>사진</th><th>정렬 · 마커 / RMS</th><th>누끼 · 전경</th><th>반사 · 과노출 후보</th></tr></thead><tbody id="rows"></tbody></table></div>
+ </section>
+ <footer>1-B &nbsp; / &nbsp; 색상 컷 + 수동 보정 &nbsp; · &nbsp; Three.js r160 &nbsp; · &nbsp; js-aruco 0.1.0 <a href="vendor/LICENSE.txt" download="js-aruco-LICENSE.txt">라이선스</a></footer>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d141d">
+<title>IRONFRAME · 자동 리깅 검토</title>
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<header><b><i></i> IRONFRAME</b><span>V64 &nbsp; / &nbsp; AUTO 09</span></header>
+<main>
+<nav id="tabs"><button data-tab="motion" class="on">동작 보기</button><button data-tab="pins">관절 이동</button><button data-tab="paint">파츠 칠하기</button><button data-tab="photo">색상 전후</button></nav>
+<section id="work">
+<div id="view">
+  <canvas id="webgl"></canvas><canvas id="overlay"></canvas>
+  <div id="status" aria-live="polite">자동 지정 중…</div>
+  <div id="badge"></div>
+  <div id="label"></div>
+  <div id="scale"><button id="plus" aria-label="확대">＋</button><button id="minus" aria-label="축소">−</button></div>
+</div>
+<aside>
+  <div class="row" id="angles"><button data-az="0">정면</button><button data-az="-45">사선</button><button data-az="-90">측면</button><button data-az="180">후면</button></div>
+  <div id="motion" class="panel">
+    <h2>동작 재생</h2>
+    <div class="row" id="modes"><button data-m="walk" class="on">걷기</button><button data-m="punch">주먹</button><button data-m="kick">발차기</button></div>
+    <div class="track"><button id="pause">정지</button><input aria-label="재생 위치" type="range" id="seek" min="0" max="1000" value="0"><button id="speed">1×</button></div>
+    <div class="row"><button id="peak">동작 정점</button><button id="parts">파츠별 색</button><button id="joint">관절 덮개</button></div>
+    <p>기체를 끌어 회전하세요. 바닥 눈금은 걷는 거리에 맞춰 움직입니다.</p>
+  </div>
+  <div id="edit" hidden>
+    <div id="pins" class="panel">
+     <h2>관절 핀</h2>
+     <div class="row"><select id="pivot" aria-label="관절 선택"></select><button id="focus">선택 확대</button></div>
+     <p>점을 끌어 옮기세요. 깊이는 측면에서 조절합니다. 빈 곳을 끌면 회전합니다.</p>
+    </div>
+    <div id="paint" class="panel">
+     <h2>파츠 선택</h2>
+     <div class="row"><span id="swatch"></span><select id="brush" aria-label="칠할 파츠"></select><button id="pick">색 집기</button></div>
+     <div class="track"><label for="radius">붓 크기</label><input id="radius" type="range" min="3" max="32" value="13"><output id="px">13 px</output></div>
+     <p>목록에서 파츠를 고르고 틀린 부분만 칠하세요. 색 집기로 기체에서 직접 선택할 수 있습니다.</p>
+    </div>
+    <div class="row"><button id="undo">한 번 취소</button><button id="reset">자동값 복원</button></div>
+  </div>
+  <div class="stats">
+   <span>직접 수정</span><strong id="count">관절 0개 · 파츠 0개</strong>
+   <small id="details"></small>
+  </div>
+  <p id="help"></p>
+</aside>
+</section>
+<section id="photo" hidden>
+  <img alt="동일 시점의 색상 보정 전후" id="comparison">
+  <p id="metric"></p>
+  <p>확대해서 얼굴과 팔의 작은 무늬도 확인하세요. 보이지 않는 곳의 색은 주변 정점에서 추정했습니다.</p>
+</section>
+</main>
+<script id="payload" type="application/json">{}</script>
+<script type="module" src="review.js"></script>
+</body></html>

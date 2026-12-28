@@ -1,0 +1,85 @@
+import * as T from '../../t.js'
+import {partition} from '../rig-trial/partition.js'
+import {finishKnees} from './knees.js'
+import {pose} from './pose.js'
+import {bodyHeight} from './match.js'
+
+function decode(bytes){
+  const raw=atob(bytes),arr=new Uint8Array(raw.length)
+  for(let i=0;i<arr.length;i++)arr[i]=raw.charCodeAt(i)
+  return arr
+}
+function painted(image){
+  const tex=new T.Texture(image)
+  tex.colorSpace=T.SRGBColorSpace;tex.flipY=false;tex.generateMipmaps=false
+  tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
+  const mat=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide})
+  // Use a covered UV sample for the MSAA edges of small triangle tiles.
+  const atEdge=s=>s.replace('varying vec2 vMapUv;', 'centroid varying vec2 vMapUv;')
+  mat.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace('#include <uv_pars_vertex>',atEdge(T.ShaderChunk.uv_pars_vertex))
+    s.fragmentShader=s.fragmentShader.replace('#include <uv_pars_fragment>',atEdge(T.ShaderChunk.uv_pars_fragment))
+      .replace('#include <opaque_fragment>','if(!gl_FrontFacing) outgoingLight=vec3(.037,.046,.054);\n#include <opaque_fragment>')
+  }
+  return mat
+}
+export async function unit({rig,map,mesh,atlas}){
+  const img=new Image()
+  img.src='data:image/webp;base64,'+atlas
+  const loaded=img.decode()
+  const src=new Blob([decode(mesh)]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const buffers=new Float32Array(await new Response(src).arrayBuffer())
+  const parts=partition(buffers,decode(map),rig.keys)
+  await loaded
+  const body=new T.Group(),socket=new T.Group()
+  body.add(socket);body.scale.setScalar(bodyHeight/rig.height);socket.position.y=-rig.ground
+  const shells=finishKnees(parts,rig,img)
+  if(shells.length!==2)throw Error('양 무릎의 절단 경계가 필요합니다.')
+  const paint=painted(img)
+  const joint=new T.MeshStandardMaterial({color:0x46525c,roughness:.82,metalness:.14})
+  const pieces=[]
+  for(const {id,position,normal,uv} of parts){
+    const g=new T.BufferGeometry()
+    for(const [name,arr] of Object.entries({position,normal,uv}))
+      g.setAttribute(name,new T.BufferAttribute(arr,name==='uv'?2:3))
+    pieces.push({id,mesh:new T.Mesh(g,paint)})
+  }
+  for(const [id,size] of Object.entries(rig.covers)){
+    if(id.startsWith('shin'))continue
+    const g=new T.IcosahedronGeometry(1,0)
+    g.scale(...size);g.translate(...rig.pins[id])
+    pieces.push({id,mesh:new T.Mesh(g,joint)})
+  }
+  pieces.push(...shells)
+  for(const {mesh} of pieces){
+    mesh.matrixAutoUpdate=false
+    socket.add(mesh)
+  }
+  const triangles=pieces.reduce((n,p)=>n+p.mesh.geometry.attributes.position.count/3,0)
+  // Rotate about each bind pin during brief changes of locomotion mode.
+  // The vertices of individual armour plates never interpolate independently.
+  const prev={},q1=new T.Quaternion(),q2=new T.Quaternion(),pivot=new T.Vector3(),point=new T.Vector3()
+  let lastMode='',fade=0
+  function apply(mode,t,dt=1){
+    const {matrices}=pose(rig,mode,t)
+    if(lastMode&&lastMode!==mode){
+      fade=1
+      for(const {id,mesh} of pieces)prev[id]=mesh.matrix.clone()
+    }
+    lastMode=mode
+    fade=Math.max(0,fade-dt/.088)
+    for(const {id,mesh} of pieces){
+      const target=matrices[id],m=mesh.matrix
+      if(!fade)m.copy(target)
+      else{
+        pivot.fromArray(rig.pins[id]||rig.pins['arm'+id.at(-1)])
+        point.copy(pivot).applyMatrix4(target).lerp(pivot.clone().applyMatrix4(prev[id]),fade)
+        q1.setFromRotationMatrix(target);q2.setFromRotationMatrix(prev[id])
+        m.makeRotationFromQuaternion(q1.slerp(q2,fade))
+        m.setPosition(point.sub(pivot.applyMatrix4(m)))
+      }
+      mesh.matrixWorldNeedsUpdate=true
+    }
+  }
+  return {body,apply,triangles,rig}
+}

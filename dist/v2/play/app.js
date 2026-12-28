@@ -1,0 +1,182 @@
+import {unit} from './unit.js'
+import {field} from './view.js'
+import {Match,goal} from './match.js'
+import {controls} from './input.js'
+import {modes} from '../rig-trial/motion.js'
+
+const $=id=>document.getElementById(id)
+const world=$('world'),effects=$('effects'),ctx=effects.getContext('2d')
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+let page='loading',game,actor,graphics,last,miss=0
+let mode='idle',time=0,angle=-.52,scale=1,speed=1,frozen=false,drag
+const pad=controls({fight:()=>game,active:()=>page==='hud',pause:togglePause})
+
+function show(next){
+  pad.clear()
+  page=next
+  document.body.dataset.page=next
+  for(const id of ['home','studio','hud','overlay','loading'])$(id).hidden=id!==next
+  effects.hidden=next!=='hud'
+  $('edge').style.boxShadow=''
+  drag=null
+}
+function play(){
+  game=new Match(actor.rig)
+  miss=0
+  show('hud')
+}
+function overlay(){
+  const end=game.result
+  $('code').textContent=end?end==='won'?'VICTORY':'DEFEAT':'PAUSED'
+  $('headline').textContent=end?end==='won'?'요격 성공':'기체 파손':'일시 정지'
+  $('summary').textContent='격추 '+game.kills+' / '+goal+'　·　남은 HP '+game.hp
+  $('resume').hidden=!!end
+  show('overlay')
+}
+function togglePause(){
+  if(page==='hud')overlay()
+  else if(page==='overlay'&&!game.result)show('hud')
+}
+function pauseOnBlur(){if(page==='hud')overlay()}
+window.addEventListener('blur',pauseOnBlur)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseOnBlur()})
+$('start').onclick=$('retry').onclick=play
+$('resume').onclick=$('pause').onclick=togglePause
+$('leave').onclick=$('back').onclick=()=>{
+  angle=-.52;time=0;scale=1
+  show('home')
+}
+$('fullscreen').hidden=!document.fullscreenEnabled
+$('fullscreen').onclick=()=>{
+  const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+  change.catch(()=>{$('fullscreen').hidden=true})
+}
+
+const moves=[...document.querySelectorAll('[data-move]')]
+function select(name){
+  mode=name;time=0;frozen=false
+  $('freeze').textContent='Ⅱ'
+  for(const b of moves)b.setAttribute('aria-pressed',String(b.dataset.move===mode))
+}
+for(const button of moves)button.onclick=()=>select(button.dataset.move)
+$('inspect').onclick=()=>{
+  select('idle');angle=.85;scale=1
+  show('studio')
+}
+$('slow').onclick=()=>{
+  speed=speed===.25?1:speed/2
+  $('slow').textContent=speed+'×'
+}
+$('freeze').onclick=()=>{
+  frozen=!frozen
+  $('freeze').textContent=frozen?'▶':'Ⅱ'
+}
+$('plus').onclick=()=>{scale=Math.min(2,scale+.18)}
+$('minus').onclick=()=>{scale=Math.max(.64,scale-.18)}
+world.onpointerdown=e=>{
+  if(page!=='studio'&&page!=='home')return
+  world.setPointerCapture(e.pointerId)
+  drag={x:e.clientX,angle,id:e.pointerId}
+}
+world.onpointermove=e=>{
+  if(drag?.id===e.pointerId)angle=drag.angle+(e.clientX-drag.x)*.011
+}
+world.onlostpointercapture=()=>{drag=null}
+
+// Health bars and warning marks are screen sized, independent of GPU scale.
+function drawHud({target,project,mode},events){
+  const w=world.clientWidth,h=world.clientHeight,ratio=Math.min(devicePixelRatio,1.6)
+  if(effects.width!==Math.floor(w*ratio)||effects.height!==Math.floor(h*ratio)){
+    effects.width=w*ratio;effects.height=h*ratio
+    ctx.setTransform(ratio,0,0,ratio,0,0)
+  }
+  ctx.clearRect(0,0,w,h)
+  for(const f of game.foes){
+    const [x,y]=project(f.x,3.23,f.z)
+    const danger=f.t<.54
+    if(x<20||x>w-20||y<18||y>h-12){
+      const a=Math.atan2(y-h/2,x-w/2)
+      ctx.save()
+      ctx.translate(clamp(x,16,w-16),clamp(y,24,h-24))
+      ctx.rotate(a);ctx.beginPath()
+      ctx.moveTo(7,0);ctx.lineTo(-5,6);ctx.lineTo(-2,0);ctx.lineTo(-5,-6)
+      ctx.fillStyle=danger?'#ffbb69':'#ff8269';ctx.fill();ctx.restore()
+      continue
+    }
+    ctx.fillStyle='#08141ae0';ctx.fillRect(x-17,y-3,34,7)
+    ctx.fillStyle=danger?'#ffca6a':f.flash?'#fff':'#ff725a'
+    for(let i=0;i<f.hp;i++)ctx.fillRect(x-15+i*10.5,y-1,9,3)
+    if(danger||f===target){
+      ctx.beginPath()
+      ctx.moveTo(x,y-7);ctx.lineTo(x-5,y-13);ctx.lineTo(x+5,y-13)
+      if(!danger)ctx.fillStyle='#fafffb'
+      ctx.fill()
+    }
+  }
+  $('hp').textContent=game.hp
+  $('life').style.width=game.hp+'%'
+  $('life').style.background=game.hp<=30?'#ff7752':''
+  $('score').textContent=game.kills
+  $('edge').style.boxShadow=game.hit?'inset 0 0 14vmin rgba(255,54,23,'+game.hit*2.4+')':''
+  for(const kind of ['punch','kick'])$(kind).classList.toggle('swing',mode===kind)
+  for(const e of events)if(e.kind)miss=e.type==='miss'?game.time+.66:0
+  const cue=$('cue')
+  cue.hidden=game.time>=miss&&game.time>3.1
+  cue.textContent=game.time<miss?'빗나감 · 더 가까이 접근하세요':'가까운 적을 향해 자동 조준'
+}
+function frame(now){
+  const dt=last===undefined?.016:clamp((now-last)*.001,0,.1)
+  last=now
+  if(page==='hud'){
+    const events=game.step(dt,pad.read())
+    drawHud(graphics.battle(game,dt,events),events)
+    if(game.result)overlay()
+  }else if(page==='home'){
+    time+=dt
+    graphics.hangar('idle',time/modes.idle.period,angle+.12*Math.sin(time*.61),dt,false,1)
+  }else if(page==='studio'){
+    if(!frozen)time+=speed*dt
+    graphics.hangar(mode,time/modes[mode].period,angle,dt,true,scale)
+  }
+  requestAnimationFrame(frame)
+}
+function message(title,detail,canImport){
+  show('loading')
+  $('state').textContent=title
+  $('message').textContent=detail
+  $('import').hidden=!canImport
+}
+async function load(text){
+  message('기체 준비 중','메시와 관절을 연결하고 있습니다.',false)
+  try{
+    if(!text)throw Error('기체 데이터가 없습니다.')
+    actor=await unit(JSON.parse(text))
+  }catch(e){
+    message('기체를 열 수 없습니다','최신 Chrome에서 Rig17 또는 Battle17 HTML 파일을 선택하세요. '+e.message,true)
+    return
+  }
+  try{
+    graphics=field(world,actor)
+    graphics.hangar('idle',0,angle,.016,false,1)
+    show('home')
+    requestAnimationFrame(frame)
+  }catch(e){
+    message('3D 화면을 시작할 수 없습니다','WebGL을 지원하는 Chrome으로 여세요. '+e.message,false)
+  }
+}
+world.addEventListener('webglcontextlost',()=>{
+  message('그래픽 연결이 끊겼습니다','다른 앱을 닫고 파일을 다시 열어 주세요.',false)
+})
+$('file').onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=''
+  // Only parse the data block. Never evaluate scripts from a selected file.
+  const html=await file.text()
+  load(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1])
+}
+const embedded=$('rig-data')
+if(embedded){
+  load(embedded.textContent)
+  embedded.remove()
+}else message('복원 기체 불러오기','Rig17 또는 Battle17 HTML 파일을 선택하세요. 기체는 이 기기에서만 열립니다.',true)

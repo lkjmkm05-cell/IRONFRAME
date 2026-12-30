@@ -124,7 +124,7 @@ function solve(A,b){
 // Bundle adjustment with a latent depth per ray. The residual is the signed
 // silhouette violation in target pixels. Eliminate depth in each normal
 // equation before solving for the 54 camera parameters (Schur complement).
-function update(params,base,images,w,h,focals,pass,stages){
+function update(params,base,images,w,h,focals,pass,stages,order){
   const count=params.length*6
   const A=Array.from({length:count},()=>new Float64Array(count)),b=new Float64Array(count)
   const eps=1e-5
@@ -207,8 +207,8 @@ function update(params,base,images,w,h,focals,pass,stages){
   // priors prevent a disconnected mask from flying off or collapsing scale.
   const energy=(.0028*h)**2*(1+20*(1-progress)**3)
   for(let i=0;i<count;i++){
-    const j=i/6|0,l=i%6
-    const sigma=[.066,.066,.105,j===0?.02:j===8?.27:.17,j===8?.14:.15,.045][l]
+    const j=i/6|0,l=i%6,slot=order[j]
+    const sigma=[.066,.066,.105,j===0?.02:slot===8?.27:.17,slot===8?.14:.15,.045][l]
     const prior=energy/(sigma*sigma)
     b[i]+=(base[j][l]-params[j][l])*prior
     A[i][i]=A[i][i]*1.034+prior
@@ -221,25 +221,31 @@ function update(params,base,images,w,h,focals,pass,stages){
   return totals
 }
 
-export function orbit(views,{rounds=42,progress}={}){
+export function orbit(views,{rounds=42,progress,exclude=-1}={}){
   if(!Number.isInteger(rounds)||rounds<2)throw Error("정렬 반복 횟수를 확인하세요.")
   if(views.length!==9)throw Error('촬영 순서대로 정면부터 8장과 윗면 1장이 필요합니다.')
   const {width:w,height:h}=views[0]
   if(views.some(v=>v.width!==w||v.height!==h||!Number.isFinite(v.focal)||!(v.focal>0)))throw Error('사진 크기 또는 렌즈 정보가 맞지 않습니다.')
-  const images=views.map(observe),focals=views.map(v=>v.focal)
-  const mean=images.slice(0,8).reduce((s,v)=>s+v.span,0)/8
-  const base=images.map(({cx,cy,span},i)=>[
-    cx,cy,log(i===8?mean:.65*span+.35*mean),i===8?0:-i*PI/4,i===8?PI/2:.12,0
-  ])
+  // Preserve the angular slots even when a rejected camera is left out.
+  const order=views.map((_,i)=>i).filter(i=>i!==exclude)
+  const images=order.map(i=>observe(views[i],i)),focals=order.map(i=>views[i].focal)
+  const ring=images.filter((_,j)=>order[j]<8)
+  const mean=ring.reduce((s,v)=>s+v.span,0)/ring.length
+  const base=images.map(({cx,cy,span},j)=>{
+    const i=order[j]
+    return [cx,cy,log(i===8?mean:.65*span+.35*mean),i===8?0:-i*PI/4,i===8?PI/2:.12,0]
+  })
   const params=base.map(p=>p.slice())
   let totals
   for(let pass=0;pass<rounds;pass++){
-    totals=update(params,base,images,w,h,focals,pass,rounds)
+    totals=update(params,base,images,w,h,focals,pass,rounds,order)
     progress?.((pass+1)/rounds,totals,params)
   }
-  return params.map((p,i)=>{
+  const solved=Array(views.length).fill(null)
+  params.forEach((p,i)=>{
     const {matrix,eye}=camera(p,focals[i],w,h)
     const error=totals[i].rms
-    return {matrix,eye,params:p,error,confidence:clamp(1/(1+error/(h*.011)),.16,1)}
+    solved[order[i]]={matrix,eye,params:p,error,confidence:clamp(1/(1+error/(h*.011)),.16,1)}
   })
+  return solved
 }

@@ -40,7 +40,7 @@ function largest(input,w){
   for(let i=0;i<best;i++)mask[q[start+i]]=1
   return mask
 }
-function morph(mask,w,r,fill){
+export function morph(mask,w,r,fill){
   const n=mask.length,t=new Uint8Array(n)
   for(const type of fill?[1,0]:[0,1]){
     for(let i=r;i<n-r;i++){
@@ -54,7 +54,7 @@ function morph(mask,w,r,fill){
   }
   return mask
 }
-function process(image) {
+function process(image,review) {
   const {rgba:p,width:w,height:h}=image
   const n=w*h,d=distance(image)
   let u=0,v=0,L=0,L2=0,samples=0
@@ -84,7 +84,8 @@ function process(image) {
       if(prob[i]>105||support[i]||prob[i]>15&&d[i]>6||d[i]>15&&vivid)mask[i]=1
     }else if(d[i]>1.8||vivid||brightness>620)mask[i]=1
   }
-  const result=largest(morph(mask,w,prob?2:4,true),w)
+  morph(mask,w,prob?2:4,true)
+  const result=largest(review?mask.slice():mask,w)
   // Small voids surrounded by foreground are often glare on an armour plate.
   const background=largest(result.map(x=>1-x),w)
   const q=new Int32Array(n)
@@ -99,6 +100,7 @@ function process(image) {
     }
     if(end<n*.002)for(let j=0;j<end;j++)result[q[j]]=1
   }
+  review?.(image,result,mask,d)
   return result
 }
-export function cut(images){return images.map(process)}
+export function cut(images,review){return images.map(image=>process(image,review))}

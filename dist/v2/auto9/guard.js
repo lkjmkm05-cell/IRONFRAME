@@ -1,0 +1,74 @@
+import {carve} from '../reconstruction/visual-hull.js'
+import {orbit} from './orbit.js'
+
+const degrees=x=>Math.abs(Math.atan2(Math.sin(x),Math.cos(x)))*180/Math.PI
+function median(values){
+  const a=values.slice().sort((x,y)=>x-y)
+  return (a[a.length>>1]+a[(a.length-1)>>1])/2
+}
+
+// Compare the estimated ring with the capture protocol, using the peer
+// elevation rather than assuming that the camera was exactly level.
+export function angles(solved){
+  const ring=solved.slice(0,-1)
+  const pitch=median(ring.filter(Boolean).map(s=>s.params[4]))
+  const spacing=2*Math.PI/ring.length
+  return solved.map((s,i)=>{
+    if(!s)return null
+    const [,,,a,e,r]=s.params,top=i===ring.length
+    // At the pole, roll and azimuth describe one image-plane rotation.
+    const yaw=top?degrees(a+r):degrees(a+i*spacing)
+    const tilt=degrees(e-(top?Math.PI/2:pitch)),roll=top?0:degrees(r)
+    return {yaw,tilt,roll,outlier:Math.max(yaw,tilt,roll)>degrees(spacing)/2}
+  })
+}
+
+// Coarse, unbiased leave-one-out test. Count only samples which *all*
+// other silhouettes support. Never use a coarse sample to fill a fine cell.
+export function conflicts(views,extent,size=68){
+  const veto=new Int8Array(size**3).fill(-1)
+  for(const [i,v] of views.entries()){
+    const field=carve([v],{size,extent})
+    for(let j=0;j<field.length;j++)if(field[j]<=0)veto[j]=veto[j]===-1?i:-2
+  }
+  const alone=views.map(()=>0)
+  let common=0
+  for(const i of veto){
+    if(i===-1)common++
+    else if(i>=0)alone[i]++
+  }
+  return {common,alone}
+}
+
+export function guard(views,solved,extent,progress){
+  const projected=views.map((v,i)=>({...v,...solved[i]}))
+  const offsets=angles(solved)
+  const {common,alone}=conflicts(projected,extent)
+  const typical=median(alone)
+  const checks=views.map((v,i)=>{
+    const reasons=[]
+    if(v.audit?.unresolved)reasons.push('전경 누락 지속')
+    if(offsets[i].outlier)reasons.push('카메라 각도 이탈')
+    // A unique view of a gap is valid evidence. Only distrust an extreme
+    // veto if an independent reliability check also fails.
+    if(alone[i]>Math.max(4*typical,.10*common)&&
+       (solved[i].error>v.height*.01||v.audit?.uncertain))reasons.push('다른 모든 시점과 큰 윤곽 충돌')
+    return {offset:offsets[i],alone:alone[i],reasons}
+  })
+  const suspects=checks.flatMap((c,i)=>c.reasons.length?[i]:[])
+  if(suspects.length>1)throw Error('정렬 검사 실패. '+suspects.map(i=>(i+1)+'번 '+checks[i].reasons.join(', ')).join(' / '))
+  const exclude=suspects[0]??-1
+  if(exclude>=0){
+    const refit=orbit(views,{exclude,progress})
+    const other=angles(refit).findIndex(a=>a?.outlier)
+    if(other>=0)throw Error((exclude+1)+'번 제외 후 '+(other+1)+'번 카메라 각도도 촬영 순서와 다릅니다.')
+    // Preserve slots in the texture atlas and nine-view diagnostics.
+    // A rejected camera has zero colour weight and no geometry vote.
+    refit.forEach((s,i)=>Object.assign(projected[i],s??{confidence:0}))
+  }
+  const trusted=projected.filter((_,i)=>i!==exclude)
+  // After rejection, require positive unexpanded silhouettes in every
+  // remaining view. No voting on normal captures and no hole filling.
+  const carving=exclude<0?trusted:trusted.map(v=>({...v,confidence:1}))
+  return {projected,carving,alignment:{checks,common,excluded:exclude<0?null:exclude+1}}
+}

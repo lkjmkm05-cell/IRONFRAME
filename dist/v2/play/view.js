@@ -158,7 +158,7 @@ export function field(canvas,actor){
     renderer.render(scene,camera)
     return {target,range,mode,project}
   }
-  function hangar(mode,t,angle,dt,inspect,scale){
+  function hangar(mode,t,angle,dt,inspect,scale,review=false){
     resize(dt*1000)
     stamp+=dt;base.visible=true;halo.visible=nose.visible=slash.visible=false
     for(const o of obstacles)o.object.visible=false
@@ -173,9 +173,10 @@ export function field(canvas,actor){
     const fit=Math.min(.715,Math.max(.49,1-125/h),(mode==='kick'?.84:mode==='punch'?1.02:1.21)*camera.aspect)
     const {width,height}=actor.rig
     const widthFit=portrait&&width ? .83*camera.aspect*height/width : Infinity
-    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit)*scale
+    const reviewFit=portrait?.31:Math.min(.60,.45*camera.aspect)
+    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit,review?reviewFit:Infinity)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
-    const center=bodyHeight*(inspect?.48:portrait?.23:.48)
+    const center=bodyHeight*(review&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)
     const x=focus*distance*2*camera.aspect*Math.tan(19*Math.PI/180)
     const y=portrait&&!inspect?center-bodyHeight*.05:center
     camera.position.set(x,y+distance*.144,distance)
@@ -183,5 +184,17 @@ export function field(canvas,actor){
     animate(stamp)
     renderer.render(scene,camera)
   }
-  return {battle,hangar}
+  function replace(next){
+    hero.remove(actor.body)
+    const materials=new Set()
+    actor.body.traverse(mesh=>{
+      if(!mesh.isMesh)return
+      mesh.geometry.dispose()
+      materials.add(mesh.material)
+    })
+    for(const m of materials){m.map?.dispose();m.dispose()}
+    actor=next
+    hero.add(actor.body)
+  }
+  return {battle,hangar,replace}
 }

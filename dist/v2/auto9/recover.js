@@ -71,11 +71,15 @@ export function reconstruct(views,{size=224,progress}={}){
   return {geometry,texture,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms},reports}
 }
 
-export async function restoreNine(files,{ort,weights,progress}={}){
+export async function prepareNine(files,{ort,weights,progress}={}){
   if(files.length!==9)throw Error('같은 자세의 사진 9장이 필요합니다.')
   const views=[]
-  for(const file of files)views.push(await decode(file))
-  if(views.some(v=>v.width!==views[0].width||v.height!==views[0].height))throw Error('같은 화면 비율로 촬영해 주세요.')
+  for(const [i,file] of files.entries()){
+    try{views.push(await decode(file))}
+    catch{throw Error((i+1)+'번 사진을 읽을 수 없습니다. 해당 사진을 바꿔 주세요.')}
+  }
+  const mismatch=views.findIndex(v=>v.width!==views[0].width||v.height!==views[0].height)
+  if(mismatch>=0)throw Error('1번과 '+(mismatch+1)+'번 사진의 화면 비율이 다릅니다. 같은 화면 비율로 촬영해 주세요.')
   let fallback
   try{
     if(!ort||!weights)throw Error('ONNX 모델 미제공')
@@ -85,6 +89,11 @@ export async function restoreNine(files,{ort,weights,progress}={}){
   progress?.('누끼',.9)
   const {masks,audits}=cutNine(views)
   views.forEach((v,i)=>{v.mask=masks[i];v.audit=audits[i];delete v.prob})
+  return {views,fallback}
+}
+
+export async function restoreNine(files,{ort,weights,progress}={}){
+  const {views,fallback}=await prepareNine(files,{ort,weights,progress})
   let result
   // Keep the masks with the error so the host can show which photo to retake.
   try{result=reconstruct(views,{progress})}catch(error){error.views=views;throw error}

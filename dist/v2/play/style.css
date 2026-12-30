@@ -96,3 +96,34 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 @media(max-width:360px){:root{--x:10px;--xr:10px}.word{font-size:17px}#count{padding:0 8px;gap:3px}.guide{font-size:12px}}
 
 @media(max-width:560px){#rework:not([hidden])~.word,#rework:not([hidden])~.ver{display:none}}
+#fit-open,#cancel-photos{width:100%;margin-top:10px}
+#photos,#loading,#fitting{overflow:auto;touch-action:pan-y;padding:12px 0}
+#photos *,#loading *,#fitting *,#review *{touch-action:pan-y}
+.fit-panel{width:min(450px,94vw);padding:20px}
+.fit-panel h1{font-size:23px;margin:0 0 8px}
+.fit-panel p{font-size:14px}
+.fit-panel .row button{font-size:15px;padding:10px 6px;margin:0}
+.fit-panel button:disabled{opacity:.45;cursor:default}
+#photo-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}
+#photo-slots button{position:relative;overflow:hidden;isolation:isolate;font-size:13px;padding:6px;height:clamp(64px,12vh,110px);align-items:flex-end}
+#photo-slots img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-2}
+#photo-slots button:has(img)::before{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(transparent 50%,#06131cf2)}
+#review{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;padding:var(--top) var(--x) var(--bot)}
+#review .fit-panel{pointer-events:auto;text-align:left;display:flex;flex-direction:column;max-height:100%;width:min(41vw,460px)}
+#fit-details{min-height:0;padding-right:6px;overflow-y:auto;touch-action:pan-y}
+#fit-cause{color:var(--amber);margin-top:5px}
+#fit-parts{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;margin:10px 0 2px}
+#fit-parts div{display:flex;justify-content:space-between;border-top:1px solid #ffffff15;padding:6px 0;font-size:14px}
+#fit-parts dd{margin:0;color:var(--mint)}
+#fit-parts .basic{color:var(--amber)}
+@media(max-aspect-ratio:1/1){
+  #review{align-items:flex-end;justify-content:center;padding:0 10px var(--bot)}
+  #review .fit-panel{width:min(100%,490px);max-height:56%;padding:14px}
+  #fit-parts div{font-size:13px;padding:3px 0}
+  #review h1{font-size:20px}
+}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+  #review .fit-panel{padding:12px;width:min(49vw,440px)}
+  #fit-parts{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+  #review .row button{font-size:13px}
+}

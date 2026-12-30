@@ -1,5 +1,7 @@
 import {baseUnit,unit} from './unit.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
+import {photoFlow} from './fit.js'
+import {shapedRobot} from '../fit/shape.js'
 import {field} from './view.js'
 import {Match,goal} from './match.js'
 import {controls} from './input.js'
@@ -18,7 +20,7 @@ function show(next){
   pad.clear()
   page=next
   document.body.dataset.page=next
-  for(const id of ['home','studio','hud','overlay','loading'])$(id).hidden=id!==next
+  for(const id of ['home','studio','hud','overlay','loading','photos','fitting','review'])$(id).hidden=id!==next
   effects.hidden=next!=='hud'
   $('edge').style.boxShadow=''
   drag=null
@@ -77,7 +79,7 @@ $('freeze').onclick=()=>{
 $('plus').onclick=()=>{scale=Math.min(2,scale+.18)}
 $('minus').onclick=()=>{scale=Math.max(.64,scale-.18)}
 world.onpointerdown=e=>{
-  if(page!=='studio'&&page!=='home')return
+  if(page!=='studio'&&page!=='home'&&page!=='review')return
   world.setPointerCapture(e.pointerId)
   drag={x:e.clientX,angle,id:e.pointerId}
 }
@@ -134,9 +136,9 @@ function frame(now){
     const events=game.step(dt,pad.read())
     drawHud(graphics.battle(game,dt,events),events)
     if(game.result)overlay()
-  }else if(page==='home'){
+  }else if(page==='home'||page==='review'){
     time+=dt
-    graphics.hangar('idle',time/modes.idle.period,angle+.12*Math.sin(time*.61),dt,false,1)
+    graphics.hangar('idle',time/modes.idle.period,angle+.12*Math.sin(time*.61),dt,false,1,page==='review')
   }else if(page==='studio'){
     if(!frozen)time+=speed*dt
     graphics.hangar(mode,time/modes[mode].period,angle,dt,true,scale)
@@ -148,24 +150,34 @@ function message(title,detail,choose){
   $('state').textContent=title
   $('message').textContent=detail
   $('default-unit').hidden=!choose||hosted
+  $('fit-open').hidden=!choose||hosted
   $('import').hidden=!choose||hosted
   $('return').hidden=!hosted||title==='기체 준비 중'
+}
+function display(next,destination){
+  try{
+    actor=next
+    if(graphics)graphics.replace(actor)
+    else{
+      graphics=field(world,actor)
+      requestAnimationFrame(frame)
+    }
+    angle=-.52
+    time=0
+    graphics.hangar('idle',0,angle,.016,false,1,destination==='review')
+    show(destination)
+  }catch(e){
+    message('3D 화면을 시작할 수 없습니다','WebGL을 지원하는 Chrome으로 여세요. '+e.message,false)
+  }
 }
 async function load(create){
   message('기체 준비 중','메시와 관절을 연결하고 있습니다.',false)
   try{
-    actor=await create()
+    const next=await create()
+    if(!hosted)$('rework').hidden=true
+    display(next,'home')
   }catch(e){
     message('기체를 열 수 없습니다',(hosted?'관절과 파츠를 확인하세요. ':'최신 Chrome에서 Rig17 또는 Battle17 HTML 파일을 선택하세요. ')+e.message,true)
-    return
-  }
-  try{
-    graphics=field(world,actor)
-    graphics.hangar('idle',0,angle,.016,false,1)
-    show('home')
-    requestAnimationFrame(frame)
-  }catch(e){
-    message('3D 화면을 시작할 수 없습니다','WebGL을 지원하는 Chrome으로 여세요. '+e.message,false)
   }
 }
 world.addEventListener('webglcontextlost',()=>{
@@ -180,6 +192,7 @@ $('file').onchange=async e=>{
   if(!file)return
   e.target.value=''
   // Only parse the data block. Never evaluate scripts from a selected file.
+  $('origin').textContent='17장 복원 기체'
   load(async()=>{
     const html=await file.text()
     return unit(parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
@@ -203,4 +216,15 @@ if(embedded){
     if(type==='battle')load(()=>unit(data,reviewPose))
   })
   send('ready')
-}else message('전투 기체 선택','사진이나 파일 없이 기본 기체로 시작하거나, 저장한 Rig17 또는 Battle17 HTML 파일을 열 수 있습니다.',true)
+}else{
+  const choose=()=>message('전투 기체 선택','바로 시작하려면 기본 기체를 선택하세요. 사진 9장이나 저장한 기체 파일도 사용할 수 있습니다.',true)
+  const edit=photoFlow({show,choose,play,preview(result){
+    const fitted=Object.keys(result.reasons).length<Object.keys(result.values).length
+    $('origin').textContent=fitted?'사진 맞춤 기체':'기본 기체'
+    $('rework').hidden=false
+    $('rework').textContent='사진 바꾸기'
+    $('rework').onclick=edit
+    display(baseUnit(fitted?shapedRobot(result.values):createBaseRobotRig()),'review')
+  }})
+  choose()
+}

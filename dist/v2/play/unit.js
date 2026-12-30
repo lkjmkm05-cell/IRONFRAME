@@ -36,8 +36,6 @@ export async function unit(data,pose=combatPose){
   img.src=src
   try{await img.decode()}finally{if(data.packed)URL.revokeObjectURL(src)}
   const parts=partition(packed,labels,rig.keys)
-  const body=new T.Group(),socket=new T.Group()
-  body.add(socket);body.scale.setScalar(bodyHeight/rig.height);socket.position.y=-rig.ground
   const shells=finishKnees(parts,rig,img)
   if(shells.length!==2)throw Error('양 무릎의 절단 경계가 필요합니다.')
   const paint=painted(img)
@@ -56,11 +54,22 @@ export async function unit(data,pose=combatPose){
     pieces.push({id,mesh:new T.Mesh(g,joint)})
   }
   pieces.push(...shells)
+  return articulatedUnit(rig,pieces,pose)
+}
+
+function articulatedUnit(rig,pieces,pose){
+  const body=new T.Group(),socket=new T.Group()
+  body.add(socket);body.scale.setScalar(bodyHeight/rig.height);socket.position.y=-rig.ground
+  let triangles=0
   for(const {mesh} of pieces){
     mesh.matrixAutoUpdate=false
     socket.add(mesh)
+    mesh.traverse(child=>{
+      if(!child.isMesh)return
+      const g=child.geometry
+      triangles+=(g.index?.count??g.attributes.position.count)/3
+    })
   }
-  const triangles=pieces.reduce((n,p)=>n+p.mesh.geometry.attributes.position.count/3,0)
   // Rotate about each bind pin during brief changes of locomotion mode.
   // The vertices of individual armour plates never interpolate independently.
   const prev={},q1=new T.Quaternion(),q2=new T.Quaternion(),pivot=new T.Vector3(),point=new T.Vector3()
@@ -87,4 +96,17 @@ export async function unit(data,pose=combatPose){
     }
   }
   return {body,apply,triangles,rig}
+}
+
+export function baseUnit({rig,parts}){
+  const pieces=[]
+  for(const [id,part] of Object.entries(parts)){
+    if(!part.children.length)continue
+    // The pose supplies a bind-space delta; keep the pin-local geometry one
+    // level below it so changing a part's proportions can use its own origin.
+    const mesh=new T.Group()
+    mesh.add(part)
+    pieces.push({id,mesh})
+  }
+  return articulatedUnit(rig,pieces,combatPose)
 }

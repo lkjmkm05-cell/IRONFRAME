@@ -27,7 +27,7 @@ i{display:block;width:23px;height:2px;background:var(--mint)}
 #intro p{color:#e1eef0;font-size:clamp(14px,1.57vw,21px);letter-spacing:-.03em}
 .startGrid{gap:10px;margin:clamp(22px,5.8vh,58px) 0 17px}
 .startGrid button{font-size:clamp(16px,1.45vw,21px);padding:12px clamp(17px,2vw,34px);height:clamp(50px,7.4vh,72px)}
-button.primary,#import{background:var(--mint);color:#062b21;font-weight:850;border-color:transparent;box-shadow:0 5px 35px #47dfbd25}
+button.primary{background:var(--mint);color:#062b21;font-weight:850;border-color:transparent;box-shadow:0 5px 35px #47dfbd25}
 button.primary svg{width:19px;height:19px}
 .guide{font-size:14px;color:#b0c8d2}
 kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;border-radius:5px;padding:3px 6px;letter-spacing:0}
@@ -64,6 +64,8 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 .panel p{font-size:15px;color:#bed3d9}.panel .word,.panel .eyebrow{justify-content:center}
 .row{gap:10px;margin-top:10px}.row button{flex:1}.panel .primary{width:100%;margin-top:23px}
 #file{position:absolute;width:1px;height:1px;opacity:0}
+#import{width:100%;margin-top:10px}
+#import:focus-within{outline:3px solid white;outline-offset:3px}
 @media(pointer:coarse){.touch{display:inline}.keys{display:none}}
 @media(max-height:510px){
   :root{--x:max(15px,env(safe-area-inset-left));--xr:max(15px,env(safe-area-inset-right));--top:max(10px,env(safe-area-inset-top));--bot:max(12px,env(safe-area-inset-bottom))}

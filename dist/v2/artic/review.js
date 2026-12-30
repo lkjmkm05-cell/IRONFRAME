@@ -5,6 +5,8 @@ import {safeStride} from './stride.js'
 import {surfaceBrush} from './brush.js'
 import {body} from './body.js'
 import {modes} from '../rig-trial/motion.js'
+import {blockers,compact} from '../auto/session.js'
+import {hosted,receive,send} from '../auto/frame.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,v)=>$(id).textContent=v
@@ -59,7 +61,7 @@ export async function review(data){
     const s=data.metrics.seams
     text('metric','기존 경계 '+s.edges.toLocaleString()+'곳의 평균 RGB 차이  '+s.before.toFixed(2)+' → '+s.after.toFixed(2)+'  (0–255)')
   }else document.querySelector('[data-tab=photo]').hidden=true
-  const {packed,rig,labels,image}=await load(data)
+  const {packed,rig,labels,image,texture}=await load(data)
   const edits=journal(rig.pins),keys=rig.keys,height=rig.height
   const overlay=$('overlay'),ctx=overlay.getContext('2d')
   const renderer=new T.WebGLRenderer({canvas:$('webgl'),alpha:true,antialias:true})
@@ -124,6 +126,10 @@ export async function review(data){
     const empty=keys.filter((k,i)=>!current.includes(i))
     text('status',empty.length?'빈 파츠 · '+empty.map(k=>title(k)).join(', '):
       !rig.stride?'양발이 닿지 않습니다. 다리 핀을 조절하세요.':'')
+    if(hosted){
+      const {missing,stride}=blockers(rig,current)
+      $('deploy').disabled=!!missing.length||stride
+    }
     text('help',moving?'관절 덮개를 끄면 원래 절단면이 드러납니다. 어깨와 골반의 겹침을 확인하세요.':
       '좌우는 기체 기준입니다. 수정은 이 화면에서만 유지되며 새로 열면 자동값으로 돌아갑니다.')
     dirty=true
@@ -225,6 +231,7 @@ export async function review(data){
   $('brush').onchange=()=>{selectPart(+$('brush').value);refresh(false)}
   $('pick').onclick=()=>{pick=!pick;active($('pick'),pick)}
   $('radius').oninput=e=>text('px',e.target.value+' px')
+  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture})
   $('undo').onclick=()=>{edits.undo();refresh()}
   $('reset').onclick=()=>{edits.reset();resetView();refresh()}
   const pointer=e=>{const r=overlay.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
@@ -304,4 +311,13 @@ export async function review(data){
 
 const supplied=JSON.parse($('payload').textContent)
 if(supplied.mesh||supplied.arrays)review(supplied).catch(e=>text('status',e.message))
-else text('status','자동 복원 결과가 필요합니다.')
+else if(hosted){
+  $('flow').hidden=false
+  document.querySelector('[data-tab=photo]').hidden=true
+  $('deploy').disabled=true
+  $('back').onclick=()=>send('back')
+  receive(()=>window.parent,(type,data)=>{
+    if(type==='review')review(data).catch(e=>text('status',e.message))
+  })
+  send('ready')
+}else text('status','자동 복원 결과가 필요합니다.')

@@ -1,7 +1,7 @@
 import * as T from '../../t.js'
 import {partition} from '../rig-trial/partition.js'
 import {finishKnees} from './knees.js'
-import {pose} from './pose.js'
+import {pose as combatPose} from './pose.js'
 import {bodyHeight} from './match.js'
 
 function decode(bytes){
@@ -23,14 +23,19 @@ function painted(image){
   }
   return mat
 }
-export async function unit({rig,map,mesh,atlas}){
-  const img=new Image()
-  img.src='data:image/webp;base64,'+atlas
-  const loaded=img.decode()
+async function unpack({map,mesh,atlas}){
   const src=new Blob([decode(mesh)]).stream().pipeThrough(new DecompressionStream('gzip'))
-  const buffers=new Float32Array(await new Response(src).arrayBuffer())
-  const parts=partition(buffers,decode(map),rig.keys)
-  await loaded
+  return {labels:decode(map),packed:new Float32Array(await new Response(src).arrayBuffer()),src:'data:image/webp;base64,'+atlas}
+}
+// Take a saved file's encoded blocks, or the live buffers and texture blob of
+// the joint review. The review passes its own solver so both screens agree.
+export async function unit(data,pose=combatPose){
+  const {rig}=data
+  const {labels,packed,src}=data.packed?{...data,src:URL.createObjectURL(data.texture)}:await unpack(data)
+  const img=new Image()
+  img.src=src
+  try{await img.decode()}finally{if(data.packed)URL.revokeObjectURL(src)}
+  const parts=partition(packed,labels,rig.keys)
   const body=new T.Group(),socket=new T.Group()
   body.add(socket);body.scale.setScalar(bodyHeight/rig.height);socket.position.y=-rig.ground
   const shells=finishKnees(parts,rig,img)

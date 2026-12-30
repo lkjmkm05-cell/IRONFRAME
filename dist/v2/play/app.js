@@ -3,6 +3,8 @@ import {field} from './view.js'
 import {Match,goal} from './match.js'
 import {controls} from './input.js'
 import {modes} from '../rig-trial/motion.js'
+import {pose as reviewPose} from '../artic/motion.js'
+import {hosted,receive,send} from '../auto/frame.js'
 
 const $=id=>document.getElementById(id)
 const world=$('world'),effects=$('effects'),ctx=effects.getContext('2d')
@@ -144,15 +146,15 @@ function message(title,detail,canImport){
   show('loading')
   $('state').textContent=title
   $('message').textContent=detail
-  $('import').hidden=!canImport
+  $('import').hidden=!canImport||hosted
+  $('return').hidden=!hosted||title==='기체 준비 중'
 }
-async function load(text){
+async function load(read,solver){
   message('기체 준비 중','메시와 관절을 연결하고 있습니다.',false)
   try{
-    if(!text)throw Error('기체 데이터가 없습니다.')
-    actor=await unit(JSON.parse(text))
+    actor=await unit(read(),solver)
   }catch(e){
-    message('기체를 열 수 없습니다','최신 Chrome에서 Rig17 또는 Battle17 HTML 파일을 선택하세요. '+e.message,true)
+    message('기체를 열 수 없습니다',(hosted?'관절과 파츠를 확인하세요. ':'최신 Chrome에서 Rig17 또는 Battle17 HTML 파일을 선택하세요. ')+e.message,true)
     return
   }
   try{
@@ -167,16 +169,29 @@ async function load(text){
 world.addEventListener('webglcontextlost',()=>{
   message('그래픽 연결이 끊겼습니다','다른 앱을 닫고 파일을 다시 열어 주세요.',false)
 })
+function parse(text){
+  if(!text)throw Error('기체 데이터가 없습니다.')
+  return JSON.parse(text)
+}
 $('file').onchange=async e=>{
   const file=e.target.files[0]
   if(!file)return
   e.target.value=''
   // Only parse the data block. Never evaluate scripts from a selected file.
   const html=await file.text()
-  load(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1])
+  load(()=>parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
 }
 const embedded=$('rig-data')
 if(embedded){
-  load(embedded.textContent)
+  const source=embedded.textContent
+  load(()=>parse(source))
   embedded.remove()
+}else if(hosted){
+  $('rework').hidden=false
+  $('rework').onclick=$('return').onclick=()=>send('back')
+  $('origin').textContent='9장 복원 기체'
+  receive(()=>window.parent,(type,data)=>{
+    if(type==='battle')load(()=>data,reviewPose)
+  })
+  send('ready')
 }else message('복원 기체 불러오기','Rig17 또는 Battle17 HTML 파일을 선택하세요. 기체는 이 기기에서만 열립니다.',true)

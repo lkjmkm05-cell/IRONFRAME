@@ -23,5 +23,8 @@ onmessage=async ({data:{files,weights}})=>{
       ...arrays.map(a=>a.buffer),data.buffer,
       ...images.flatMap(i=>[i.rgba.buffer,i.mask.buffer,i.projection.buffer])
     ])
-  }catch(e){postMessage({error:e.message})}
+  }catch(e){
+    const images=e.views?.map(({rgba,width,height,mask})=>({rgba,width,height,mask}))
+    postMessage({error:e.message,images})
+  }
 }

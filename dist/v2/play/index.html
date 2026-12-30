@@ -17,10 +17,10 @@
 <div id="loading" class="veil">
 <div class="panel"><div class="word"><svg><use href="#logo"/></svg>IRONFRAME</div>
 <h1 id="state">기체 준비 중</h1><p id="message">메시와 관절을 연결하고 있습니다.</p>
-<label class="primary" id="import" hidden>기체 파일 선택<input type="file" id="file" accept=".html"></label></div>
+<label class="primary" id="import" hidden>기체 파일 선택<input type="file" id="file" accept=".html"></label><button id="return" hidden>관절 검토로 돌아가기</button></div>
 </div>
 <div id="home" hidden>
-<header><div class="word"><svg><use href="#logo"/></svg>IRONFRAME</div><span class="ver">V64</span><button class="icon" id="fullscreen" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6" stroke="currentColor" fill="none" stroke-width="2"/></svg></button></header>
+<header><button id="rework" class="glass" hidden>‹　관절 검토</button><div class="word"><svg><use href="#logo"/></svg>IRONFRAME</div><span class="ver">V64</span><button class="icon" id="fullscreen" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6" stroke="currentColor" fill="none" stroke-width="2"/></svg></button></header>
 <div id="intro">
 <div class="eyebrow"><i></i> COMBAT TEST &nbsp; / &nbsp; 01</div>
 <h1>드론 요격전</h1>
@@ -29,7 +29,7 @@
 <button id="inspect">동작 확인</button></div>
 <div class="guide"><span class="touch">왼손으로 이동하고 오른손으로 공격하세요.</span><span class="keys"><kbd>WASD</kbd> 이동　<kbd>J</kbd> 주먹　<kbd>K</kbd> 발차기</span></div>
 </div>
-<div class="tag"><i></i> 17장 복원 기체</div>
+<div class="tag"><i></i> <span id="origin">17장 복원 기체</span></div>
 </div>
 <div id="studio" hidden>
 <header><button id="leave" class="glass">‹　격납고</button><span class="eyebrow">동작 확인</span><button id="slow" class="glass">1×</button></header>

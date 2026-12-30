@@ -84,7 +84,9 @@ export async function restoreNine(files,{ort,weights,progress}={}){
   progress?.('누끼',.9)
   const {masks,audits}=cutNine(views)
   views.forEach((v,i)=>{v.mask=masks[i];v.audit=audits[i];delete v.prob})
-  const result=reconstruct(views,{progress})
+  let result
+  // Keep the masks with the error so the host can show which photo to retake.
+  try{result=reconstruct(views,{progress})}catch(error){error.views=views;throw error}
   if(fallback)result.summary.warnings.unshift(fallback)
   return {...result,views}
 }

@@ -1,0 +1,66 @@
+// Pure state helpers for the nine-photo flow. No DOM, so node can test them.
+export const slots=[
+  '정면','오른쪽 앞','오른쪽 옆','오른쪽 뒤','뒷면','왼쪽 뒤','왼쪽 옆','왼쪽 앞','윗면'
+]
+
+// Phones number their shots, so 2.jpg must come before 10.jpg.
+const byName=(a,b)=>a.name.localeCompare(b.name,'en',{numeric:true,sensitivity:'base'})
+
+// One file aimed at a slot replaces it. A batch of nine is a complete new set.
+// Smaller batches fill the empty slots in capture order.
+export function place(current,files,at=-1){
+  const next=Array.from({length:9},(_,i)=>current[i]||null)
+  const list=[...files]
+  if(at>=0){
+    if(list.length)next[at]=list[0]
+    return {photos:next,ignored:Math.max(0,list.length-1)}
+  }
+  list.sort(byName)
+  if(list.length>=9)return {photos:list.slice(0,9),ignored:list.length-9}
+  for(let i=0;i<9&&list.length;i++)if(!next[i])next[i]=list.shift()
+  return {photos:next,ignored:list.length}
+}
+// Walking round the other way keeps the front and overhead shots in place.
+export const reverse=p=>[p[0],...p.slice(1,8).reverse(),p[8]]
+
+const stages={
+  '누끼':[.04,.12],'정렬':[.12,.5],'정렬 검사':[.5,.52],'재정렬':[.52,.66],
+  '윤곽 교차':[.66,.86],'메시':[.86,.93],'색상 투영':[.93,.98]
+}
+// Stages can be skipped and report their own fractions. Never move backwards.
+export function overall(previous,stage,fraction=0){
+  const range=stages[stage]
+  if(!range)return previous
+  const t=Math.min(1,Math.max(0,Number(fraction)||0))
+  return Math.max(previous,range[0]+(range[1]-range[0])*t)
+}
+
+// Knee sockets are cut from the thigh and shin, so combat needs both pairs.
+const needed=['chest','thighR','shinR','footR','thighL','shinL','footL']
+export function blockers(rig,labels){
+  const used=new Set(labels)
+  return {
+    missing:needed.filter(k=>!used.has(rig.keys.indexOf(k))),
+    stride:!(rig.stride>0)
+  }
+}
+// A robot without wings or skirt plates leaves those parts empty. Combat
+// partitions by key and rejects empty groups, so drop them with their covers.
+export function compact(rig,labels){
+  const used=new Set(labels),index=new Map()
+  const keys=rig.keys.filter((k,i)=>used.has(i)&&index.set(i,index.size))
+  return {
+    rig:{...rig,keys,covers:Object.fromEntries(Object.entries(rig.covers).filter(([k])=>keys.includes(k)))},
+    labels:labels.map(i=>index.get(i))
+  }
+}
+// The same advice for several photos becomes one line with their numbers.
+export function merge(warnings){
+  const groups=new Map()
+  for(const line of warnings){
+    const [,number,rest]=line.match(/^(\d+)번 (.*)$/s)||[null,null,line]
+    if(!groups.has(rest))groups.set(rest,[])
+    if(number)groups.get(rest).push(number)
+  }
+  return [...groups].map(([rest,ids])=>ids.length?ids.join('·')+'번 '+rest:rest)
+}

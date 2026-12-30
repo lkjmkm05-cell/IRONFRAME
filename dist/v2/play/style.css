@@ -92,3 +92,5 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
   #cue{bottom:calc(var(--bot) + 12vh + 25vw)}
 }
 @media(max-width:360px){:root{--x:10px;--xr:10px}.word{font-size:17px}#count{padding:0 8px;gap:3px}.guide{font-size:12px}}
+
+@media(max-width:560px){#rework:not([hidden])~.word,#rework:not([hidden])~.ver{display:none}}

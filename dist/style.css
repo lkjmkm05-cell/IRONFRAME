@@ -141,7 +141,7 @@ article .kitbox button,#uploadRig{font-size:14px;padding:12px 5px}
 body:not(.play) #stage:has(#fps:not([hidden])) #tag{top:max(6%,39px)}
 #quickStart{margin-bottom:18px;border-bottom:1px solid #344142}
 #openScan,#assembleNow{width:100%;padding:14px}
-#nineOpen{display:block;margin-bottom:10px;padding:14px;border:1px solid #bafb59;border-radius:8px;color:#d8ff9d;text-align:center;text-decoration:none}
+#nineOpen,#droneOpen{display:block;margin-bottom:10px;padding:14px;border:1px solid #bafb59;border-radius:8px;color:#d8ff9d;text-align:center;text-decoration:none}
 #nineOpen span{margin-left:6px;font-size:12px;color:#adbcbd}
 #quickStart p,#autoBuild p{font-size:14px;line-height:1.5;margin:10px 0 14px}
 #autoBuild{width:min(96vw,480px);max-height:96dvh}

@@ -1,4 +1,4 @@
-import {BufferGeometry,Float32BufferAttribute,Vector3} from '../../dist/t.js'
+import {BoxGeometry,Mesh,MeshStandardMaterial,BufferGeometry,Float32BufferAttribute,Vector3} from '../../dist/t.js'
 import {camera} from '../../dist/v2/auto9/orbit.js'
 import {lens} from '../../dist/v2/auto9/lens.js'
 import {silhouette} from '../../dist/v2/auto9/check.js'
@@ -27,8 +27,29 @@ export function specimens(evaluation){
   return set
 }
 
-export function photos(values,index){
+export function specimenParts(values,variant){
   const {parts}=shapedRobot(values)
+  if(!variant)return parts
+  const armour=new MeshStandardMaterial({color:0x46546b})
+  for(const [s,sign] of [['L',1],['R',-1]]){
+    parts['wing'+s].clear()
+    for(const [name,w,h,z] of [['fore',.23,.2,.15],['shin',.25,.27,.17],['thigh',.21,.2,.12]]){
+      const plate=new Mesh(new BoxGeometry(w,h,.08),armour)
+      plate.position.set(.03*sign,-.2,z)
+      parts[name+s].add(plate)
+    }
+    const pivot=parts['arm'+s].position.clone()
+    for(const name of ['guard','arm','fore','hand']){
+      const part=parts[name+s]
+      part.rotation.z=sign*Math.PI/18
+      part.position.sub(pivot).applyQuaternion(part.quaternion).add(pivot)
+    }
+  }
+  return parts
+}
+
+export function photos(values,index,{variant=false,portrait=false}={}){
+  const parts=specimenParts(values,variant)
   const vertices=[],p=new Vector3()
   for(const group of Object.values(parts)){
     group.updateMatrixWorld(true)
@@ -42,10 +63,12 @@ export function photos(values,index){
   }
   const geometry=new BufferGeometry()
   geometry.setAttribute('position',new Float32BufferAttribute(vertices,3))
-  const width=512,height=512,focal=lens(width,height,32)
+  const width=portrait?768:512,height=portrait?1024:512
+  const focal=portrait ? .5/Math.tan(28.4*Math.PI/180):lens(width,height,32)
   return Array.from({length:9},(_,i)=>{
     const a=i+index*9
-    const params=[.014*Math.cos(a),.016*Math.sin(3*a),Math.log(.62+.025*Math.cos(2*a)),
+    const params=portrait?[0,0,Math.log(focal/1.55),i===8?0:-i*Math.PI/4,i===8?Math.PI/2:Math.PI/18,0]:
+      [.014*Math.cos(a),.016*Math.sin(3*a),Math.log(.62+.025*Math.cos(2*a)),
       i===8?0:-i*Math.PI/4+.035*Math.sin(a),i===8?Math.PI/2:.10+.045*Math.cos(a),.009*Math.sin(2*a)]
     const {matrix}=camera(params,focal,width,height)
     const view={width,height,matrix,focal}

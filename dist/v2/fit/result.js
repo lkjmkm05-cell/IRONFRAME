@@ -5,10 +5,20 @@ export function fallback(cause){
   return {values:{...defaults},reasons,cause}
 }
 
-export function status(result){
-  const names=keys.filter(k=>result.reasons[k]).map(k=>dimensions[k][0])
-  if(!names.length)return '사진에 맞춰 비율을 조절했습니다.'
-  if(names.length===keys.length)return '사진에서 비율을 확인하지 못해 기본 기체로 준비했습니다.'
-  const particle=(names.at(-1).at(-1).charCodeAt(0)-0xac00)%28?'은':'는'
-  return names.join(', ')+particle+' 사진에서 확인하기 어려워 기본 비율을 썼습니다.'
+const explanations=[
+  [['범위 끝'],'맞춘 값이 조절할 수 있는 범위의 끝에 닿아 기본 비율을 썼습니다.'],
+  [['윤곽 부족','사진별 편차'],'사진에서 확인하기 어려워 기본 비율을 썼습니다.'],
+  [['윤곽 개선 없음'],'기본 비율과 차이가 뚜렷하지 않아 그대로 두었습니다.']
+]
+
+export function status({reasons}){
+  if(!keys.some(k=>reasons[k]))return '사진에 맞춰 비율을 조절했습니다.'
+  const lines=[]
+  for(const [group,description] of explanations){
+    const names=keys.filter(k=>group.includes(reasons[k])).map(k=>dimensions[k][0])
+    if(!names.length)continue
+    const particle=(names.at(-1).at(-1).charCodeAt(0)-0xac00)%28?'은':'는'
+    lines.push(names.join(', ')+particle+' '+description)
+  }
+  return lines.join('\n')||'사진에서 비율을 확인하지 못해 기본 기체로 준비했습니다.'
 }

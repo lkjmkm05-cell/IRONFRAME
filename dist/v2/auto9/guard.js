@@ -40,22 +40,31 @@ export function conflicts(views,extent,size=68){
   return {common,alone}
 }
 
-export function guard(views,solved,extent,progress){
+// 빠진 사진도 각도 계산에서는 원래 자리를 유지한다. 충돌 통계는 참여한 사진끼리만 구한다.
+export function inspectAlignment(views,solved,extent){
   const projected=views.map((v,i)=>({...v,...solved[i]}))
   const offsets=angles(solved)
-  const {common,alone}=conflicts(projected,extent)
+  const {common,alone}=conflicts(projected.filter((_,i)=>solved[i]),extent)
   const typical=median(alone)
+  let slot=0
   const checks=views.map((v,i)=>{
+    if(!solved[i])return null
+    const count=alone[slot++]
     const reasons=[]
     if(v.audit?.unresolved)reasons.push('전경 누락 지속')
     if(offsets[i].outlier)reasons.push('카메라 각도 이탈')
     // A unique view of a gap is valid evidence. Only distrust an extreme
     // veto if an independent reliability check also fails.
-    if(alone[i]>Math.max(4*typical,.10*common)&&
+    if(count>Math.max(4*typical,.10*common)&&
        (solved[i].error>v.height*.01||v.audit?.uncertain))reasons.push('다른 모든 시점과 큰 윤곽 충돌')
-    return {offset:offsets[i],alone:alone[i],reasons}
+    return {offset:offsets[i],alone:count,reasons}
   })
-  const suspects=checks.flatMap((c,i)=>c.reasons.length?[i]:[])
+  const suspects=checks.flatMap((c,i)=>c?.reasons.length?[i]:[])
+  return {projected,checks,common,suspects}
+}
+
+export function guard(views,solved,extent,progress){
+  const {projected,checks,common,suspects}=inspectAlignment(views,solved,extent)
   if(suspects.length>1)throw Error('정렬 검사 실패. '+suspects.map(i=>(i+1)+'번 '+checks[i].reasons.join(', ')).join(' / '))
   const exclude=suspects[0]??-1
   if(exclude>=0){

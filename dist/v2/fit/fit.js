@@ -2,6 +2,7 @@ import {Matrix4,Euler} from '../../t.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
 import {distanceField} from '../auto9/orbit.js'
 import {layout,keys,defaults,dimensions} from './shape.js'
+import {fallback} from './result.js'
 import {renderView,surfaces} from './project.js'
 
 const alignment=['x','y','z','scale','yaw','pitch','roll']
@@ -133,10 +134,11 @@ const regions={
   shoulder:['guard','arm'],hip:['root','thigh'],chest:['chest'],depth:['chest'],
   head:['head'],hand:['hand'],foot:['foot']
 }
-function score({list,bind},views,r,seen){
+function score({list,bind},views,r,seen,perView){
   const base=transforms(bind,r)
   let shared=0,union=0
   for(const view of views){
+    const previousShared=shared,previousUnion=union
     const {owner}=renderView(list,base,view)
     const {mask,width:w,field}=view
     const visible=new Map()
@@ -148,12 +150,14 @@ function score({list,bind},views,r,seen){
       const id=list[owner[k]-1].id
       visible.set(id,(visible.get(id)??0)+1)
     }
+    perView?.push((shared-previousShared)/(union-previousUnion))
     if(seen)for(const [id,count] of visible)if(count>=4)seen[id]=(seen[id]??0)+1
   }
   return shared/union
 }
 
-export function fitRatios(images,progress){
+// 촬영 방향을 비교할 때는 치수별 재검증이나 채택 없이 첫 추정만 사용한다.
+export function estimateRatios(images){
   if(images.length<8||images.length>9)throw Error('정렬된 사진이 부족합니다.')
   for(const [i,{width,height,mask,matrix}] of images.entries()){
     if(!(mask instanceof Uint8Array)||mask.length!==width*height||!mask.includes(1)||!mask.includes(0)||
@@ -164,7 +168,16 @@ export function fitRatios(images,progress){
   const model={bind:rig.pins,list:surfaces(parts)}
   const views=images.map(prepare)
   const fit=optimise(model,views)
-  const seen={},iou=score(model,views,fit,seen)
+  const seen={},perView=[]
+  const iou=score(model,views,fit,seen,perView)
+  return {iou,perView,finish:progress=>verify(model,views,fit,seen,iou,progress)}
+}
+
+export function fitRatios(images,progress){
+  return estimateRatios(images).finish(progress)
+}
+
+function verify(model,views,fit,seen,iou,progress){
   const omitted=views.map((v,i)=>{
     progress?.((i+1)/(views.length+1))
     return optimise(model,views.filter(other=>other!==v))
@@ -194,5 +207,9 @@ export function fitRatios(images,progress){
     }
   }while(changed)
   progress?.(1)
-  return {values,reasons,iou:score(model,views,{...fit,...values})}
+  const final=score(model,views,{...fit,...values})
+  if(!(final>=.68))return {
+    ...fallback('기체 전체 윤곽이 사진과 잘 맞지 않습니다. 배경과 촬영 방향을 확인하세요.'),iou:final
+  }
+  return {values,reasons,iou:final}
 }

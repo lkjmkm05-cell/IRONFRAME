@@ -1,6 +1,7 @@
 import {baseUnit,unit} from './unit.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
 import {photoFlow} from './fit.js'
+import {paintRobot} from '../fit/paint.js'
 import {shapedRobot} from '../fit/shape.js'
 import {field} from './view.js'
 import {Match,goal} from './match.js'
@@ -220,11 +221,14 @@ if(embedded){
   const choose=()=>message('전투 기체 선택','바로 시작하려면 기본 기체를 선택하세요. 사진 9장이나 저장한 기체 파일도 사용할 수 있습니다.',true)
   const edit=photoFlow({show,choose,play,preview(result){
     const fitted=Object.keys(result.reasons).length<Object.keys(result.values).length
-    $('origin').textContent=fitted?'사진 맞춤 기체':'기본 기체'
+    const model=fitted?shapedRobot(result.values):createBaseRobotRig()
+    const paint=paintRobot(model.parts,result.colors)
+    $('origin').textContent=fitted||paint.count?'사진 맞춤 기체':'기본 기체'
     $('rework').hidden=false
     $('rework').textContent='사진 바꾸기'
     $('rework').onclick=edit
-    display(baseUnit(fitted?shapedRobot(result.values):createBaseRobotRig()),'review')
+    display(baseUnit(model),'review')
+    return paint
   }})
   choose()
 }

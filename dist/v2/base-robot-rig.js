@@ -66,6 +66,8 @@ export function createBaseRobotRig(){
     const part=parts[id]
     local.makeTranslation(-part.position.x,-part.position.y,-part.position.z).multiply(mesh.matrixWorld)
     local.decompose(mesh.position,mesh.quaternion,mesh.scale)
+    // 같은 이름의 원판이나 방열판도 관절 안에서 생성된 순서가 다르다.
+    mesh.userData.plate=id+':'+part.children.length
     part.add(mesh)
   }
   // 가슴 옆 장갑은 몸통과 함께 움직이고, 독립된 견갑은 어깨 핀을 사용한다.

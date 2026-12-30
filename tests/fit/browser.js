@@ -3,7 +3,7 @@ import {reverse} from '../../dist/v2/auto/session.js'
 import {defaults} from '../../dist/v2/fit/shape.js'
 import {specimens,photos,metrics,specimenParts} from './synthetic.js'
 
-function backdrop(ctx,complex,dark){
+export function backdrop(ctx,complex,dark){
   ctx.fillStyle=dark?'#3c8a4c':'#9be79c'
   ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height)
   if(!complex)return

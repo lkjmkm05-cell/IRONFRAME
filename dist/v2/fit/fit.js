@@ -28,7 +28,7 @@ function prepare({mask,width,height,matrix}){
 // 윗면 카메라는 겹쳐 보는 사진이 적어 정렬 오차가 크다. 몸통 폭이 그 오차를 흡수하지 않도록
 // 윗면의 위치 3개와 회전 3개만 기체와 함께 보정한다.
 const poseTerms=6,posePrior=3000
-function transforms(bind,r){
+export function transforms(bind,r){
   const world=new Matrix4().makeRotationFromEuler(new Euler(r.pitch,r.yaw,r.roll))
     .multiply(new Matrix4().makeScale(r.scale/2,r.scale/2,r.scale/2)).setPosition(r.x,r.y,r.z)
   const parts=layout(bind,r)
@@ -226,7 +226,14 @@ export function estimateRatios(images){
   const {ratios:fit,views}=optimise(model,source)
   const seen={},perView=[]
   const iou=score(model,views,fit,seen,perView)
-  return {iou,perView,finish:progress=>verify(model,source,views,fit,seen,iou,progress)}
+  // 한 장씩 제외한 재측정은 색에 사용하지 않는다. 원본 화소와 보정된 카메라를 다시 짝짓는다.
+  function projection(values){
+    return {
+      parts,matrices:transforms(rig.pins,{...fit,...values}),
+      images:images.map((image,i)=>({...image,matrix:views[i].matrix}))
+    }
+  }
+  return {iou,perView,projection,finish:progress=>verify(model,source,views,fit,seen,iou,progress)}
 }
 
 export function fitRatios(images,progress){

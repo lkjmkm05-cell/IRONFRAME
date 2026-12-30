@@ -1,6 +1,6 @@
 import {slots,place} from '../auto/session.js'
 import {dimensions,keys} from '../fit/shape.js'
-import {status,fallback} from '../fit/result.js'
+import {status,fallback,colorStatus} from '../fit/result.js'
 
 const $=id=>document.getElementById(id)
 
@@ -47,7 +47,17 @@ export function photoFlow({show,choose,preview,play}){
   }
   function finish(result){
     stop()
-    preview(result)
+    const paint=preview(result)
+    $('color-status').textContent=colorStatus(paint)
+    $('color-options').hidden=!paint.count
+    function chooseColor(photo){
+      paint.select(photo)
+      $('photo-color').setAttribute('aria-pressed',String(photo))
+      $('base-color').setAttribute('aria-pressed',String(!photo))
+    }
+    $('photo-color').onclick=()=>chooseColor(true)
+    $('base-color').onclick=()=>chooseColor(false)
+    chooseColor(true)
     $('fit-status').textContent=status(result)
     $('fit-cause').textContent=result.cause??''
     $('fit-parts').replaceChildren(...keys.map(key=>{

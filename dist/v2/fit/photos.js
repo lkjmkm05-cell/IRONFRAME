@@ -4,6 +4,7 @@ import {inspectAlignment} from '../auto9/guard.js'
 import {reverse} from '../auto/session.js'
 import {estimateRatios} from './fit.js'
 import {completeForeground} from './foreground.js'
+import {photoColors} from './color.js'
 import {fallback} from './result.js'
 
 function align(views,exclude,progress){
@@ -29,6 +30,19 @@ function unusable({mask,width,height,audit}){
   return area<30||area>.92*mask.length
 }
 
+// 색은 비율 판정이 끝나고 전체 검사를 통과한 경우에만 추가한다.
+export function withColors(result,estimate,progress){
+  if(result.cause)return result
+  try{
+    const projection=estimate.projection(result.values)
+    if(!projection.images.every(v=>v.rgba))return result
+    const colors=photoColors(projection,progress)
+    return {...result,colors}
+  }catch{
+    return result
+  }
+}
+
 export function fitViews(input,progress){
   try{
     if(input.length!==9)return fallback('정면부터 8장과 윗면 1장이 필요합니다.')
@@ -52,7 +66,8 @@ export function fitViews(input,progress){
       // 다른 사진과의 교차만으로는 전경이 지나치게 넓은 사진을 찾기 어렵다.
       const bad=estimate.perView.flatMap((score,i)=>score<.5?[i]:[])
       if(!suspects.length&&!bad.length){
-        const result=estimate.finish(x=>progress?.('비율 맞춤',x))
+        const ratios=estimate.finish(x=>progress?.('비율 맞춤',x))
+        const result=withColors(ratios,estimate,progress)
         if(exclude>=0){
           const note=(exclude+1)+'번 사진을 제외했습니다. 촬영 각도와 배경을 확인하세요.'
           result.cause=[note,result.cause].filter(Boolean).join(' ')

@@ -25,11 +25,13 @@ export function surfaces(parts){
 }
 
 // 최근접 깊이와 부품 번호를 기록해 가려진 부품이 윤곽에 투표하지 못하게 한다.
-export function renderView(list,transforms,view){
+export function renderView(list,transforms,view,incidence){
   const {width:w,height:h,matrix}=view
   const depth=new Float32Array(w*h),owner=new Uint8Array(w*h)
   const camera=new Matrix4().fromArray(matrix)
   const clip=new Matrix4()
+  // 색을 측정할 때만 삼각형의 역깊이 기울기에서 면과 시선 사이의 코사인을 구한다.
+  const focal=incidence?h*Math.hypot(matrix[1],matrix[5],matrix[9])/2:0
   for(let part=0;part<list.length;part++){
     const {id,points,indices,screen:p}=list[part]
     const m=clip.multiplyMatrices(camera,transforms[id]).elements
@@ -45,6 +47,14 @@ export function renderView(list,transforms,view){
       const x=p[a],y=p[a+1],u=p[b]-x,v=p[b+1]-y,r=p[c]-x,s=p[c+1]-y
       const det=u*s-v*r
       if(Math.abs(det)<1e-8)continue
+      let cosine
+      if(incidence){
+        const du=p[b+2]-p[a+2],dv=p[c+2]-p[a+2]
+        const nx=focal*(du*s-dv*v)/det,ny=focal*(dv*u-du*r)/det
+        const q=(x+(u+r)/3+.5-w/2)/focal,l=(y+(v+s)/3+.5-h/2)/focal
+        const d=p[a+2]+(du+dv)/3
+        cosine=d/(Math.hypot(nx,ny,d-q*nx-l*ny)*Math.hypot(1,q,l))
+      }
       const left=Math.max(0,Math.ceil(Math.min(x,p[b],p[c])))
       const right=Math.min(w-1,Math.floor(Math.max(x,p[b],p[c])))
       const top=Math.max(0,Math.ceil(Math.min(y,p[b+1],p[c+1])))
@@ -57,6 +67,7 @@ export function renderView(list,transforms,view){
         if(d>depth[k]){
           owner[k]=part+1
           depth[k]=d
+          if(incidence)incidence[k]=cosine
         }
       }
     }

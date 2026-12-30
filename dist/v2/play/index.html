@@ -23,7 +23,7 @@
 </div>
 <div id="photos" class="veil" hidden>
   <section class="panel fit-panel">
-    <h1>사진으로 비율 맞추기</h1>
+    <h1>사진으로 비율과 색 맞추기</h1>
     <p>같은 자세로 정면부터 45도씩 돌며 8장, 위에서 1장을 찍으세요. 사진은 이 기기에서만 처리합니다.</p>
     <div id="photo-slots"></div>
     <input type="file" id="photo-batch" accept="image/*" multiple hidden>
@@ -43,7 +43,14 @@
 <div id="review" hidden>
   <section class="panel fit-panel">
     <div id="fit-details">
-      <h1>기체 비율 확인</h1>
+      <div class="review-title">
+        <h1>기체 확인</h1>
+        <div id="color-options" role="group" aria-label="기체 색 선택" hidden>
+          <button id="photo-color" aria-pressed="true">사진 색</button>
+          <button id="base-color" aria-pressed="false">기본 색</button>
+        </div>
+      </div>
+      <p id="color-status" role="status"></p>
       <p id="fit-status" role="status"></p>
       <p id="fit-cause"></p>
       <dl id="fit-parts"></dl>

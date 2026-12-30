@@ -22,3 +22,9 @@ export function status({reasons}){
   }
   return lines.join('\n')||'사진에서 비율을 확인하지 못해 기본 기체로 준비했습니다.'
 }
+
+export function colorStatus({count,total}){
+  if(!count)return '사진에서 색을 확인하지 못해 기본 색을 썼습니다.'
+  if(count===total)return '사진의 색을 입혔습니다.'
+  return '사진의 색을 입혔습니다. 보이지 않는 '+(total-count)+'곳은 기본 색을 썼습니다.'
+}

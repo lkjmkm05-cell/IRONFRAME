@@ -19,10 +19,15 @@ function prepare({mask,width,height,matrix}){
     const i=Math.floor((x+.5)*width/w),j=Math.floor((y+.5)*height/h)
     target[y*w+x]=mask[j*width+i]
   }
-  return {width:w,height:h,matrix,mask:target,field:distanceField(target,w,h)}
+  // 투영 행렬의 w 행은 촬영 방향이다. 9번이 빠져도 다른 사진을 윗면으로 착각하지 않는다.
+  const overhead=Math.abs(matrix[7])>Math.SQRT1_2
+  return {width:w,height:h,matrix,overhead,mask:target,field:distanceField(target,w,h)}
 }
 
-// 9개 카메라는 고정한다. 상대 좌표계에서 기체 전체의 위치·방향·크기만 함께 맞춘다.
+// 둘레 8장의 카메라는 고정한다. 상대 좌표계에서 기체 전체의 위치·방향·크기를 함께 맞춘다.
+// 윗면 카메라는 겹쳐 보는 사진이 적어 정렬 오차가 크다. 몸통 폭이 그 오차를 흡수하지 않도록
+// 윗면의 위치 3개와 회전 3개만 기체와 함께 보정한다.
+const poseTerms=6,posePrior=3000
 function transforms(bind,r){
   const world=new Matrix4().makeRotationFromEuler(new Euler(r.pitch,r.yaw,r.roll))
     .multiply(new Matrix4().makeScale(r.scale/2,r.scale/2,r.scale/2)).setPosition(r.x,r.y,r.z)
@@ -45,7 +50,7 @@ function derivatives(list,parts,variants){
   })
 }
 
-function sample(view,projection,terms,system,limit){
+function sample(view,projection,terms,system,limit,pose){
   const {owner,depth}=projection
   const {width:w,height:h,matrix:m,field}=view
   const inv=new Matrix4().fromArray(m).invert().elements
@@ -84,7 +89,51 @@ function sample(view,projection,terms,system,limit){
       system[i][n]+=g*residual
       for(const {i:j} of active)system[i][j]+=g*row[j]
     }
+    if(!pose)continue
+    const motion=[dx,dy,dz,dz*Y-dy*Z,dx*Z-dz*X,dy*X-dx*Y]
+    for(let q=0;q<poseTerms;q++){
+      const g=weight*motion[q]
+      for(const {i} of active)pose[q][i]+=g*row[i]
+      for(let t=0;t<poseTerms;t++)pose[q][n+t]+=g*motion[t]
+      pose[q][n+poseTerms]+=g*residual
+    }
   }
+}
+
+// 카메라 보정량을 소거해 치수의 연립방정식에 반영한다(슈어 보수). 소거한 행은 보정량을 되찾을 때 쓴다.
+function eliminate(pose,moved,system){
+  const last=n+poseTerms
+  for(let q=0;q<poseTerms;q++){
+    pose[q][n+q]=pose[q][n+q]*1.035+posePrior
+    pose[q][last]-=posePrior*moved[q]
+  }
+  const coupling=pose.map(row=>row.slice(0,n))
+  for(let i=0;i<poseTerms;i++){
+    const pivot=pose[i][n+i]
+    for(let k=0;k<=last;k++)pose[i][k]/=pivot
+    for(let j=0;j<poseTerms;j++){
+      if(j===i)continue
+      const factor=pose[j][n+i]
+      for(let k=0;k<=last;k++)pose[j][k]-=factor*pose[i][k]
+    }
+  }
+  for(let i=0;i<n;i++)for(let q=0;q<poseTerms;q++){
+    const c=coupling[q][i]
+    for(let j=0;j<n;j++)system[i][j]-=c*pose[q][j]
+    system[i][n]-=c*pose[q][last]
+  }
+}
+
+function moveCamera(view,pose,moved,update){
+  const step=pose.map(row=>{
+    let x=row[n+poseTerms]
+    for(let j=0;j<n;j++)x-=row[j]*update[j]
+    return .85*x
+  })
+  step.forEach((x,q)=>{moved[q]+=x})
+  const [x,y,z,a,b,c]=step
+  const shift=new Matrix4().makeRotationFromEuler(new Euler(a,b,c)).setPosition(x,y,z)
+  view.matrix=new Matrix4().fromArray(view.matrix).multiply(shift).elements
 }
 
 function solve(rows,r){
@@ -108,16 +157,23 @@ function solve(rows,r){
   return step
 }
 
-function optimise(model,views){
+// 보정한 카메라는 사본에만 쓴다. 사진을 한 장씩 빼는 검사도 같은 처음 카메라에서 시작한다.
+function optimise(model,source){
   const rounds=18
+  const views=source.map(v=>({...v})),moved=new Float64Array(poseTerms)
+  const top=views.find(v=>v.overhead)
   const {bind,list}=model,r={...initial}
   for(let pass=0;pass<rounds;pass++){
     const base=transforms(bind,r)
     const variants=variables.map(key=>transforms(bind,{...r,[key]:r[key]+epsilon}))
     const terms=derivatives(list,base,variants)
     const rows=variables.map(()=>new Float64Array(n+1))
-    for(const v of views)sample(v,renderView(list,base,v),terms,rows,2+10*(1-pass/rounds)**3)
+    const pose=Array.from({length:poseTerms},()=>new Float64Array(n+poseTerms+1))
+    for(const v of views)
+      sample(v,renderView(list,base,v),terms,rows,2+10*(1-pass/rounds)**3,v===top?pose:null)
+    if(top)eliminate(pose,moved,rows)
     const update=solve(rows,r)
+    if(top)moveCamera(top,pose,moved,update)
     let movement=0
     for(const [i,key] of variables.entries()){
       const [,lo,hi]=dimensions[key]??(key==='scale'?['',.6,1.5]:['',-.35,.35])
@@ -127,7 +183,7 @@ function optimise(model,views){
     }
     if(movement<.0004)break
   }
-  return r
+  return {ratios:r,views}
 }
 
 const regions={
@@ -166,21 +222,21 @@ export function estimateRatios(images){
   }
   const {rig,parts}=createBaseRobotRig()
   const model={bind:rig.pins,list:surfaces(parts)}
-  const views=images.map(prepare)
-  const fit=optimise(model,views)
+  const source=images.map(prepare)
+  const {ratios:fit,views}=optimise(model,source)
   const seen={},perView=[]
   const iou=score(model,views,fit,seen,perView)
-  return {iou,perView,finish:progress=>verify(model,views,fit,seen,iou,progress)}
+  return {iou,perView,finish:progress=>verify(model,source,views,fit,seen,iou,progress)}
 }
 
 export function fitRatios(images,progress){
   return estimateRatios(images).finish(progress)
 }
 
-function verify(model,views,fit,seen,iou,progress){
-  const omitted=views.map((v,i)=>{
-    progress?.((i+1)/(views.length+1))
-    return optimise(model,views.filter(other=>other!==v))
+function verify(model,source,views,fit,seen,iou,progress){
+  const omitted=source.map((v,i)=>{
+    progress?.((i+1)/(source.length+1))
+    return optimise(model,source.filter(other=>other!==v)).ratios
   })
   const values={},reasons={}
   for(const key of keys){

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3,Box3} from '../dist/t.js'
+import {Vector3,Box3,Matrix4} from '../dist/t.js'
 import {baseUnit} from '../dist/v2/play/unit.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {defaults,keys,dimensions,shapedRobot} from '../dist/v2/fit/shape.js'
@@ -129,4 +129,27 @@ test('단색 배경에서 AI 전경과 연결된 영역만 보완한다',()=>{
   assert.equal(mask.reduce((n,b)=>n+b),340)
   for(let x=10;x<50;x++)rgba[4*x]=200
   assert.equal(completeForeground(view).mask,mask)
+})
+
+function overhead(index,portrait){
+  const truth=specimens(false)[index],views=photos(truth,index,{portrait})
+  return {truth,views}
+}
+
+test('윗면 카메라가 몇 도 틀어져도 몸통 폭이 오차를 흡수하지 않는다',()=>{
+  const {truth,views}=overhead(4,true)
+  const tilt=new Matrix4().makeRotationX(4*Math.PI/180)
+  views[8].matrix=new Matrix4().fromArray(views[8].matrix).multiply(tilt).elements
+  const before=views.map(v=>[...v.matrix])
+  const result=fitRatios(views)
+  assert.equal(result.reasons.chest,undefined)
+  assert.ok(Math.abs(result.values.chest/truth.chest-1)<.02,'몸통 폭 '+result.values.chest+' 정답 '+truth.chest)
+  assert.ok(metrics([{truth,result}]).pass)
+  assert.deepEqual(views.map(v=>[...v.matrix]),before)
+})
+
+test('윗면 사진이 빠지면 둘레 사진의 카메라를 옮기지 않고 나머지로 맞춘다',()=>{
+  const {truth,views}=overhead(0,false)
+  const report=metrics([{truth,result:fitRatios(views.slice(0,8))}])
+  assert.ok(report.pass,JSON.stringify(report))
 })

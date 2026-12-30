@@ -1,4 +1,5 @@
-import {unit} from './unit.js'
+import {baseUnit,unit} from './unit.js'
+import {createBaseRobotRig} from '../base-robot-rig.js'
 import {field} from './view.js'
 import {Match,goal} from './match.js'
 import {controls} from './input.js'
@@ -29,7 +30,7 @@ function play(){
 }
 function overlay(){
   const end=game.result
-  $('code').textContent=end?end==='won'?'VICTORY':'DEFEAT':'PAUSED'
+  $('code').textContent=end?end==='won'?'승리':'패배':'전투 중단'
   $('headline').textContent=end?end==='won'?'요격 성공':'기체 파손':'일시 정지'
   $('summary').textContent='격추 '+game.kills+' / '+goal+'　·　남은 HP '+game.hp
   $('resume').hidden=!!end
@@ -142,17 +143,18 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-function message(title,detail,canImport){
+function message(title,detail,choose){
   show('loading')
   $('state').textContent=title
   $('message').textContent=detail
-  $('import').hidden=!canImport||hosted
+  $('default-unit').hidden=!choose||hosted
+  $('import').hidden=!choose||hosted
   $('return').hidden=!hosted||title==='기체 준비 중'
 }
-async function load(read,solver){
+async function load(create){
   message('기체 준비 중','메시와 관절을 연결하고 있습니다.',false)
   try{
-    actor=await unit(read(),solver)
+    actor=await create()
   }catch(e){
     message('기체를 열 수 없습니다',(hosted?'관절과 파츠를 확인하세요. ':'최신 Chrome에서 Rig17 또는 Battle17 HTML 파일을 선택하세요. ')+e.message,true)
     return
@@ -178,20 +180,27 @@ $('file').onchange=async e=>{
   if(!file)return
   e.target.value=''
   // Only parse the data block. Never evaluate scripts from a selected file.
-  const html=await file.text()
-  load(()=>parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
+  load(async()=>{
+    const html=await file.text()
+    return unit(parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
+  })
 }
+$('default-unit').onclick=()=>load(()=>{
+  const model=baseUnit(createBaseRobotRig())
+  $('origin').textContent='기본 기체'
+  return model
+})
 const embedded=$('rig-data')
 if(embedded){
   const source=embedded.textContent
-  load(()=>parse(source))
+  load(()=>unit(parse(source)))
   embedded.remove()
 }else if(hosted){
   $('rework').hidden=false
   $('rework').onclick=$('return').onclick=()=>send('back')
   $('origin').textContent='9장 복원 기체'
   receive(()=>window.parent,(type,data)=>{
-    if(type==='battle')load(()=>data,reviewPose)
+    if(type==='battle')load(()=>unit(data,reviewPose))
   })
   send('ready')
-}else message('복원 기체 불러오기','Rig17 또는 Battle17 HTML 파일을 선택하세요. 기체는 이 기기에서만 열립니다.',true)
+}else message('전투 기체 선택','사진이나 파일 없이 기본 기체로 시작하거나, 저장한 Rig17 또는 Battle17 HTML 파일을 열 수 있습니다.',true)

@@ -171,7 +171,9 @@ export function field(canvas,actor){
     const focus=inspect?(portrait?.042:0):(portrait?0:-.208)
     // Reserve room for the kicking foot, the wings and the right-hand controls.
     const fit=Math.min(.715,Math.max(.49,1-125/h),(mode==='kick'?.84:mode==='punch'?1.02:1.21)*camera.aspect)
-    const size=(inspect?fit:portrait?.47:.75)*scale
+    const {width,height}=actor.rig
+    const widthFit=portrait&&width ? .83*camera.aspect*height/width : Infinity
+    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
     const center=bodyHeight*(inspect?.48:portrait?.23:.48)
     const x=focus*distance*2*camera.aspect*Math.tan(19*Math.PI/180)

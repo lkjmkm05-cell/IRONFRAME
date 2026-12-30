@@ -71,6 +71,29 @@ function draw(mask, width, height, a, b, c) {
   for (let i=2; i<polygon.length; i++) fill(mask,width,height,polygon[0],polygon[i-1],polygon[i])
 }
 
+// Pixels covered by the projected triangles of an indexed or plain geometry.
+export function silhouette({attributes:{position}, index}, {width, height, matrix:m}) {
+  const count = index ? index.count : position.count
+  const triangle = Array.from({length:3}, () => new Float64Array(4))
+  const mask = new Uint8Array(width*height)
+  for (let t=0; t<count; t+=3) {
+    for (let j=0; j<3; j++) {
+      const id = index ? index.getX(t+j) : t+j
+      if (!Number.isInteger(id) || id < 0 || id >= position.count) {
+        throw new RangeError('삼각형의 꼭짓점 번호가 범위를 벗어났습니다.')
+      }
+      const x = position.getX(id), y = position.getY(id), z = position.getZ(id)
+      const p = triangle[j]
+      for (let r=0; r<4; r++) {
+        p[r] = m[r]*x + m[r+4]*y + m[r+8]*z + m[r+12]
+        if (!Number.isFinite(p[r])) throw new RangeError('메시의 투영 좌표를 계산할 수 없습니다.')
+      }
+    }
+    draw(mask, width, height, triangle[0], triangle[1], triangle[2])
+  }
+  return mask
+}
+
 export function diagnostics(geometry, views) {
   const position = geometry?.attributes?.position, index = geometry?.index
   const count = index ? index.count : position?.count
@@ -80,24 +103,8 @@ export function diagnostics(geometry, views) {
   }
   if (!Array.isArray(views) || !views.length) throw new TypeError('비교할 사진이 없습니다.')
   const foreground = Array.from(views, validateView)
-  const triangle = Array.from({length:3}, () => new Float64Array(4))
-  return views.map(({width, height, mask:reference, matrix:m}, k) => {
-    const mask = new Uint8Array(width*height)
-    for (let t=0; t<count; t+=3) {
-      for (let j=0; j<3; j++) {
-        const id = index ? index.getX(t+j) : t+j
-        if (!Number.isInteger(id) || id < 0 || id >= position.count) {
-          throw new RangeError('삼각형의 꼭짓점 번호가 범위를 벗어났습니다.')
-        }
-        const x = position.getX(id), y = position.getY(id), z = position.getZ(id)
-        const p = triangle[j]
-        for (let r=0; r<4; r++) {
-          p[r] = m[r]*x + m[r+4]*y + m[r+8]*z + m[r+12]
-          if (!Number.isFinite(p[r])) throw new RangeError('메시의 투영 좌표를 계산할 수 없습니다.')
-        }
-      }
-      draw(mask, width, height, triangle[0], triangle[1], triangle[2])
-    }
+  return views.map((view, k) => {
+    const reference = view.mask, mask = silhouette(geometry, view)
     let area = 0, shared = 0
     for (let i=0; i<mask.length; i++) {
       area += mask[i]

@@ -100,15 +100,25 @@ function fail(message,images){
   $('failedMasks').replaceChildren(...(images||[]).map((image,i)=>card(image,(i+1)+' '+slots[i])))
   restorePanel('failed')
 }
-function start(){
+// The model is fetched once per visit. Without it the worker falls back to
+// colour and edges and reports that in the result warnings.
+let model
+function loadModel(){
+  model??=fetch(new URL('../auto9/vendor/u2netp.onnx',import.meta.url)).then(r=>{
+    if(!r.ok)throw Error(r.status)
+    return r.blob()
+  }).catch(()=>{model=null})
+  return model
+}
+async function start(){
   stop()
   close('review');close('battle')
   result=battleData=null
   progress=0
   $('progress').value=0
-  text('stage','사진 읽는 중')
+  text('stage','배경 분리 모델 받는 중')
   restorePanel('running')
-  worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
+  const run=worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
   worker.onerror=e=>fail(e.message||'브라우저에서 복원 작업을 시작할 수 없습니다.')
   worker.onmessage=({data})=>{
     if(data.stage){
@@ -123,7 +133,11 @@ function start(){
     result=rest
     showResult(images)
   }
-  worker.postMessage({files:photos})
+  const files=photos,weights=await loadModel()
+  // Cancelled, or started again, while the model was loading.
+  if(worker!==run)return
+  text('stage','사진 읽는 중')
+  worker.postMessage({files,weights})
 }
 function preview({rgba,width,height,mask}){
   const full=document.createElement('canvas'),small=document.createElement('canvas')

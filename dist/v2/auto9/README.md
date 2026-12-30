@@ -10,9 +10,9 @@
 
 ## 로컬 실행 조건
 
-실험에서는 아래 두 외부 의존성을 같은 출처에 두고 네트워크를 차단한 Chromium에서 실행했다. 런타임과 가중치, 사진 및 결과물은 이 저장소에 포함하지 않는다.
+아래 두 외부 의존성은 [vendor](vendor/README.md)에 원본 그대로 들어 있으며 같은 출처에서 불러온다. 사진은 외부로 보내지 않는다. 사진과 결과물은 이 저장소에 포함하지 않는다.
 
-- [ONNX Runtime Web 1.22.0](https://www.npmjs.com/package/onnxruntime-web/v/1.22.0) · MIT. 패키지 dist의 `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm`을 이 폴더 아래 `vendor/`에 둔다.
+- [ONNX Runtime Web 1.22.0](https://www.npmjs.com/package/onnxruntime-web/v/1.22.0) · MIT. 패키지 dist의 `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm`을 쓴다.
 - [BritishWerewolf/U-2-Netp](https://huggingface.co/BritishWerewolf/U-2-Netp) · 모델 카드와 [U²-Net 원본](https://github.com/xuebinqin/U-2-Net)의 Apache-2.0 표시를 확인했다. [rembg 배포본](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx)과 동일한 FP32 ONNX 파일을 사용했다. SHA-256은 `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8`이다. 개인 기체의 형상 정보는 없으며 사진별 전경 추정에만 사용한다.
 
 정적 웹 루트를 `dist`로 두고 모듈에서 아래와 같이 호출한다. `files`는 촬영 순서의 File 배열이며 `weights`는 로컬 ONNX Blob이다. 모델을 불러오지 못하면 색상과 경계 분석으로 전환하고 summary.warnings에 원인을 남긴다. 호출 화면에서 이 경고를 표시해야 한다.
@@ -43,4 +43,6 @@ job.postMessage({files, weights})
 - `summary.masks`는 촬영 순서대로 감지 사유, 수정 전후 높이, 전경에 추가·제거한 픽셀 수, 분리된 후보의 채택 수를 기록한다. 측면을 포함한 한 바퀴의 높이 분포에서 윗면은 제외한다. 배경 제거로 전경이 끊어지거나 지나치게 얇아질 때는 원래 자동 마스크를 유지하고 `uncertain`을 표시한다.
 - `summary.alignment.checks`의 `offset`은 추정한 방위각·고도각·회전각이 촬영 규약과 주변 각도에서 벗어난 정도다. 단위는 도다. `alone`은 68³ 검사 격자에서 나머지 사진이 모두 지지하지만 한 장만 거부한 표본 수다. `common`은 모든 사진이 지지한 표본 수다. 한 장만 보여 주는 틈도 있으므로 표본 수만으로 제외하지 않는다.
 - 각도가 촬영 간격의 절반을 넘게 벗어나거나 전경 누락이 지속되거나 큰 윤곽 충돌과 신뢰도 저하가 함께 있으면 해당 사진을 제외하고 나머지 사진을 원래 순서로 다시 정렬한다. `excluded`는 1부터 시작하는 사진 번호이고 정상인 경우 null이다. 제외한 사진의 색상 가중치는 0이며 나머지 모든 실루엣의 교집합만 쓴다. 복수의 문제 사진은 번호와 함께 오류로 보고한다.
-- 단순화 전후에 모서리를 공유하는 삼각형을 묶는다. 세 축 모두 격자 3칸 이내인 분리 조각만 제거하고 총수를 `summary.removedSpecks`에 기록한다. 더 큰 부품이 떨어져 있으면 오류로 보고한다. `summary.unknown`은 최초 사진 투영에서 색을 배정하지 못한 면적 비율이다.
+- 단순화 전후에 모서리를 공유하는 삼각형을 묶는다. 세 축 모두 격자 3칸 이내인 분리 조각만 제거하고 총수를 `summary.removedSpecks`에 기록한다.
+- 더 큰 조각은 사진마다 본체와 따로 투영해 비교한다. 윤곽 교차는 팔과 몸통 사이 같은 틈에 실제로 없는 부피를 남기는데, 이런 조각은 없어도 본체만으로 모든 윤곽이 설명된다. 조각만으로 설명되는 전경이 조각 투영의 10% 이하이면 제거하고 `summary.phantoms`에 센다. 누끼 오차를 고려해 사진 1장에서만 전경의 0.5%까지 넘는 것을 허용한다. 그 밖에는 실제로 끊긴 부품이나 섞여 든 배경으로 보고 지우거나 잇지 않으며 오류로 보고한다.
+- `summary.unknown`은 최초 사진 투영에서 색을 배정하지 못한 면적 비율이다.

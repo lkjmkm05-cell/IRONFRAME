@@ -1,4 +1,4 @@
-export async function cut(images,ort,weights){
+export async function cut(images,ort,weights,progress){
  const side=320,n=side*side,session=await ort.InferenceSession.create(weights,{executionProviders:['wasm']})
  const maps=[]
  try {
@@ -17,7 +17,6 @@ export async function cut(images,ort,weights){
     const a=result[session.outputNames[0]].data
     let lo=Infinity,hi=-Infinity
     for(const x of a){if(x<lo)lo=x;if(x>hi)hi=x}
-    console.log('saliency',maps.length+1,lo,hi)
     if(!(hi-lo>1e-5))throw Error('no foreground signal')
     for(let i=0;i<n;i++){pixels[4*i]=(a[i]-lo)*255/(hi-lo);pixels[i*4+3]=255}
     sc.putImageData(tensor,0,0)
@@ -26,6 +25,7 @@ export async function cut(images,ort,weights){
     const out=new Uint8Array(width*height)
     for(let i=0;i<out.length;i++)out[i]=m[i*4]
     maps.push(out)
+    progress?.(maps.length/images.length)
   }
  } finally {await session.release()}
  return maps

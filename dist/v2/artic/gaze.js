@@ -8,16 +8,23 @@ const slow=.25,quick=.43
 const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 const turn=2*Math.PI
 
+// 돌리는 동안에는 겹침보다 갑작스러운 변화가 눈에 띄고, 멈추면 그 반대다.
+// 1초에 도는 각도(라디안)로 섞는 폭을 넓혔다가, 멈추면 천천히 또렷한 상태로 돌아온다.
+export function hasten(value,speed,dt){
+  const goal=Math.max(0,Math.min(1,(speed-.2)/.7))
+  return goal+(value-goal)*Math.exp(-dt/(goal>value?.12:.3))
+}
+
 // 보는 방향에서 쓸 사진과 비율. 셰이더와 같은 식이며 시험에서 쓴다.
 // t는 앞 사진에서 뒤 사진까지 돌아간 정도, mix는 뒤 사진의 비율, over는 윗면 사진의 비율이다.
-export function choose({pairs,top},toward,eye,trust=0){
+export function choose({pairs,top},toward,eye,trust=0,haste=0){
   const at=Math.atan2(eye[0],eye[2]),dot=i=>toward[i][0]*eye[0]+toward[i][1]*eye[1]+toward[i][2]*eye[2]
   let pair=pairs[0],t=0
   for(const p of pairs){
     const gone=((at-p.start)%turn+turn)%turn
     if(gone<p.span){pair=p;t=gone/p.span}
   }
-  const lo=quick+(slow-quick)*trust,angle=v=>Math.acos(Math.max(-1,Math.min(1,v)))
+  const lo=(quick+(slow-quick)*trust)*(1-haste),angle=v=>Math.acos(Math.max(-1,Math.min(1,v)))
   const ring=angle(Math.max(dot(pair.a),dot(pair.b))),above=top<0?1:angle(dot(top))
   return {a:pair.a,b:pair.b,t,mix:smooth(lo,1-lo,t),over:top<0?0:smooth(.46,.54,ring/Math.max(1e-5,ring+above))}
 }
@@ -32,13 +39,14 @@ export async function openAngles({image,glide,...rest}){
   const {data,width,height,...way}=glide
   const map=new T.DataTexture(Uint16Array.from(data,T.DataUtils.toHalfFloat),width,height,T.RGBAFormat,T.HalfFloatType)
   map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true
-  return {...rest,texture,glide:{...way,map},dispose(){texture.dispose();map.dispose()}}
+  return {...rest,texture,haste:{value:0},glide:{...way,map},dispose(){texture.dispose();map.dispose()}}
 }
 
 // 정점은 관절을 움직이기 전의 좌표라서, 그 좌표를 사진에 투영하면 동작 중에도 무늬가 붙어 있다.
 // 카메라도 파츠마다 같은 좌표로 되돌려, 팔을 들면 팔에 맞는 사진을 고른다.
-export function applyAngles(s,{texture,matrices,toward,center,glide:{map,pairs,top}}){
+export function applyAngles(s,{haste,texture,matrices,toward,center,glide:{map,pairs,top}}){
   const n=matrices.length,m=pairs.length
+  s.uniforms.gazeHaste=haste
   s.uniforms.gazeMap={value:texture}
   s.uniforms.glideMap={value:map}
   s.uniforms.gazeMatrix={value:matrices.map(v=>new T.Matrix4().fromArray(v))}
@@ -54,6 +62,7 @@ uniform vec3 gazeCenter;
 uniform mat4 glideMatrix[${m}];
 uniform vec4 glidePair[${m}];
 uniform sampler2D glideMap;
+uniform float gazeHaste;
 varying vec3 vGazeA;
 varying vec3 vGazeB;
 varying vec3 vGazeC;
@@ -79,7 +88,7 @@ float sees(int i){return step(.5,mod(floor(sight/exp2(float(i))),2.));}
   vec4 trust=texture2D(glideMap,glideAt+vec2(1./3.,0.));
   float front=trust.y>0.?1.-smoothstep(.015,.035,abs(pm.w/trust.y-1.)):0.;
   vGlide=texture2D(glideMap,glideAt)*front*2.*vec4(gazeT,gazeT,1.-gazeT,1.-gazeT);
-  float lo=mix(${quick},${slow},trust.x*front);
+  float lo=mix(${quick},${slow},trust.x*front)*(1.-gazeHaste);
   vTone=vec4(texture2D(glideMap,glideAt+vec2(2./3.,0.)).rgb*front,smoothstep(lo,1.-lo,gazeT));
   vGazeA=pa.xyw;vGazeB=pb.xyw;vGazeC=vec3(0.,0.,1.);
   // 한쪽 사진에만 보이는 면은 그 사진에서 멀어지는 동안 구운 색으로 넘긴다.

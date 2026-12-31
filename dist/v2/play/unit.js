@@ -47,7 +47,7 @@ export async function unit(data,pose=combatPose){
     const angles=data.angles?.sight.length===labels.length?await openAngles(data.angles).catch(()=>null):null
     const paint=painted(img,true,angles)
     const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual,angles?.sight)
-    return articulatedUnit(rig,pieces.concat(extras),pose)
+    return {...articulatedUnit(rig,pieces.concat(extras),pose),haste:angles?.haste}
   }
   // 저장 기체는 작성자가 정한 삼각형과 전용 무릎 덮개를 그대로 사용한다.
   const parts=partition(packed,labels,rig.keys)

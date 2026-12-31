@@ -2,6 +2,7 @@ import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
 import {buildArena,drone} from './arena.js'
 import {attacks,bodyHeight} from './match.js'
+import {hasten} from '../artic/gaze.js'
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 const TAU=2*Math.PI
@@ -106,6 +107,14 @@ export function field(canvas,actor){
       item.life=.19+Math.random()*.24;item.mesh.visible=true
     }
   }
+  // 카메라가 본 기체의 방향이 얼마나 빨리 바뀌는지 재어, 방향별 사진을 섞는 폭을 정한다.
+  let facing
+  function turned(dt){
+    const now=Math.atan2(camera.position.x-hero.position.x,camera.position.z-hero.position.z)-hero.rotation.y
+    const gone=facing===undefined?0:Math.abs(Math.atan2(Math.sin(now-facing),Math.cos(now-facing)))
+    facing=now
+    if(actor.haste&&dt>0)actor.haste.value=hasten(actor.haste.value,gone/dt,dt)
+  }
   function project(x,y,z){
     const v=V(x,y,z).project(camera)
     return [(v.x+1)*w*.5,(1-v.y)*h*.5]
@@ -165,6 +174,7 @@ export function field(canvas,actor){
     camera.position.set(p.x+Math.sin(clock*175)*lurch,19,p.z+dist)
     camera.lookAt(p.x,1.35,p.z);camera.updateMatrixWorld()
     animate(clock)
+    turned(dt)
     renderer.render(scene,camera)
     return {target,range,mode,project}
   }
@@ -192,6 +202,7 @@ export function field(canvas,actor){
     camera.position.set(x,y+distance*.144,distance)
     camera.lookAt(x,y,0)
     animate(stamp)
+    turned(dt)
     renderer.render(scene,camera)
   }
   function replace(next){

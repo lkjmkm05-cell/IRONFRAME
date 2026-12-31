@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bake} from '../dist/v2/artic/bake.js'
-import {choose} from '../dist/v2/artic/gaze.js'
+import {choose,hasten} from '../dist/v2/artic/gaze.js'
 import {glide,grid,pairs} from '../dist/v2/artic/glide.js'
 import {jointMeshes} from '../dist/v2/artic/pieces.js'
 
@@ -95,6 +95,16 @@ test('맞는 무늬를 찾은 곳은 넓게, 못 찾은 곳은 짧게 섞고, �
   assert.ok(Math.abs(at(.5,1)-.5)<1e-6&&Math.abs(at(.5,0)-.5)<1e-6)
   assert.equal(choose(way,toward,[0,.3,.95]).over,0)
   assert.equal(choose(way,toward,[0,.95,.3]).over,1)
+})
+test('돌리는 동안에는 무늬가 안 맞는 곳도 넓게 섞고, 멈추면 다시 또렷해진다',()=>{
+  const toward=[...ringed(),[0,1,0]],way=pairs(toward),at=(t,haste)=>choose(way,toward,[Math.sin(t*Math.PI/4),0,Math.cos(t*Math.PI/4)],0,haste).mix
+  // 4도씩 넘어가는 화면에서 사진 비율이 한 번에 바뀌는 양
+  const most=haste=>Math.max(...Array.from({length:91},(_,i)=>Math.abs(at(i/100+4/45,haste)-at(i/100,haste))))
+  assert.ok(most(0)>.7&&most(1)<.15)
+  const spin=(value,speed,time,fps)=>{for(let i=0;i<time*fps;i++)value=hasten(value,speed,1/fps);return value}
+  assert.equal(spin(0,.073,5,60),0,'격납고의 느린 흔들림에는 또렷하게 둔다')
+  assert.ok(spin(0,1,.4,60)>.9&&spin(1,0,1,60)<.05)
+  assert.ok(Math.abs(spin(0,1,.4,30)-spin(0,1,.4,60))<.01,'화면 속도와 무관하다')
 })
 test('쓰지 않는 사진은 건너뛰고 앞뒤 사진을 잇는다',()=>{
   const {pairs:list}=pairs(ringed(),ringed().map((_,i)=>i!==3)),link=list.map(p=>p.a+'-'+p.b)

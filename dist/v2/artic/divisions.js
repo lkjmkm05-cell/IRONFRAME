@@ -20,6 +20,7 @@ export function divisions(rig){
   if(!a)return sections(rig)
   const legs=split(x=>a.axis-x,leg('R',p),leg('L',p))
   const lower=above(cuts.R.legTop,'root',legs)
+  lower.hang={axis:a.axis,foot:{R:p.footR[1],L:p.footL[1]}}
   let tree=split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',
     above(p.chest[1],'chest',lower))
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){

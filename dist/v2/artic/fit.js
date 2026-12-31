@@ -3,6 +3,7 @@
 // Neither an appearance model nor a landmark table is used.
 import {anatomy} from './anatomy.js'
 import {classifier} from './divisions.js'
+import {hanging} from './hanging.js'
 const mid=(a,b)=>(a+b)/2
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length
 const median=a=>a.slice().sort((a,b)=>a-b)[a.length>>1]
@@ -227,5 +228,23 @@ export function classify(packed,rig){
     ids[i]=index[at((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
       (packed[k+2]+packed[k+5]+packed[k+8])/3)]
   }
+  if(rig.anatomy)keepArmour(packed,rig,ids,index)
   return ids
+}
+// 실제 절단(cut.js)과 같은 규칙으로 늘어진 허리 장갑의 번호를 정한다.
+function keepArmour(packed,{pins,cuts,anatomy},ids,index){
+  const legs=new Set(['thigh','shin','foot'].flatMap(k=>[index[k+'R'],index[k+'L']]))
+  const points=new Map(),list=[],faces=[],top=cuts.R.legTop
+  const id=i=>{
+    const key=packed[i]+','+packed[i+1]+','+packed[i+2]
+    if(!points.has(key))points.set(key,points.size)
+    return points.get(key)
+  }
+  for(let f=0;f<ids.length;f++){
+    if(!legs.has(ids[f]))continue
+    const k=9*f,y=[packed[k+1],packed[k+4],packed[k+7]]
+    list.push(f)
+    faces.push({ids:[id(k),id(k+3),id(k+6)],x:packed[k],y:Math.min(...y),touch:Math.max(...y)>=top})
+  }
+  for(const i of hanging(faces,{axis:anatomy.axis,foot:{R:pins.footR[1],L:pins.footL[1]}}))ids[list[i]]=index.root
 }

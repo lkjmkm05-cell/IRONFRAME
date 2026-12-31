@@ -169,3 +169,34 @@ test('날개와 치마가 없어도 검토와 전투의 조각이 같고 교체 
   actor.dispose()
   assert.equal(scene.children.length,0)
 })
+
+test('다리 높이까지 늘어진 허리 장갑은 자르지 않고 허리에 남긴다',()=>{
+  const model=structuredClone(rig)
+  model.keys=['root','thighR','shinR','footR']
+  model.pins.chest[1]=8
+  model.cuts.R.legTop=4
+  model.pins.shinR[1]=2
+  const column=(x0,x1,y0,y1)=>prism([[x0,-1],[x0,1],[x1,1],[x1,-1]]).map((v,i)=>i%3===1?(y0+y1)/2+v*(y1-y0)/2:v)
+  const leg=column(-6,-2,-1,6),plate=column(-1.5,-.5,3,6)
+  const build=xyz=>{
+    const packed=pack(xyz),labels=classify(packed,model)
+    return {labels,parts:cutParts(packed,labels,model)}
+  }
+  const lowest=(part,test)=>{
+    let y=Infinity
+    for(let i=0;i<part.position.length;i+=3)if(test(part.position[i]))y=Math.min(y,part.position[i+1])
+    return y
+  }
+  const {labels,parts}=build([...leg,...plate]),on=x=>x>-1.8
+  parts.forEach(closed)
+  assert.deepEqual(parts.map(p=>p.id).sort(),['footR','root','shinR','thighR'])
+  assert.ok([...labels.slice(leg.length/9)].every(k=>k===0))
+  assert.equal(lowest(parts.find(p=>p.id==='root'),on),3)
+  for(const part of parts)if(part.id!=='root'){
+    assert.equal(lowest(part,on),Infinity)
+    assert.ok(part.cap.every(v=>!on(v.p.x)))
+  }
+  // 발까지 이어진 다리를 찾지 못하면 허벅지를 떼지 않는다.
+  const short=build(column(-6,-2,3,6))
+  assert.ok(short.parts.some(p=>p.id==='thighR'))
+})

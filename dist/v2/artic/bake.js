@@ -1,6 +1,7 @@
 // 표면마다 가장 잘 보이는 사진 한 장을 골라 원본 해상도로 입힌다.
 // 여러 장을 섞으면 작은 정렬 오차가 겹친 상으로 보이므로, 사진이 바뀌는 경계의 삼각형에서만 섞는다.
 import {seamlessLabels} from './labels.js'
+import {levels} from './level.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const neutral=[103,106,111]
@@ -262,11 +263,25 @@ export function bake(packed,views,{limit=4096}={}){
   // 꼭짓점마다 주변 면이 쓰는 사진. 경계의 삼각형 안에서만 두 사진이 섞인다.
   const nodes=points.length/3,uses=Array.from({length:nodes},()=>[]),rgb=new Float32Array(nodes*3),ready=new Uint8Array(nodes)
   for(let f=0;f<count;f++)if(label[f]>=0)for(let k=0;k<3;k++)uses[index[3*f+k]].push(label[f])
+  const flat=levels({index,label,uses,sample:(l,v,out)=>color(sheets[l],sheets[l].xy,v,out)})
+  // 삼각형의 세 꼭짓점에서 사진 l에 곱할 배율. 그 사진을 쓰지 않는 꼭짓점은 나머지의 평균을 쓴다.
+  const lift=(l,v)=>{
+    const slots=v.map(i=>flat.at(l,i)),known=slots.filter(i=>i>=0),out=new Float64Array(9)
+    for(let c=0;c<3;c++){
+      const mean=known.reduce((s,i)=>s+flat.gain[3*i+c],0)/(known.length||1)
+      slots.forEach((i,k)=>{out[3*k+c]=Math.exp(i<0?mean:flat.gain[3*i+c])})
+    }
+    return out
+  }
   const links=Array.from({length:nodes},()=>[])
   for(let i=0;i<index.length;i++){
     const a=index[i],b=index[i%3===2?i-2:i+1]
     links[a].push(b);links[b].push(a)
   }
+  // 바닥에 닿은 신발의 윤곽에는 바닥 색이 묻는다. 밑창에서는 윤곽에서 더 떨어진 색만 믿는다.
+  let bottom=Infinity,top=-Infinity
+  for(let i=1;i<points.length;i+=3){bottom=Math.min(bottom,points[i]);top=Math.max(top,points[i])}
+  const sole=bottom+.05*(top-bottom),low=v=>points[3*v+1]<sole
   const tone=[0,0,0]
   let queue=[]
   for(let v=0;v<nodes;v++){
@@ -274,9 +289,10 @@ export function bake(packed,views,{limit=4096}={}){
     let n=0
     for(const l of new Set(uses[v])){
       const s=sheets[l]
-      if(room(s,s.xy[3*v],s.xy[3*v+1])<1.5)continue
+      if(room(s,s.xy[3*v],s.xy[3*v+1])<(low(v)?4:1.5))continue
       color(s,s.xy,v,tone);n++
-      for(let k=0;k<3;k++)rgb[3*v+k]+=tone[k]
+      const i=flat.at(l,v)
+      for(let k=0;k<3;k++)rgb[3*v+k]+=tone[k]*(i<0?1:Math.exp(flat.gain[3*i+k]))
     }
     if(!n)continue
     for(let k=0;k<3;k++)rgb[3*v+k]/=n
@@ -322,14 +338,14 @@ export function bake(packed,views,{limit=4096}={}){
     for(const f of p.faces){
       const v=[index[3*f],index[3*f+1],index[3*f+2]],q=v.map(i=>[xy[3*i]*scale+ox,xy[3*i+1]*scale+oy])
       q.forEach(([x,y],k)=>{uv[6*f+2*k]=x/width;uv[6*f+2*k+1]=y/height})
-      const mixed=[]
+      const mixed=[],own=lift(p.l,v),floor=v.every(low)
       for(const l of new Set(v.flatMap(i=>uses[i])))if(l!==p.l){
-        const t=sheets[l]
+        const t=sheets[l],shade=lift(l,v)
         // 두 사진의 색이 크게 다르면 섞지 않고 바로 바꾼다. 섞으면 번진 것처럼 보인다.
         let gap=0
-        for(const i of v){color(s,xy,i,main);color(t,t.xy,i,other);for(let k=0;k<3;k++)gap+=Math.abs(main[k]-other[k])/9}
+        v.forEach((i,j)=>{color(s,xy,i,main);color(t,t.xy,i,other);for(let k=0;k<3;k++)gap+=Math.abs(main[k]*own[3*j+k]-other[k]*shade[3*j+k])/9})
         if(gap<45&&v.every(i=>room(t,t.xy[3*i],t.xy[3*i+1])>2))
-          mixed.push([t,...v.map(i=>uses[i].filter(m=>m===l).length/uses[i].length)])
+          mixed.push([t,shade,...v.map(i=>uses[i].filter(m=>m===l).length/uses[i].length)])
       }
       raster(q[0][0],q[0][1],q[1][0],q[1][1],q[2][0],q[2][1],width,height,.75,(i,a,b,c)=>{
         const gx=i%width,gy=(i-gx)/width
@@ -338,16 +354,17 @@ export function bake(packed,views,{limit=4096}={}){
         if(filled[i]&&!inner)return
         const x=(gx+.5-ox)/scale,y=(gy+.5-oy)/scale
         read(s,x,y,main)
-        for(let k=0;k<3;k++)main[k]*=s.gain[k]
-        const safe=clamp(room(s,x,y),0,1)
+        for(let k=0;k<3;k++)main[k]*=s.gain[k]*(a*own[k]+b*own[3+k]+c*own[6+k])
+        const edge=room(s,x,y),safe=clamp(floor?(edge-1)/3:edge,0,1)
         if(safe<1)for(let k=0;k<3;k++)main[k]=main[k]*safe+(1-safe)*(a*rgb[3*v[0]+k]+b*rgb[3*v[1]+k]+c*rgb[3*v[2]+k])
         if(mixed.length){
           let r=0,g=0,bl=0,sum=0
-          for(const [t,wa,wb,wc] of mixed){
+          for(const [t,shade,wa,wb,wc] of mixed){
             const m=clamp(a*wa+b*wb+c*wc,0,1)
             if(!m)continue
             read(t,a*t.xy[3*v[0]]+b*t.xy[3*v[1]]+c*t.xy[3*v[2]],a*t.xy[3*v[0]+1]+b*t.xy[3*v[1]+1]+c*t.xy[3*v[2]+1],other)
-            r+=m*other[0]*t.gain[0];g+=m*other[1]*t.gain[1];bl+=m*other[2]*t.gain[2];sum+=m
+            for(let k=0;k<3;k++)other[k]*=t.gain[k]*(a*shade[k]+b*shade[3+k]+c*shade[6+k])
+            r+=m*other[0];g+=m*other[1];bl+=m*other[2];sum+=m
           }
           const rest=Math.max(0,1-sum)
           main[0]=main[0]*rest+r;main[1]=main[1]*rest+g;main[2]=main[2]*rest+bl

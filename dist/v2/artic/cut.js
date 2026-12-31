@@ -1,5 +1,6 @@
 import {classifier,divisions} from './divisions.js'
 import {seal} from './seal.js'
+import {hanging} from './hanging.js'
 
 function edge(edges,a,b){
   const i=a.p.id,j=b.p.id
@@ -36,7 +37,8 @@ function divide(faces,node,point,output){
     for(const face of faces)output(face,node)
     return
   }
-  const pos=[],neg=[],edges=new Map()
+  const pos=[],edges=new Map()
+  let neg=[]
   for(const face of faces){
     const {vs,source}=face
     let plus=false,minus=false,on=0
@@ -66,6 +68,19 @@ function divide(faces,node,point,output){
       const a=right[j],b=right[(j+1)%right.length]
       if(!a.p.d&&!b.p.d)edge(edges,a,b)
     }
+  }
+  // 허리에 매달린 장갑은 되돌리고, 그 자리의 절단선은 반대 방향 모서리로 지운다.
+  if(node.hang){
+    const loose=hanging(neg.map(({vs})=>({ids:vs.map(v=>v.p.id),x:vs[0].p.x,y:Math.min(...vs.map(v=>v.p.y)),touch:vs.some(v=>!v.p.d)})),node.hang)
+    for(const i of loose){
+      const {vs}=neg[i]
+      for(let j=0;j<vs.length;j++){
+        const a=vs[j],b=vs[(j+1)%vs.length]
+        if(!a.p.d&&!b.p.d)edge(edges,a,b)
+      }
+      pos.push(neg[i])
+    }
+    neg=neg.filter((_,i)=>!loose.has(i))
   }
   const lid=seal(edges.values())
   function close(side,vertices){

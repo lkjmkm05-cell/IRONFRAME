@@ -69,6 +69,8 @@ export function sheet(cams,limit=4096){
   const cw=Math.ceil(wide*scale)+2*gutter,ch=Math.ceil(high*scale)+2*gutter,width=cols*cw,height=rows*ch
   const data=new Uint8ClampedArray(4*width*height).fill(96)
   for(let i=3;i<data.length;i+=4)data[i]=255
+  // 기체가 실제로 찍힌 픽셀. 덮어 칠한 배경은 뺀다.
+  const inside=new Uint8Array(width*height)
   const matrices=cams.map((c,l)=>{
     const {photo:p,mask,room,width:w,height:h,matrix:m}=c,box=boxes[l],gain=c.gain??[1,1,1]
     const cell=new Uint8ClampedArray(4*cw*ch),filled=new Uint8Array(cw*ch)
@@ -81,8 +83,9 @@ export function sheet(cams,limit=4096){
       for(let q=0;q<3;q++)cell[o+q]=gain[q]*((p.data[a+q]*(1-s)+p.data[a+4+q]*s)*(1-t)+(p.data[a+d+q]*(1-s)+p.data[a+d+4+q]*s)*t)
       filled[y*cw+x]=1
     }
-    cover(cell,filled,cw,ch,12)
     const x0=l%cols*cw,y0=Math.floor(l/cols)*ch
+    for(let y=0;y<ch;y++)inside.set(filled.subarray(y*cw,(y+1)*cw),(y0+y)*width+x0)
+    cover(cell,filled,cw,ch,12)
     for(let y=0;y<ch;y++)for(let x=0;x<cw;x++)if(filled[y*cw+x]){
       const o=4*(y*cw+x)
       data.set(cell.subarray(o,o+3),4*((y0+y)*width+x0+x))
@@ -98,7 +101,7 @@ export function sheet(cams,limit=4096){
     }
     return out
   })
-  return {data,width,height,matrices}
+  return {data,width,height,matrices,inside}
 }
 export function facing(points,cams){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]

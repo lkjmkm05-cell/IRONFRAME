@@ -3,6 +3,7 @@
 import {seamlessLabels} from './labels.js'
 import {levels} from './level.js'
 import {sight,sheet,facing} from './angles.js'
+import {glide} from './glide.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const neutral=[103,106,111]
@@ -403,7 +404,11 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
     }
   })
   for(let i=3;i<pixels.length;i+=4)pixels[i]=255
-  return {packed:out,data:pixels,width,height,
-    ...angles&&{angles:{sight:sight(mesh,cams),...sheet(cams,limit),...facing(points,cams)}},
+  // 방향별 사진과, 이웃한 사진으로 넘어갈 때 무늬가 옮겨 갈 자리.
+  const around=()=>{
+    const bits=sight(mesh,cams),{inside,...board}=sheet(cams,limit),view=facing(points,cams)
+    return {sight:bits,...board,...view,glide:glide(mesh,bits,{...board,inside},view,cams.map(c=>c.confidence>0))}
+  }
+  return {packed:out,data:pixels,width,height,...angles&&{angles:around()},
     stats:{vertices:nodes,photo:count-hidden,mirrored,inferred:hidden-mirrored,unresolved,pieces:list.length,scale}}
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bake} from '../dist/v2/artic/bake.js'
 import {choose} from '../dist/v2/artic/gaze.js'
+import {glide,grid,pairs} from '../dist/v2/artic/glide.js'
 import {jointMeshes} from '../dist/v2/artic/pieces.js'
 
 // 8×8칸 평판. 앞면은 +z를 본다.
@@ -67,21 +68,76 @@ test('배경은 기체 색으로 덮고 믿지 않는 사진은 어느 면에도
   assert.ok(r>150&&g<60,'경계 밖 '+r+','+g)
   assert.ok(out.angles.sight.every(b=>!(b&2)))
 })
-test('사진이 바뀌는 순간에도 섞는 비율이 이어진다',()=>{
-  const toward=Array.from({length:8},(_,i)=>[Math.sin(i*Math.PI/4),0,Math.cos(i*Math.PI/4)])
-  const weights=a=>{
-    const {first,second,mix}=choose(toward,[Math.sin(a),0,Math.cos(a)]),w=Array(8).fill(0)
-    w[first]+=1-mix;w[second]+=mix
-    return w
+const ringed=(n=8)=>Array.from({length:n},(_,i)=>[Math.sin(i*2*Math.PI/n),0,Math.cos(i*2*Math.PI/n)])
+test('한 바퀴를 도는 동안 사진의 비율이 끊기지 않고 이어진다',()=>{
+  const toward=[...ringed(),[0,1,0]],way=pairs(toward)
+  assert.equal(way.top,8)
+  assert.equal(way.pairs.length,8)
+  for(const trust of [0,.5,1]){
+    const weights=a=>{
+      const {a:first,b,mix}=choose(way,toward,[Math.sin(a),.1,Math.cos(a)],trust),w=Array(8).fill(0)
+      w[first]+=1-mix;w[b]+=mix
+      return w
+    }
+    assert.ok(weights(1e-6)[0]>.999&&weights(-1e-6)[0]>.999)
+    let last=weights(0),sum=0
+    for(let a=0;a<2*Math.PI;a+=.002){
+      const w=weights(a)
+      w.forEach((v,i)=>{assert.ok(Math.abs(v-last[i])<.06);sum+=Math.abs(v-last[i])})
+      last=w
+    }
+    assert.ok(Math.abs(sum-16)<.1,'쌍마다 한 번씩만 바뀐다')
   }
-  assert.equal(weights(0)[0],1)
-  assert.equal(weights(.3)[0],1)
-  let last=weights(0)
-  for(let a=0;a<2*Math.PI;a+=.001){
-    const w=weights(a)
-    w.forEach((v,i)=>assert.ok(Math.abs(v-last[i])<.05))
-    last=w
+})
+test('맞는 무늬를 찾은 곳은 넓게, 못 찾은 곳은 짧게 섞고, 위에서는 윗면 사진으로 넘어간다',()=>{
+  const toward=[...ringed(),[0,1,0]],way=pairs(toward),at=(t,trust)=>choose(way,toward,[Math.sin(t*Math.PI/4),0,Math.cos(t*Math.PI/4)],trust).mix
+  assert.ok(at(.35,1)>.05&&at(.35,0)===0)
+  assert.ok(Math.abs(at(.5,1)-.5)<1e-6&&Math.abs(at(.5,0)-.5)<1e-6)
+  assert.equal(choose(way,toward,[0,.3,.95]).over,0)
+  assert.equal(choose(way,toward,[0,.95,.3]).over,1)
+})
+test('쓰지 않는 사진은 건너뛰고 앞뒤 사진을 잇는다',()=>{
+  const {pairs:list}=pairs(ringed(),ringed().map((_,i)=>i!==3)),link=list.map(p=>p.a+'-'+p.b)
+  assert.ok(link.includes('2-4')&&!link.some(v=>/3/.test(v)))
+  assert.ok(Math.abs(list.reduce((n,p)=>n+p.span,0)-2*Math.PI)<1e-6)
+})
+
+// 평판의 무늬가 뒤 사진에서 shift만큼 오른쪽에 찍힌 두 사진. 사진 모음에 좌우로 나란히 놓는다.
+function slid(shift,paint){
+  const n=24,points=[],index=[]
+  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)points.push(2*x/n-1,2*y/n-1,0)
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const a=y*(n+1)+x;index.push(a,a+1,a+n+1,a+n+1,a+1,a+n+2)}
+  const width=1200,height=600,data=new Uint8ClampedArray(4*width*height).fill(96),inside=new Uint8Array(width*height)
+  for(let l=0;l<2;l++)for(let y=50;y<550;y++)for(let x=50;x<550;x++){
+    const k=y*width+l*600+x
+    data.set(paint((x-300)/250-l*shift,(300-y)/250),4*k);inside[k]=1
   }
+  const at=u=>[250/width,0,0,0, 0,-250/height,0,0, 0,0,0,0, u,.5,0,1]
+  const q=Math.PI/9,toward=[[-Math.sin(q),0,Math.cos(q)],[Math.sin(q),0,Math.cos(q)]]
+  const out=glide({index:Uint32Array.from(index),points:Float32Array.from(points)},new Uint16Array(index.length/3).fill(3),
+    {data,inside,width,height,matrices:[at(.25),at(.75)]},{center:[0,0,0],toward})
+  const p=out.pairs.findIndex(v=>v.a===0),mid=y=>x=>4*((p*grid+y)*out.width+x),cell=mid(grid/2)(grid/2)
+  return {move:[...out.data.subarray(cell,cell+4)].map((v,i)=>v*(i&1?height:width)/250),trust:out.data[cell+4*grid],tone:[...out.data.subarray(cell+8*grid,cell+8*grid+3)],out,p}
+}
+const blocks=(x,y)=>{const h=Math.abs(Math.sin(Math.floor(x*9)*12.9+Math.floor(y*9)*78.2)*43758)%1;return [40+180*h,60+120*(1-h),90]}
+test('어긋난 무늬를 찾아 두 사진을 반씩 서로를 향해 옮긴다',()=>{
+  const {move:[ax,ay,bx,by],trust,out,p}=slid(.1,blocks)
+  assert.ok(Math.abs(ax+.05)<.012&&Math.abs(bx-.05)<.012,ax+' '+bx)
+  assert.ok(Math.abs(ay)<.012&&Math.abs(by)<.012)
+  assert.ok(trust>.9)
+  // 반대쪽으로 도는 320도는 사이가 너무 넓어 옮기지 않는다.
+  const from=4*(1-p)*grid*out.width
+  assert.ok(out.data.subarray(from,from+4*grid*out.width).every(v=>v===0))
+})
+test('무늬가 없거나 서로 다른 사진이면 옮기지 않고, 밝기 차이는 따로 적는다',()=>{
+  const plain=slid(0,()=>[120,120,120])
+  assert.ok(plain.move.every(v=>Math.abs(v)<.005))
+  let side=0
+  const other=slid(0,(x,y)=>{side++;const h=Math.abs(Math.sin(side*12.9)*43758)%1;return [255*h,255*(1-h),255*(h>.5)]})
+  assert.ok(other.trust<.2&&other.move.every(v=>Math.abs(v)<.02))
+  let count=0
+  const {tone,trust}=slid(0,(x,y)=>blocks(x,y).map(v=>v+(count++<750000?0:30)))
+  assert.ok(trust>.9&&tone.every(v=>v>.05),tone.join())
 })
 test('관절에서 잘린 조각도 원래 면의 사진을 물려받는다',()=>{
   const pins={root:[0,0,0],chest:[0,0,0],head:[0,10,0]},cuts={}

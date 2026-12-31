@@ -27,7 +27,7 @@ function painted(image,pieces,angles){
     if(angles)applyAngles(s,angles)
   }
   // disposeBody가 material.map만 지우므로 사진 모음도 함께 지운다.
-  if(angles)mat.addEventListener('dispose',()=>angles.texture.dispose())
+  if(angles)mat.addEventListener('dispose',()=>angles.dispose())
   return mat
 }
 async function unpack({map,mesh,atlas}){

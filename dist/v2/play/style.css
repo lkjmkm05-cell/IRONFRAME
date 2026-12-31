@@ -131,7 +131,7 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 #fit-parts .basic{color:var(--amber)}
 @media(max-aspect-ratio:1/1){
   #review{align-items:flex-end;justify-content:center;padding:0 10px var(--bot)}
-  #review .fit-panel{width:min(100%,490px);max-height:66%;padding:14px}
+  #review .fit-panel{width:min(100%,490px);max-height:58%;padding:14px}
   #fit-parts div{font-size:13px;padding:3px 0}
   #review h1{font-size:20px}
 }
@@ -143,8 +143,8 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
   #fit-parts{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
   #review .row button{font-size:13px}
 }
-#shape-parts{display:flex;flex-wrap:wrap;gap:4px 9px;font-size:12px;margin:5px 0;color:#c0dce9}
-#shape-options{display:flex;gap:6px}
+#shape-options{display:flex;gap:6px;margin:5px 0}
+#shape-options[hidden]{display:none}
 #shape-options button{min-height:30px;margin:0;padding:3px 9px;font-size:13px}
 #shape-options button[aria-pressed=true]{color:var(--ink);background:var(--mint)}
 #shape-status{margin:4px 0;color:var(--mint)}

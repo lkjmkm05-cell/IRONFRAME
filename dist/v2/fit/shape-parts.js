@@ -1,26 +1,19 @@
 import * as T from '../../t.js'
 export const neckMesh=mesh=>mesh.name==='neck'||mesh.name==='collar'
 
-export const defaultShapeState={head:'기본',pack:'기본',wing:'기본',weapon:'없음'}
-export const shapeLabels={head:'머리',pack:'백팩',wing:'날개',weapon:'무기'}
-
-export function shapeState(result,selected=true){
-  if(!selected)return {...defaultShapeState}
-  return {...defaultShapeState,...Object.fromEntries(Object.entries(result??{}).map(([key,value])=>[key,value.state]))}
-}
+const labels={head:'머리',pack:'백팩',wing:'날개',weapon:'무기'}
 
 function particle(name,closed,open){
   return (name.charCodeAt(name.length-1)-0xac00)%28?closed:open
 }
 
-export function shapeStatus(result,selected){
-  const state=shapeState(result,selected)
-  const changed=Object.keys(state).filter(key=>state[key]==='사진 모양').map(key=>shapeLabels[key])
-  const hidden=Object.keys(state).filter(key=>key!=='weapon'&&state[key]==='없음').map(key=>shapeLabels[key])
+// 실제로 바꾸거나 숨긴 부품만 알린다. 없으면 빈 문자열이다.
+export function shapeStatus(result,selected=true){
+  const pick=state=>Object.keys(labels).filter(key=>selected&&key in (result??{})&&result[key].state===state).map(key=>labels[key])
+  const changed=pick('사진 모양'),hidden=pick('없음')
   const say=(names,next)=>names.length?names.slice(0,-1).map(name=>name+particle(name,'과','와')).concat(
     names.at(-1)+particle(names.at(-1),'을','를')).join(' ')+' '+next:''
-  return [say(changed,'사진 모양으로 바꿨습니다.'),say(hidden,'숨겼습니다.'),
-    state.weapon==='없음'?'무기는 확인하지 못해 달지 않았습니다.':''].filter(Boolean).join(' ')
+  return [say(changed,'사진 모양으로 바꿨습니다.'),hidden.length?'사진에 없는 '+say(hidden,'숨겼습니다.'):''].filter(Boolean).join(' ')
 }
 
 export function shapeGroups(shape,id){

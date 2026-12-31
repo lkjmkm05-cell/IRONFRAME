@@ -233,10 +233,16 @@ function showsAddedVolume(views,shape){
   return confirmed>=3
 }
 
+export function packAbsence(scene,views=evidence(scene,scene.rows.filter(row=>row.id==='pack'))){
+  return absent(views,620)?{state:'없음',reason:'백팩 자리가 세 시점 이상에서 배경으로 확인됨'}:
+    {state:'기본',reason:'백팩 부재가 확인되지 않음'}
+}
+
 export function packShape(scene){
   const pack=scene.rows.filter(row=>row.id==='pack')
   const views=evidence(scene,pack)
-  if(absent(views,620))return {state:'없음',reason:'백팩 자리가 세 시점 이상에서 배경으로 확인됨'}
+  const absence=packAbsence(scene,views)
+  if(absence.state==='없음')return absence
   const pin=scene.parts.pack.position
   const bounds=pack.reduce((box,row)=>box.union(row.box),new Box3())
   const spine=scene.rows.find(row=>row.mesh.name==='spine').box
@@ -258,18 +264,23 @@ export function packShape(scene){
   return {...result,colors:partColors(scene,'pack',result,pack)}
 }
 
-export function findShapes(projection,values,progress){
+// 제품은 사진에 없는 백팩과 날개를 숨기기만 한다. 새 머리와 백팩은 윤곽이 맞아도
+// 표면과 색이 기본 부품보다 못해 평가(study)에서만 복원한다.
+export function findShapes(projection,values,progress,study=false){
   const scene=sceneFor(projection,values)
   try{
-    progress?.('머리 모양 확인',0)
-    const head=attempt(()=>headShape(scene))
-    progress?.('머리 모양 확인',1)
+    const shapes={}
+    if(study){
+      progress?.('머리 모양 확인',0)
+      shapes.head=attempt(()=>headShape(scene))
+      progress?.('머리 모양 확인',1)
+    }
     progress?.('백팩과 날개 확인',0)
     const wing=attempt(()=>wingShape(scene))
     const back=wing.state==='없음'?{...scene,rows:scene.rows.filter(row=>!row.id.startsWith('wing'))}:scene
-    const pack=attempt(()=>packShape(back))
+    const pack=attempt(()=>(study?packShape:packAbsence)(back))
     progress?.('백팩과 날개 확인',1)
-    return {head,pack,wing}
+    return {...shapes,pack,wing}
   }finally{
     releaseScene(scene)
   }

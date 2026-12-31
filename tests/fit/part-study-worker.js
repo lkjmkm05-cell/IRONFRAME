@@ -6,7 +6,7 @@ onmessage=async ({data})=>{
   const progress=(stage,fraction)=>postMessage({stage,fraction})
   let weaponMs
   const result=await fitPhotos(data,progress,(projection,values)=>{
-    const shapes=findShapes(projection,values,progress)
+    const shapes=findShapes(projection,values,progress,true)
     const start=performance.now()
     const weapon=findWeapon(projection,values)
     weaponMs=performance.now()-start

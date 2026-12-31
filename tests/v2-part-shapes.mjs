@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {Vector3,Mesh,BoxGeometry,MeshStandardMaterial} from '../dist/t.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {transforms} from '../dist/v2/fit/fit.js'
-import {sceneFor,headShape,packShape,wingShape} from '../dist/v2/fit/part-shapes.js'
+import {sceneFor,headShape,packShape,wingShape,findShapes} from '../dist/v2/fit/part-shapes.js'
 import {withShapes} from '../dist/v2/fit/photos.js'
-import {installShapes,shapeStatus,shapeState} from '../dist/v2/fit/shape-parts.js'
+import {installShapes,shapeStatus} from '../dist/v2/fit/shape-parts.js'
 import {shapedRobot} from '../dist/v2/fit/shape.js'
 import {paintRobot} from '../dist/v2/fit/paint.js'
 import {disposeBody} from '../dist/v2/play/view.js'
@@ -73,10 +73,30 @@ test('모양 계산 실패나 기존 검사 실패에서도 비율과 판 색을
 
 test('실제로 선택한 부품 상태와 한국어 조사를 표시한다',()=>{
   const shapes={head:{state:'사진 모양'},pack:{state:'사진 모양'},wing:{state:'없음'}}
-  assert.equal(shapeStatus(shapes,true),'머리와 백팩을 사진 모양으로 바꿨습니다. 날개를 숨겼습니다. 무기는 확인하지 못해 달지 않았습니다.')
-  assert.equal(shapeState(shapes,false).head,'기본')
-  assert.equal(shapeState(shapes,false).wing,'기본')
+  assert.equal(shapeStatus(shapes),'머리와 백팩을 사진 모양으로 바꿨습니다. 사진에 없는 날개를 숨겼습니다.')
+  assert.equal(shapeStatus({pack:{state:'없음'},wing:{state:'없음'}}),'사진에 없는 백팩과 날개를 숨겼습니다.')
+  assert.equal(shapeStatus(shapes,false),'')
+  assert.equal(shapeStatus({pack:{state:'기본'},wing:{state:'기본'}}),'')
+  assert.equal(shapeStatus(undefined),'')
 })
+
+test('제품에서는 머리와 백팩을 새로 만들지 않고 없는 부품만 숨긴다',()=>{
+  const find=index=>{
+    const {robot,views}=exact(index,false)
+    const {rig}=createBaseRobotRig(),values=robot.truth
+    const matrices=transforms(rig.pins,{...values,scale:1,pitch:0,yaw:0,roll:0,x:0,y:0,z:0})
+    return findShapes({rig,matrices,images:views},values)
+  }
+  // 1번은 뿔 머리와 다른 백팩, 4번은 백팩과 날개가 없는 기체다.
+  const changed=find(1)
+  assert.deepEqual(Object.keys(changed),['pack','wing'])
+  assert.equal(changed.pack.state,'기본')
+  assert.equal(changed.pack.positions,undefined)
+  const empty=find(4)
+  assert.equal(empty.pack.state,'없음')
+  assert.equal(empty.wing.state,'없음')
+})
+
 test('기본 백팩과 날개를 유지하고 비어 있는 등과 날개 자리를 확인한다',()=>{
   const base=reference(0).scene
   const {values,scene}=reference(4)
@@ -90,6 +110,9 @@ test('기본 백팩과 날개를 유지하고 비어 있는 등과 날개 자리
   const model=shapedRobot(values)
   const toggled=installShapes(model.parts,{pack:{state:'없음'},wing:{state:'없음'}})
   assert.ok(model.parts.pack.children.every(mesh=>!mesh.visible))
+  const hidden=['pack','wingL','wingR'].reduce((sum,id)=>sum+model.parts[id].children.length,0)
+  const all=Object.values(model.parts).reduce((sum,part)=>sum+part.children.length,0)
+  assert.equal(paintRobot(model.parts,{}).total,all-hidden)
   toggled.select(false)
   assert.ok(model.parts.pack.children.every(mesh=>mesh.visible))
 })

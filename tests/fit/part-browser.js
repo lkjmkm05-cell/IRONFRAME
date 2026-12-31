@@ -64,7 +64,7 @@ export function ideal(index,evaluation){
   const {rig}=createBaseRobotRig(),values=robot.truth
   const matrices=transforms(rig.pins,{...values,x:0,y:0,z:0,pitch:0,yaw:0,roll:0,scale:1})
   const projection={rig,matrices,images:views}
-  const shapes={...findShapes(projection,values),weapon:findWeapon(projection,values)}
+  const shapes={...findShapes(projection,values,null,true),weapon:findWeapon(projection,values)}
   return {...metrics(robot,index,{values},shapes),states:serialShapes(shapes,false)}
 }
 
@@ -75,15 +75,13 @@ function serialShapes(shapes,mesh=true){
   }]))
 }
 
-export async function evaluate(index,evaluation,background,baseline=false){
+export async function evaluate(index,evaluation,background){
   const photos=await files(index,evaluation,background)
   const {result,ms,weaponMs}=await product(photos,new URL('./part-study-worker.js',import.meta.url))
   const {shapes,...common}=result
-  const old=baseline?await product(photos,new URL('../../dist/v2/fit/part-reference-worker.js',import.meta.url)):null
-  const same=old?JSON.stringify(old.result)===JSON.stringify(common):null
   const robot=specimen(index,evaluation,'weapons')
   return {index,background,evaluation,result:{...common,shapes:serialShapes(shapes)},
-    ms,same,weaponMs,metrics:metrics(robot,index,result,shapes)}
+    ms,weaponMs,metrics:metrics(robot,index,result,shapes)}
 }
 
 export function comparison(index,data){

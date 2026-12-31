@@ -2,11 +2,13 @@
 // 기체 교체 시 view.replace가 현재 기체에 붙어 있는 복제본도 함께 해제한다.
 export function paintRobot(parts,colors){
   const painted=[]
-  let total=0
+  // 사진에 없어 숨긴 부품은 색을 확인하지 못한 곳으로 세지 않는다.
+  let total=0,count=0
   for(const group of Object.values(parts))for(const mesh of group.children){
-    total++
+    if(mesh.visible)total++
     const value=colors?.[mesh.userData.plate]?.hex
     if(!Number.isInteger(value)||value<0||value>0xffffff)continue
+    if(mesh.visible)count++
     const base=mesh.material.color
     mesh.material=mesh.material.clone()
     const photo=mesh.material.color.setHex(value).clone()
@@ -20,5 +22,5 @@ export function paintRobot(parts,colors){
       if(usePhoto)color.multiplyScalar(Math.min(2**stops,1/Math.max(photo.r,photo.g,photo.b,1e-6)))
     }
   }
-  return {select,count:painted.length,total}
+  return {select,count,total}
 }

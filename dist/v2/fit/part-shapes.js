@@ -7,10 +7,11 @@ import {checkSurface} from '../auto9/components.js'
 import {layout,shapedRobot} from './shape.js'
 import {surfaces,renderView} from './project.js'
 
-const point=new Vector3()
-const identity=new Matrix4()
 import {neckMesh} from './shape-parts.js'
 import {motionSafe,partColors} from './part-check.js'
+
+const point=new Vector3()
+const identity=new Matrix4()
 const pop=bits=>{
   let count=0
   for(;bits;bits&=bits-1)count++
@@ -95,7 +96,7 @@ const size=49,plane=size*size,count=size**3
 function localGrid(views,{box,anchor,inside,blocked,minStability=.72}){
   const center=box.getCenter(new Vector3()),extent=box.getSize(new Vector3()).toArray().reduce((a,b)=>Math.max(a,b))/2
   const step=2*extent/(size-1)
-  const hidden=new Uint16Array(count),reject=new Uint16Array(count),seen=new Uint16Array(count)
+  const reject=new Uint16Array(count),seen=new Uint16Array(count)
   const seeds=new Uint8Array(count)
   for(let z=1;z<size-1;z++)for(let y=1;y<size-1;y++)for(let x=1;x<size-1;x++){
     const i=x+y*size+z*plane
@@ -105,9 +106,9 @@ function localGrid(views,{box,anchor,inside,blocked,minStability=.72}){
       const [pixel,w]=project(point.x,point.y,point.z,view),bit=1<<j
       if(pixel<0){reject[i]|=bit;continue}
       const body=view.body[pixel]
-      if(body&&1/body<w-.006)hidden[i]|=bit
+      const occluded=body&&1/body<w-.006
       if(view.distance[pixel]<-1.15)reject[i]|=bit
-      if(view.mask[pixel]&&!hiddenAt(hidden[i],bit))seen[i]|=bit
+      if(view.mask[pixel]&&!occluded)seen[i]|=bit
     }
     if(anchor(point))seeds[i]=1
   }
@@ -153,8 +154,6 @@ function localGrid(views,{box,anchor,inside,blocked,minStability=.72}){
   }
   return {mesh:checkSurface(raw,step).mesh,step,stability}
 }
-
-function hiddenAt(mask,bit){return (mask&bit)!==0}
 
 export function recoverPart(scene,id,views,region,limit){
   const result=localGrid(views,region)
@@ -272,13 +271,17 @@ export function findShapes(projection,values,progress){
     progress?.('백팩과 날개 확인',1)
     return {head,pack,wing}
   }finally{
-    const materials=new Set()
-    for(const row of scene.rows){row.mesh.geometry.dispose();materials.add(row.mesh.material)}
-    for(const material of materials)material.dispose()
+    releaseScene(scene)
   }
 }
 
-function attempt(recover){
+export function releaseScene(scene){
+  const materials=new Set()
+  for(const row of scene.rows){row.mesh.geometry.dispose();materials.add(row.mesh.material)}
+  for(const material of materials)material.dispose()
+}
+
+export function attempt(recover){
   try{
     const result=recover()
     return {state:result.positions?'사진 모양':'기본',...result}

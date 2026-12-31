@@ -3,6 +3,7 @@ import {camera} from '../../dist/v2/auto9/orbit.js'
 import {lens} from '../../dist/v2/auto9/lens.js'
 import {silhouette} from '../../dist/v2/auto9/check.js'
 import {defaults,shapedRobot} from '../../dist/v2/fit/shape.js'
+import {prepareContacts} from '../../dist/v2/rig-trial/contacts.js'
 import {neckMesh,installShapes} from '../../dist/v2/fit/shape-parts.js'
 import {specimens} from './synthetic.js'
 import {sampleRobot} from './color-scene.js'
@@ -70,16 +71,42 @@ export function specimen(index,evaluation,project='all'){
       block(pack,color,0,.352,-.226,.131,.14,.14)
     }
   }
-  return {...base,name,head:name,pack:packName,wing,weapon:null}
+  const weaponName=(evaluation?['none','rifle','blade','short','none','rifle','none','short','rifle','none','blade','rifle']:
+    ['none','rifle','blade','short','none','none'])[index]
+  let weapon=null
+  if(project==='weapons'&&weaponName!=='none'){
+    const side=(index%2?'handR':'handL')
+    const group=parts[side],x=side==='handR'?.011:-.011
+    const bits=[]
+    bits.push(block(group,0x899ebc,x,-.082,.093,.079,.088,.169))
+    if(weaponName==='blade'){
+      bits.push(block(group,0xbacbd7,x,-.079,.288,.05,.09,.33))
+      const tip=add(group,new T.ConeGeometry(.047,.16,4),0xbacbd7,x,-.079,.502)
+      tip.scale.z=.6
+      tip.rotation.x=Math.PI/2
+      bits.push(tip)
+    }else{
+      const long=weaponName==='rifle'
+      bits.push(block(group,0x364756,x,-.056,long?.28:.157,.105,.111,long?.31:.13))
+      const barrel=add(group,new T.CylinderGeometry(long?.026:.033,long?.026:.033,long?.27:.08,8),
+        0x2c3540,x,-.045,long?.51:.25)
+      barrel.rotation.x=Math.PI/2
+      bits.push(barrel)
+    }
+    for(const mesh of bits)mesh.name='fixture-weapon'
+    weapon={side,name:weaponName}
+  }
+  return {...base,name,head:name,pack:packName,wing,weapon}
 }
 
-export function geometry(parts,part='all',onlyVisible=false){
+export function geometry(parts,part='all',onlyVisible=false,weaponOnly=false){
   const g=new T.BufferGeometry(),buffer=[],v=new T.Vector3()
   for(const [id,group] of Object.entries(parts)){
     group.updateMatrixWorld(true)
     for(const mesh of group.children){
       if(part!=='all'&&(part!==id||part==='head'&&neckMesh(mesh)))continue
       if(onlyVisible&&!mesh.visible)continue
+      if(weaponOnly&&mesh.name!=='fixture-weapon'&&!mesh.userData.plate?.startsWith('shape-hand'))continue
       const {index,attributes:{position}}=mesh.geometry
       for(let i=0;i<(index?.count??position.count);i++){
         v.fromBufferAttribute(position,index?index.getX(i):i).applyMatrix4(mesh.matrixWorld)
@@ -112,10 +139,10 @@ export function measure(robot,index,values,shapes,kind){
   const id=kind==='weapon'?robot.weapon?.side:kind
   if(!id)return null
   const stock=shapedRobot(values)
-  const baseline=geometry(stock.parts,id,true)
+  const baseline=geometry(stock.parts,id,true,kind==='weapon')
   installShapes(stock.parts,shapes)
-  const candidate=geometry(stock.parts,id,true)
-  const truth=geometry(robot.parts,id,true)
+  const candidate=geometry(stock.parts,id,true,kind==='weapon')
+  const truth=geometry(robot.parts,id,true,kind==='weapon')
   const compare=(a,b)=>{
     let intersection=0,union=0
     for(const view of cameras(index,true)){
@@ -125,4 +152,26 @@ export function measure(robot,index,values,shapes,kind){
     return union?intersection/union:1
   }
   return {base:compare(baseline,truth),iou:compare(candidate,truth)}
+}
+
+// 목과 머리, 등과 백팩은 각각 같은 강체 변환을 쓴다.
+// 결합 자세에서 교차한 표면은 네 동작에서도 함께 이동한다.
+export function attachment(parts,id,shape){
+  const parent=id==='head'?parts.head:id==='pack'?parts.chest:parts[id]
+  const joint=parent.children.filter(mesh=>id==='head'?neckMesh(mesh):
+    mesh.name===(id==='pack'?'spine':'hand'))
+  const position=[]
+  const point=new T.Vector3()
+  parent.updateMatrixWorld(true)
+  for(const mesh of joint){
+    const {index,attributes:{position:vertices}}=mesh.geometry
+    for(let i=0;i<(index?.count??vertices.count);i++){
+      point.fromBufferAttribute(vertices,index?index.getX(i):i).applyMatrix4(mesh.matrixWorld)
+      position.push(...point)
+    }
+  }
+  const probe=[]
+  for(const i of shape.indices)for(let axis=0;axis<3;axis++)probe.push(shape.positions[i*3+axis]+shape.pin[axis])
+  const identity=new T.Matrix4().elements
+  return prepareContacts([{id:'joint',position},{id:'shape',position:probe}])({joint:identity,shape:identity}).length>0
 }

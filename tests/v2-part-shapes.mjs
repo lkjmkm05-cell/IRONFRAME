@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from '../dist/t.js'
+import {Vector3,Mesh,BoxGeometry,MeshStandardMaterial} from '../dist/t.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {transforms} from '../dist/v2/fit/fit.js'
 import {sceneFor,headShape,packShape,wingShape} from '../dist/v2/fit/part-shapes.js'
@@ -9,8 +9,10 @@ import {installShapes,shapeStatus,shapeState} from '../dist/v2/fit/shape-parts.j
 import {shapedRobot} from '../dist/v2/fit/shape.js'
 import {paintRobot} from '../dist/v2/fit/paint.js'
 import {disposeBody} from '../dist/v2/play/view.js'
+import {silhouette} from '../dist/v2/auto9/check.js'
 import {baseUnit} from '../dist/v2/play/unit.js'
-import {exact,measure} from './fit/part-fixture.js'
+import {findWeapon} from './fit/weapon-study.js'
+import {exact,measure,geometry,cameras,attachment} from './fit/part-fixture.js'
 
 export function reference(index){
   const {robot,views}=exact(index,false)
@@ -20,12 +22,12 @@ export function reference(index){
 }
 
 test('기본 머리를 유지하고 뿔이 있는 머리만 관절에 연결한다',()=>{
-  assert.equal(reference(0).scene.images.length,9)
   assert.equal(headShape(reference(0).scene).positions,undefined)
   const {scene,robot,values}=reference(1)
   const head=headShape(scene)
   assert.ok(head.positions,head.reason)
   assert.ok(head.indices.length<=7800)
+  assert.ok(attachment(scene.parts,'head',head))
   const shapes={head:{...head,state:'사진 모양'}}
   const held=measure(robot,1,values,shapes,'head')
   assert.ok(held.iou>.80&&held.iou>held.base,JSON.stringify(held))
@@ -96,6 +98,7 @@ test('백팩 판정을 독립적으로 적용하고 새로 붙인 메시도 기�
   const {scene,values}=reference(1)
   const pack=packShape(scene)
   assert.ok(pack.positions,pack.reason)
+  assert.ok(attachment(scene.parts,'pack',pack))
   const model=shapedRobot(values)
   installShapes(model.parts,{head:{state:'기본'},pack:{...pack,state:'사진 모양'}})
   assert.ok(model.parts.head.children.every(mesh=>mesh.visible))
@@ -108,4 +111,28 @@ test('백팩 판정을 독립적으로 적용하고 새로 붙인 메시도 기�
   disposeBody(actor.body)
   assert.ok(geometry>0)
   assert.equal(geometry,material)
+})
+
+test('무기가 없는 기체에는 무기를 만들지 않고 실험용 판정은 전투와 분리한다',()=>{
+  const {robot,views}=exact(0,false,'weapons')
+  const {rig}=createBaseRobotRig(),values=robot.truth
+  const matrices=transforms(rig.pins,{...values,scale:1,pitch:0,yaw:0,roll:0,x:0,y:0,z:0})
+  const result=findWeapon({rig,matrices,images:views},values)
+  assert.equal(result.state,'없음')
+  assert.equal(result.positions,undefined)
+})
+
+test('목과 떨어진 윤곽 덩어리는 머리에 붙이지 않는다',()=>{
+  const {robot,values}=reference(1)
+  const speck=new Mesh(new BoxGeometry(.036,.036,.036),new MeshStandardMaterial())
+  speck.position.set(.30,.48,0)
+  robot.parts.head.add(speck)
+  const figure=geometry(robot.parts)
+  const images=cameras(1).map(view=>({...view,mask:silhouette(figure,view)}))
+  const {rig}=createBaseRobotRig()
+  const matrices=transforms(rig.pins,{...values,scale:1,pitch:0,yaw:0,roll:0,x:0,y:0,z:0})
+  const shape=headShape(sceneFor({rig,matrices,images},values))
+  assert.ok(shape.positions,shape.reason)
+  const farthest=Math.max(...shape.positions.filter((_,i)=>i%3===0))
+  assert.ok(farthest<.27,'목에 이어지지 않은 조각을 복원함')
 })

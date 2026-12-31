@@ -29,11 +29,12 @@ export function shapeGroups(shape,id){
   geometry.setIndex(new T.BufferAttribute(shape.indices,1))
   const {array:p}=geometry.attributes.position
   const triangles=Array.from({length:3},()=>[])
-  const a=new T.Vector3(),b=new T.Vector3()
+  const a=new T.Vector3(),b=new T.Vector3(),origin=new T.Vector3()
   for(let j=0;j<shape.indices.length;j+=3){
-    const [i,k,l]=shape.indices.subarray(j,j+3)
-    a.fromArray(p,k*3).sub(b.fromArray(p,i*3))
-    b.fromArray(p,l*3).sub(new T.Vector3().fromArray(p,i*3))
+    const i=shape.indices[j],k=shape.indices[j+1],l=shape.indices[j+2]
+    origin.fromArray(p,i*3)
+    a.fromArray(p,k*3).sub(origin)
+    b.fromArray(p,l*3).sub(origin)
     a.cross(b)
     const section=Math.abs(a.y)>Math.abs(a.x)+Math.abs(a.z)?2:a.z<0?1:0
     triangles[section].push(i,k,l)

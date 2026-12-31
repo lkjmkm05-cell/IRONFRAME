@@ -55,7 +55,7 @@ export function withShapes(result,estimate,progress,recover=findShapes){
   }
 }
 
-export function fitViews(input,progress){
+export function fitViews(input,progress,recoverShapes){
   try{
     if(input.length!==9)return fallback('정면부터 8장과 윗면 1장이 필요합니다.')
     const views=input.map(completeForeground)
@@ -79,7 +79,7 @@ export function fitViews(input,progress){
       const bad=estimate.perView.flatMap((score,i)=>score<.5?[i]:[])
       if(!suspects.length&&!bad.length){
         const ratios=estimate.finish(x=>progress?.('비율 맞춤',x))
-        const result=withShapes(withColors(ratios,estimate,progress),estimate,progress)
+        const result=withShapes(withColors(ratios,estimate,progress),estimate,progress,recoverShapes)
         if(exclude>=0){
           const note=(exclude+1)+'번 사진을 제외했습니다. 촬영 각도와 배경을 확인하세요.'
           result.cause=[note,result.cause].filter(Boolean).join(' ')
@@ -97,7 +97,7 @@ export function fitViews(input,progress){
   }
 }
 
-export async function fitPhotos(files,progress){
+export async function fitPhotos(files,progress,recoverShapes){
   try{
     const ort=await import('../auto9/vendor/ort.wasm.min.mjs')
     ort.env.wasm.numThreads=1
@@ -107,7 +107,7 @@ export async function fitPhotos(files,progress){
     const weights=new Uint8Array(await res.arrayBuffer())
     const result=await prepareNine(files,{ort,weights,progress})
     if(result.fallback)return fallback('AI 배경 분리를 실행할 수 없습니다.')
-    return fitViews(result.views,progress)
+    return fitViews(result.views,progress,recoverShapes)
   }catch(e){
     if(/^\d+번/.test(e.message))return fallback(e.message)
     return fallback('사진을 읽거나 AI 배경 분리를 실행할 수 없습니다. 파일 형식과 사진 크기를 확인하세요.')

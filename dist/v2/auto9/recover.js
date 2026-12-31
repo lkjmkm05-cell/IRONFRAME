@@ -3,6 +3,7 @@ import {cut as saliency} from './saliency.js'
 import {cutNine} from './refine.js'
 import {segment} from './isnet.js'
 import {align} from './order.js'
+import {recall} from './recall.js'
 import {inspectSet,exclusions,foregroundIssue,problem,caution} from '../auto/checks.js'
 import {guard} from './guard.js'
 import {checkSurface} from './components.js'
@@ -31,8 +32,8 @@ async function decode(file){
 }
 
 // 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
-export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut}={}){
-  const matched=align(input,issue?issue.slot-1:-1,progress)
+export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut,matched}={}){
+  matched??=align(input,issue?issue.slot-1:-1,progress)
   // 간이 분리만 윗면과 둘레를 다르게 처리한다. 교정 후 원래 확률로 다시 검사한다.
   if(matched.message&&recut){
     const corrected=recut(matched.views)
@@ -123,9 +124,9 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false,ski
   }
   let reduced
   if(detailed)try{
-    const start=performance.now(),{masks,engine}=await segment(views,progress)
+    const start=performance.now(),{masks,engine,ask,close}=await segment(views,progress,true)
     views.forEach((v,i)=>v.mask=masks[i])
-    return finish({cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'})
+    return finish({ask,close,cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'})
   }catch(error){
     if(error.issues)throw error
     // 추론이 특정 사진에서 중단되면 다른 사진의 마스크까지 포기하지 않는다.
@@ -177,10 +178,25 @@ async function compact(){
 }
 
 export async function restoreNine(files,{progress,skip}={}){
-  const {views,fallback,reduced,cutout,issue,recut}=await prepareNine(files,{progress,detailed:true,skip})
-  let result
+  const {views,fallback,reduced,cutout,issue,recut,ask,close}=await prepareNine(files,{progress,detailed:true,skip})
+  let result,recovered=[]
   // Keep the masks with the error so the host can show which photo to retake.
-  try{result=reconstruct(views,{progress,issue,recut,keepParts:true})}catch(error){
+  try{
+    let matched
+    if(ask){
+      const exclude=issue?issue.slot-1:-1
+      matched=align(views,exclude,progress)
+      // 되살리다 실패해도 처음 분리한 결과로 계속 만든다.
+      try{
+        const found=await recall(matched.views,matched.solved,{ask,progress:t=>progress?.('빠진 부품',t),
+          exclude:matched.solved.indexOf(null)})
+        matched={...matched,views:found.views,solved:found.solved}
+        recovered=found.recovered
+      }catch(error){console.warn('지워진 부품을 다시 확인하지 못했습니다.',error)}
+      finally{await close()}
+    }
+    result=reconstruct(views,{progress,issue,recut,matched,keepParts:true})
+  }catch(error){
     if(reduced)error.message=reduced+' '+error.message
     error.views=views.filter(Boolean)
     throw error
@@ -188,5 +204,8 @@ export async function restoreNine(files,{progress,skip}={}){
   if(fallback)result.summary.warnings.unshift(fallback)
   if(reduced)result.summary.warnings.unshift(reduced)
   result.summary.cutout=cutout
+  result.summary.recovered=recovered
+  if(recovered.length)result.summary.warnings.push([...new Set(recovered.map(r=>r.slot))].sort().join('·')+
+    '번 사진에서 배경으로 지워졌던 부품을 다른 사진과 비교해 되살렸습니다.')
   return result
 }

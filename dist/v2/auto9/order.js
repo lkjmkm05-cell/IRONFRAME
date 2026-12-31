@@ -18,7 +18,7 @@ export function candidates(){
   return list
 }
 
-function scaled(v){
+export function scaled(v){
   if(!v)return null
   const scale=Math.min(1,224/Math.max(v.width,v.height))
   const width=Math.round(v.width*scale),height=Math.round(v.height*scale),mask=new Uint8Array(width*height)

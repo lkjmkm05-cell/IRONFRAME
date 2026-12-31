@@ -42,15 +42,26 @@ async function predict({ort,session},draw){
 }
 
 async function infer(tool,image){
-  const {width,height,rgba,file}=image,photo=new OffscreenCanvas(width,height)
+  const {width,height,rgba}=image,photo=new OffscreenCanvas(width,height)
   photo.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.length),width,height),0,0)
   const {map,low,scale}=await predict(tool,c=>c.drawImage(photo,0,0,side,side))
   const mask=foreground(resample(map,low,scale,width,height),width,height)
+  const look=glance(tool,image)
+  try{return await mend({width,height,rgba,mask},look.ask)}finally{look.close()}
+}
+
+// 사진의 한 부분을 확대해 다시 판정한다.
+function glance(tool,{width,height,rgba,file}){
   let source
-  try{
-    return await mend({width,height,rgba,mask},async (area,flip)=>{
+  return {
+    close(){source?.close?.();source=null},
+    async ask(area,flip){
       // 확대해 볼 때는 줄이기 전의 사진을 쓴다.
-      source??=file?await createImageBitmap(file):photo
+      if(file)source??=await createImageBitmap(file)
+      else if(!source){
+        source=new OffscreenCanvas(width,height)
+        source.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba),width,height),0,0)
+      }
       const k=source.width/width,{x,y,width:size}=area
       const {map,low,scale}=await predict(tool,c=>{
         if(flip)c.setTransform(-1,0,0,1,side,0)
@@ -61,8 +72,8 @@ async function infer(tool,image){
         const i=pixel(u-x)
         return (map[pixel(v-y)*side+(flip?side-1-i:i)]-low)*scale
       }
-    })
-  }finally{source?.close?.()}
+    }
+  }
 }
 
 export function resample(map,low,scale,width,height,size=side){
@@ -78,17 +89,29 @@ export function resample(map,low,scale,width,height,size=side){
 }
 
 // 사진마다 전경 마스크를 구한다. engine은 결과 화면에 보일 실행 방식이다.
-export async function segment(images,progress){
+// keep이면 모델을 열어 둔 채 다시 묻는 ask와 다 쓴 뒤 닫는 close를 함께 돌려준다.
+export async function segment(images,progress,keep=false){
   const model=await openModel(x=>progress?.('모델',x))
   const run=async provider=>{
     const session=await model.open(provider),tool={ort:model.ort,session},masks=[]
+    let held=false
     try{
       for(const image of images){
         masks.push(await infer(tool,image))
         progress?.('누끼',masks.length/images.length)
       }
-      return {masks,engine:provider==='webgpu'?'그래픽 가속':'CPU '+model.ort.env.wasm.numThreads+'코어'}
-    }finally{await session.release()}
+      const engine=provider==='webgpu'?'그래픽 가속':'CPU '+model.ort.env.wasm.numThreads+'코어'
+      if(!keep)return {masks,engine}
+      held=true
+      // 같은 사진을 이어서 물을 때 원본을 다시 풀지 않는다.
+      let look,source
+      return {masks,engine,
+        ask(view,area,flip){
+          if(source!==view.rgba){look?.close();look=glance(tool,view);source=view.rgba}
+          return look.ask(area,flip)
+        },
+        close(){look?.close();return session.release()}}
+    }finally{if(!held)await session.release()}
   }
   if(model.gpu)try{return await run('webgpu')}catch{}
   return run('wasm')

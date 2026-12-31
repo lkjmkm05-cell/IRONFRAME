@@ -8,7 +8,7 @@ import {receive} from './frame.js'
 // 옛 응답은 격리된 페이지에서 차단된다. 그 헤더를 바꾸면 이 번호도 올린다.
 const $=id=>document.getElementById(id)
 const text=(id,v)=>$(id).textContent=v
-const labels={'순서 검사':'사진 순서 비교 중','모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
+const labels={'빠진 부품':'지워진 부품 확인 중','순서 검사':'사진 순서 비교 중','모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
   '윤곽 교차':'입체 형상 만드는 중','메시':'표면 다듬는 중','색상 투영':'사진 색 입히는 중'}
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 let worker,result,progress=0,battleData,rigged

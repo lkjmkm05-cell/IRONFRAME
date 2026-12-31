@@ -39,7 +39,8 @@ export function inspectSet(rows){
     }
     if(v.light<43)add('dark')
     else if(v.light>224)add('bright')
-    else if(v.contrast<12||Math.min(v.x,v.y)<.118)add('blur')
+    // 정상인 실제 사진 18장은 .115 이상, ±4픽셀 흔들린 실제·합성 사진은 .097 이하였다.
+    else if(v.contrast<12||Math.min(v.x,v.y)<.105)add('blur')
   })
   return issues
 }

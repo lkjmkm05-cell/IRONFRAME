@@ -56,6 +56,12 @@ test('1·5·9번 한 칸 제외 시 원래 각도를 유지하고 두 장이 불
   }
   assert.throws(()=>exclusions(inspectSet([null,...photos.slice(1,8),{}])),/1번.*9번/)
 })
+test('실제로 찍은 정상 사진의 선명도에는 경고하지 않고 흔들린 사진만 알린다',()=>{
+  const shot=x=>({width:768,height:1024,light:110,contrast:900,x,y:.2})
+  const flagged=v=>inspectSet(Array.from({length:9},()=>shot(v))).filter(i=>i.code==='blur').length
+  assert.equal(flagged(.115),0)
+  assert.equal(flagged(.097),9)
+})
 test('정상 여백과 실제 잘림, 작은 전경과 인식 실패를 구별한다',()=>{
   const v={width:100,height:100,mask:new Uint8Array(10000)}
   assert.equal(foregroundIssue(v,1).code,'absent')

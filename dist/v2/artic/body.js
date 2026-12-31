@@ -1,5 +1,5 @@
 import * as T from '../../t.js'
-import {finishKnees} from '../play/knees.js'
+import {jointMeshes} from './pieces.js'
 import {pose} from './motion.js'
 
 function material(image,mips){
@@ -18,7 +18,6 @@ function material(image,mips){
 export function body(scene,packed,rig,image,mips=false){
   const n=packed.length/8,keys=rig.keys
   const photo=material(image,mips),map=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
-  const fill=new T.MeshStandardMaterial({color:0x677986,roughness:.7,metalness:.1})
   const palette=keys.map((k,i)=>new T.Color().setHSL((i*.618034)%1,.66,.53))
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.BufferAttribute(packed.subarray(0,n*3),3))
@@ -34,57 +33,36 @@ export function body(scene,packed,rig,image,mips=false){
     for(let j=3*i;j<3*i+3;j++)rgb.setXYZ(j,c.r,c.g,c.b)
     rgb.needsUpdate=true
   }
-  // Keep original face numbers in edit mode. Motion pieces reference the
-  // same GPU attributes, so re-binding changes only index buffers and caps.
-  function rebuild(labels){
-    for(const {mesh} of [...extras,...pieces]){
+  // 붓과 ID 렌더링은 원본을 유지한다. 동작에 쓰는 조각만 다시 만든다.
+  function clear(){
+    const materials=new Set()
+    for(const {mesh} of [...pieces,...extras]){
       scene.remove(mesh)
-      if(mesh.material!==fill&&mesh.material!==map&&mesh.material!==photo)mesh.material.dispose()
-      // Keep shared GPU buffers alive for the bind mesh and ID pass.
-      for(const [key,a] of Object.entries(geometry.attributes)){
-        if(mesh.geometry.attributes[key]===a)mesh.geometry.deleteAttribute(key)
-      }
       mesh.geometry.dispose()
+      if(mesh.material!==photo&&mesh.material!==map)materials.add(mesh.material)
     }
-    extras.length=0;pieces.length=0
-    const bins=keys.map(()=>[])
-    labels.forEach((k,i)=>{
-      bins[k].push(3*i,3*i+1,3*i+2)
-      colorFace(i,k)
-    })
-    const legs=[]
-    bins.forEach((indices,k)=>{
-      if(!indices.length)return
-      const id=keys[k],g=new T.BufferGeometry()
-      for(const [key,a] of Object.entries(geometry.attributes))g.setAttribute(key,a)
-      g.setIndex(indices)
-      pieces.push({id,mesh:new T.Mesh(g,photo)})
-      if(/^(shin|thigh)/.test(id)){
-        const position=new Float32Array(3*indices.length),uv=new Float32Array(2*indices.length)
-        indices.forEach((v,i)=>{
-          position.set(packed.subarray(3*v,3*v+3),3*i)
-          uv.set(packed.subarray(n*6+v*2,n*6+v*2+2),2*i)
-        })
-        legs.push({id,position,uv})
-      }
-    })
-    for(const [id,size] of Object.entries(rig.covers)){
-      const g=new T.IcosahedronGeometry(1,0)
-      g.scale(...size);g.translate(...rig.pins[id])
-      extras.push({id,mesh:new T.Mesh(g,fill)})
+    for(const m of materials)m.dispose()
+    pieces.length=extras.length=0
+  }
+  function rebuild(labels,manual){
+    const next=jointMeshes(packed,labels,rig,image,photo,manual)
+    clear()
+    labels.forEach((k,i)=>colorFace(i,k))
+    pieces.push(...next.pieces)
+    extras.push(...next.extras)
+    for(const {id,mesh} of pieces){
+      const color=palette[keys.indexOf(id)],g=mesh.geometry
+      const a=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)
+      for(let i=0;i<a.count;i++)a.setXYZ(i,color.r,color.g,color.b)
+      g.setAttribute('color',a)
     }
-    // A stray brush mark far from the knee must not stretch the socket.
-    for(const entry of finishKnees(legs,rig,image)){
-      const g=entry.mesh.geometry
-      g.computeBoundingSphere()
-      if(g.boundingSphere.radius<rig.cuts[entry.id.at(-1)].legWidth*1.6)extras.push(entry)
-      else {g.dispose();entry.mesh.material.dispose()}
-    }
+    let triangles=0
     for(const {mesh} of [...pieces,...extras]){
       mesh.matrixAutoUpdate=false
       scene.add(mesh)
+      triangles+=mesh.geometry.attributes.position.count/3
     }
-    return n/3+extras.reduce((s,e)=>s+e.mesh.geometry.attributes.position.count/3,0)
+    return triangles
   }
   function draw(mode,phase,parts,caps){
     bind.visible=!mode
@@ -99,5 +77,13 @@ export function body(scene,packed,rig,image,mips=false){
     }
     return state
   }
-  return {draw,rebuild,bind,colorFace,palette}
+  function exteriorCount(){
+    return pieces.reduce((sum,{mesh})=>sum+mesh.geometry.attributes.position.count/3,0)
+  }
+  function dispose(){
+    clear()
+    scene.remove(bind)
+    geometry.dispose();photo.map.dispose();photo.dispose();map.dispose()
+  }
+  return {draw,rebuild,bind,colorFace,palette,dispose,exteriorCount}
 }

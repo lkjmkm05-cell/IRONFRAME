@@ -45,6 +45,21 @@ export function rearPlane(p,{height,crotch,back}){
 // 허벅지 높이에서는 다리 뒷면을 잘라내지 않도록 더 뒤쪽만 날개로 본다. 그 아래는 다리와 발이다.
 const behind=(rear,y,z)=>y>rear.y?z<rear.z:y>rear.low&&z<rear.deep
 
+// 신발보다 좁아진 뒤 폭이 유지되는 정강이도 포함한다. 계속 가늘어지는 원뿔은 제외한다.
+export function cuffHeight(list,fallback){
+  if(list.length<9)return fallback
+  const size=i=>(list[i-1].size+list[i].size+list[i+1].size)/3
+  let best=3
+  for(let i=4;i<list.length-3;i++)if(size(i)<size(best))best=i
+  const wide=part=>Math.max(...part.map(r=>r.size))
+  const below=wide(list.slice(0,best)),above=wide(list.slice(best+1))
+  if(size(best)<.92*Math.min(below,above))return list[best].y
+  for(let i=4;i+4<list.length;i++){
+    if(size(i)<.87*wide(list.slice(0,i-2))&&size(i+3)>=.98*size(i))return list[i].y
+  }
+  return fallback
+}
+
 export function anatomy(packed,sections){
   if(!lowerBound(packed))throw Error('기체 형상을 읽지 못했습니다. 다시 촬영하세요.')
   const p=packed.subarray(0,packed.length/24*9),count=160
@@ -104,7 +119,7 @@ export function anatomy(packed,sections){
   const bodyZ=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(depth))
   const headZ=headRow.length?mid(Math.min(...headRow.map(l=>l.back)),Math.max(...headRow.map(l=>l.front))):bodyZ
   const legWidth=median(thigh.map(r=>mid(r.spans[0].w,r.spans.at(-1).w)))
-  const hipY=Math.min(crotch+.5*legWidth,mid(crotch,waistY)),ankleY=floor+.08*height,kneeY=hipY+.45*(ankleY-hipY)
+  const hipY=Math.min(crotch+.1*legWidth,mid(crotch,waistY)),ankleY=floor+.08*height,kneeY=hipY+.45*(ankleY-hipY)
   // 신발 한가운데가 아니라 발목의 가장 가는 단면에서 자른다. 뚜렷하게 가늘지 않으면 비례값을 쓴다.
   function cuff(s){
     const sign=s==='R'?-1:1,list=[]
@@ -112,23 +127,27 @@ export function anatomy(packed,sections){
       const b=rows[k].spans.filter(b=>sign*(b.x-axis)>0)
       if(b.length)list.push({y:rows[k].y,size:b.reduce((n,c)=>n+c.w,0)})
     }
-    if(list.length<9)return ankleY
-    const size=i=>(list[i-1].size+list[i].size+list[i+1].size)/3
-    let best=-1
-    for(let i=3;i<list.length-3;i++)if(best<0||size(i)<size(best))best=i
-    const wide=part=>Math.max(...part.map(r=>r.size))
-    return size(best)<.92*Math.min(wide(list.slice(0,best)),wide(list.slice(best+1)))?list[best].y:ankleY
+    return cuffHeight(list,ankleY)
   }
   const pins={root:[middle,hipY,bodyZ],chest:[middle,waistY,bodyZ],head:[middle,neckY,headZ],
     pack:[middle,shoulderY,rear?rear.z:back]}
-  const covers={},cuts={},soles={},gaps=rows.map(r=>r.split?.gap??null)
+  const covers={},cuts={},soles={},kneeDepth={},gaps=rows.map(r=>r.split?.gap??null)
   const defaultGap=found?arms.at(-1).split.gap:[middle-.62*half,middle+.62*half]
+  // 팔과 몸 사이로 확인된 구간 밖의 틈은 뿔이나 손가락일 수 있다.
+  // 몇 줄만 튀는 값은 양옆 단면의 중앙값으로 거르고 위쪽은 마지막 틈을 연장한다.
+  for(const row of rows){
+    const i=row.i
+    const near=arms.filter(r=>Math.abs(r.i-i)<=5)
+    gaps[i]=!found||row.y>high?defaultGap:near.length?
+      [0,1].map(j=>median(near.map(r=>r.split.gap[j]))):arms[0].split.gap
+  }
   for(const s of sides){
     const sign=s==='R'?-1:1,j=s==='R'?0:1
     const leg=y=>{const r=rows[at(y)],list=r.spans.filter(b=>sign*(b.x-axis)>0);return list.length?list.reduce((a,b)=>a.area>b.area?a:b):
       {x:axis+sign*.5*legWidth,z:bodyZ,w:legWidth,d:legWidth}}
     const hip=leg(crotch-2*step),knee=leg(kneeY),cut=cuff(s),ankle=leg(cut)
     pins['thigh'+s]=[hip.x,hipY,hip.z]
+    kneeDepth[s]=knee.d
     pins['shin'+s]=[knee.x,kneeY,knee.z]
     pins['foot'+s]=[ankle.x,cut,ankle.z]
     pins['skirt'+s]=[hip.x,mid(hipY,waistY),hip.z+hip.d/2]
@@ -150,33 +169,8 @@ export function anatomy(packed,sections){
     soles[s]=floor
   }
   const keys=[...Object.keys(pins),'guardR','guardL']
-  const stride=Math.max(.05,(hipY-ankleY)*.7/height)
+  const stride=Math.max(.05,(hipY-Math.max(pins.footL[1],pins.footR[1]))*.7/height)
   const dividers=Array(count).fill(null)
   return {rig:{pins,keys,soles,covers,ground:floor,height,stride,cuts,dividers,
-    anatomy:{gaps,defaultGap,rear,axis,headHalf:.085*height,packHalf:.1*height}},found}
-}
-
-// 관절점을 옮기면 같은 규칙으로 다시 나눈다. 날개와 백팩은 가슴을 따라 움직인다.
-export function region(rig,x,y,z){
-  const {pins:p,cuts,ground,height,anatomy:a}=rig
-  if(a.rear&&behind(a.rear,y,z)){
-    const dx=x-p.root[0]
-    return Math.abs(dx)<a.packHalf?'pack':dx<0?'wingR':'wingL'
-  }
-  const s=x<p.root[0]?'R':'L',sign=s==='R'?-1:1,j=s==='R'?0:1
-  const level=clamp(Math.floor((y-ground)*a.gaps.length/height),0,a.gaps.length-1)
-  const gap=a.gaps[level]??a.gaps[level+1]??a.gaps[level-1]??a.gaps[level+2]??a.gaps[level-2]??a.defaultGap
-  if(y>=cuts[s].end&&sign*(x-gap[j])>0){
-    if(y<p['hand'+s][1])return 'hand'+s
-    if(y<p['fore'+s][1])return 'fore'+s
-    const shoulder=p['arm'+s][1],elbow=p['fore'+s][1]
-    return y>shoulder-.22*(shoulder-elbow)?'guard'+s:'arm'+s
-  }
-  if(y>p.head[1]&&Math.abs(x-p.head[0])<a.headHalf)return 'head'
-  if(y>=p.chest[1])return 'chest'
-  const legSide=x<a.axis?'R':'L'
-  if(y>cuts[legSide].legTop)return 'root'
-  if(y>p['shin'+legSide][1])return 'thigh'+legSide
-  if(y>p['foot'+legSide][1])return 'shin'+legSide
-  return 'foot'+legSide
+    anatomy:{gaps,defaultGap,rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
 }

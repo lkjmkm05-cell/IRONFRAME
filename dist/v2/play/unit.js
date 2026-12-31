@@ -1,4 +1,5 @@
 import * as T from '../../t.js'
+import {jointMeshes} from '../artic/pieces.js'
 import {partition} from '../rig-trial/partition.js'
 import {finishKnees} from './knees.js'
 import {pose as combatPose} from './pose.js'
@@ -37,6 +38,12 @@ export async function unit(data,pose=combatPose){
   const img=new Image()
   img.src=src
   try{await img.decode()}finally{if(data.packed)URL.revokeObjectURL(src)}
+  if(data.packed){
+    const paint=painted(img,true)
+    const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual)
+    return articulatedUnit(rig,pieces.concat(extras),pose)
+  }
+  // 저장 기체는 작성자가 정한 삼각형과 전용 무릎 덮개를 그대로 사용한다.
   const parts=partition(packed,labels,rig.keys)
   const shells=finishKnees(parts,rig,img)
   if(shells.length!==2)throw Error('양 무릎의 절단 경계가 필요합니다.')

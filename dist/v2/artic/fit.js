@@ -1,7 +1,8 @@
 // Rest frame: upright, arms down and separated at the waist, +Z forward.
 // Work entirely from the silhouettes of horizontal triangle intersections.
 // Neither an appearance model nor a landmark table is used.
-import {anatomy,region as anatomicalRegion} from './anatomy.js'
+import {anatomy} from './anatomy.js'
+import {classifier} from './divisions.js'
 const mid=(a,b)=>(a+b)/2
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length
 const median=a=>a.slice().sort((a,b)=>a-b)[a.length>>1]
@@ -68,7 +69,6 @@ function turn(rows,metric,margin=1){
     rows.indexOf(r)-margin,rows.indexOf(r)+margin+1).map(metric)))
 }
 function center(b,y){return [b.x,y,b.z]}
-function between(a,b,t){return a+(b-a)*t}
 export function fit(packed){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
   const plan=anatomy(packed,sections)
@@ -81,6 +81,22 @@ export function fit(packed){
     for(let i=0;i<labels.length;i++)if(labels[i]===foot)y=Math.min(y,packed[9*i+1],packed[9*i+4],packed[9*i+7])
     if(!Number.isFinite(y))bad()
     rig.soles[s]=y
+  }
+  // 밑창 높이가 다르면 양발을 맞추는 동안 거의 곧은 다리가 닿지 않을 수 있다.
+  // 측정한 무릎 안에서 필요한 만큼만 앞쪽으로 굽혀 여유 길이를 확보한다.
+  const delta=Math.abs(rig.soles.L-rig.soles.R)
+  for(const s of sides){
+    const a=rig.pins['thigh'+s],b=rig.pins['shin'+s],c=rig.pins['foot'+s]
+    const reach=Math.hypot(a[0]-c[0],a[1]-c[1]+delta,a[2]-c[2])
+    const length=(v,z)=>Math.hypot(v[0]-b[0],v[1]-b[1],v[2]-z)
+    let lo=b[2],hi=lo+.32*plan.kneeDepth[s]
+    if(length(a,lo)+length(c,lo)>=reach)continue
+    for(let i=0;i<16;i++){
+      const z=mid(lo,hi)
+      if(length(a,z)+length(c,z)<reach)lo=z
+      else hi=z
+    }
+    b[2]=hi
   }
   return {rig,labels}
 }
@@ -204,42 +220,10 @@ function fitSections(packed){
 }
 
 export function classify(packed,rig){
-  const {pins:p,keys,cuts}=rig
-  const index=Object.fromEntries(keys.map((k,i)=>[k,i]))
+  const at=classifier(rig),index=Object.fromEntries(rig.keys.map((k,i)=>[k,i]))
   const ids=new Uint8Array(packed.length/24)
-  function region(x,y,z){
-    const s=x<p.root[0]?'R':'L',sign=s==='R'?-1:1
-    const t=cuts[s],pin=k=>p[k+s]
-    const shoulder=pin('arm'),elbow=pin('fore'),wrist=pin('hand'),wing=pin('wing')
-    const mix=Math.min(1,Math.max(0,(y-t.end)/(t.start-t.end)))
-    const boundary=y>t.start?mid(shoulder[0]-sign*t.armWidth*.37,t.inner):between(t.edge,t.inner,mix)
-    const rear=mid(p.pack[2],shoulder[2])
-    if(y>=t.end&&sign*(x-boundary)>0&&(z>Math.min(rear,t.armBack)||y<elbow[1])&&y<shoulder[1]+t.armWidth){
-      if(y<wrist[1])return 'hand'+s
-      if(y<elbow[1])return 'fore'+s
-      if(y>shoulder[1]-.22*(shoulder[1]-elbow[1]))return 'guard'+s
-      return 'arm'+s
-    }
-    if(y>=p.chest[1]){
-      if(z<rear){
-        if(y>wing[1]&&z<mid(wing[2],rear))return 'wing'+s
-        return 'pack'
-      }
-      return y>p.head[1]?'head':'chest'
-    }
-    if(y>pin('thigh')[1])return 'root'
-    const level=Math.floor((y-rig.ground)*rig.dividers.length/rig.height)
-    const divider=rig.dividers[level]||rig.dividers[level+1]||rig.dividers[level-1]
-    if(divider&&x>divider[0]&&x<divider[1])return 'root'
-    if(y>t.legTop&&z>t.skirt)return 'skirt'+s
-    if(y>t.legTop&&sign*(x-p.root[0])<Math.abs(pin('thigh')[0]-p.root[0])-.55*t.legWidth)return 'root'
-    if(y>pin('shin')[1])return 'thigh'+s
-    if(y>pin('foot')[1])return 'shin'+s
-    return 'foot'+s
-  }
   for(let i=0;i<ids.length;i++){
     const k=i*9
-    const at=rig.anatomy?(...point)=>anatomicalRegion(rig,...point):region
     ids[i]=index[at((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
       (packed[k+2]+packed[k+5]+packed[k+8])/3)]
   }

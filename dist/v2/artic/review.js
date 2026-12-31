@@ -70,6 +70,7 @@ export async function review(data){
   light.position.set(-2,4,3)
   scene.add(light,new T.HemisphereLight(0xdcefff,0x738598,1.8))
   const unit=body(scene,packed,rig,image,!!texture)
+  window.addEventListener('pagehide',e=>{if(!e.persisted)unit.dispose()})
   const brush=surfaceBrush(renderer,unit.bind.geometry)
   const center=new T.Vector3(0,rig.ground+height/2,0)
   const grid=new T.GridHelper(height*6,48,0x568297,0x4b6676)
@@ -99,7 +100,7 @@ export async function review(data){
       auto=classify(packed,rig)
       current=auto.slice()
       for(const [id,group] of edits.overrides)current[id]=group
-      triangles=unit.rebuild(current)
+      triangles=unit.rebuild(current,edits.overrides)
       const count=edits.counts(auto)
       text('count','관절 '+count.pins+'개 · 파츠 '+count.parts+'개')
       text('details','브러시 '+count.strokes+'회 · 수정한 면 '+count.faces.toLocaleString()+'개')
@@ -120,7 +121,7 @@ export async function review(data){
     text('pause',paused?'재생':'정지')
     active($('joint'),caps);active($('parts'),showParts)
     text('speed',speed+'×')
-    text('label',moving?modes[mode].label+'   /   '+(caps?triangles:current.length).toLocaleString()+' 면':
+    text('label',moving?modes[mode].label+'   /   '+(caps?triangles:unit.exteriorCount()).toLocaleString()+' 면':
       tab==='pins'?title($('pivot').value,true):title(keys[+$('brush').value]))
     text('badge',moving?'MOTION   /   03':tab==='pins'?'PINS   /   '+pins.length:'PARTS   /   '+keys.length)
     const empty=keys.filter((k,i)=>!current.includes(i)&&!(rig.anatomy&&/^(skirt|wing|pack|guard)/.test(k)))
@@ -231,7 +232,7 @@ export async function review(data){
   $('brush').onchange=()=>{selectPart(+$('brush').value);refresh(false)}
   $('pick').onclick=()=>{pick=!pick;active($('pick'),pick)}
   $('radius').oninput=e=>text('px',e.target.value+' px')
-  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture})
+  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture,manual:new Set(edits.overrides.keys())})
   $('undo').onclick=()=>{edits.undo();refresh()}
   $('reset').onclick=()=>{edits.reset();resetView();refresh()}
   const pointer=e=>{const r=overlay.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}

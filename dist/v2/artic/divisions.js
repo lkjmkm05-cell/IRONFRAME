@@ -1,0 +1,74 @@
+// 하나의 분기표로 원래 면의 붓 번호와 실제 절단면을 모두 계산한다.
+// 양수 쪽이 yes다. 교차 조건은 작은 거리, 합집합은 큰 거리로 나타낸다.
+const split=(distance,yes,no)=>({distance,yes,no})
+const above=(h,yes,no)=>split((x,y)=>y-h,yes,no)
+const side=(x,p)=>x<p.root[0]?'R':'L'
+const mid=(x,y)=>(x+y)/2
+
+function arm(s,p){
+  const elbow=p['fore'+s][1],shoulder=p['arm'+s][1]
+  return above(shoulder-.22*(shoulder-elbow),'guard'+s,
+    above(elbow,'arm'+s,above(p['hand'+s][1],'fore'+s,'hand'+s)))
+}
+
+function leg(s,p){
+  return above(p['shin'+s][1],'thigh'+s,above(p['foot'+s][1],'shin'+s,'foot'+s))
+}
+
+export function divisions(rig){
+  const {pins:p,cuts,ground,height,anatomy:a}=rig
+  if(!a)return sections(rig)
+  const legs=split(x=>a.axis-x,leg('R',p),leg('L',p))
+  const lower=above(cuts.R.legTop,'root',legs)
+  let tree=split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',
+    above(p.chest[1],'chest',lower))
+  for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
+    tree=split((x,y)=>{
+      const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5))
+      const i=Math.floor(t),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
+      const gap=lo[j]+(hi[j]-lo[j])*(t-i)
+      return Math.min(y-cuts[s].end,sign*(x-gap))
+    },arm(s,p),tree)
+  }
+  const r=a.rear
+  if(!r)return tree
+  const rear=split(x=>p.root[0]-a.packHalf-x,'wingR',split(x=>x-p.root[0]-a.packHalf,'wingL','pack'))
+  return split((x,y,z)=>Math.max(Math.min(y-r.y,r.z-z),Math.min(y-r.low,r.deep-z)),rear,tree)
+}
+
+// 등 장비가 없는 기체의 정밀 단면 규칙. 가운데 늘어진 장갑은 양쪽 다리와 분리한다.
+function sections({pins:p,cuts,ground,height,dividers}){
+  const rear=s=>mid(p.pack[2],p['arm'+s][2])
+  const half=(r,l)=>split(x=>p.root[0]-x,r,l)
+  const wing=s=>split((x,y,z)=>Math.min(y-p['wing'+s][1],mid(p['wing'+s][2],rear(s))-z),'wing'+s,'pack')
+  const upper=split((x,y,z)=>rear(side(x,p))-z,half(wing('R'),wing('L')),above(p.head[1],'head','chest'))
+  function hip(s){
+    const t=cuts[s],width=Math.abs(p['thigh'+s][0]-p.root[0])-.55*t.legWidth
+    return split((x,y,z)=>Math.min(y-t.legTop,z-t.skirt),'skirt'+s,
+      split((x,y)=>Math.min(y-t.legTop,width-Math.abs(x-p.root[0])),'root',leg(s,p)))
+  }
+  const lower=split((x,y)=>{
+    const level=Math.floor((y-ground)*dividers.length/height)
+    const d=dividers[level]||dividers[level+1]||dividers[level-1]
+    return Math.max(y-p['thigh'+side(x,p)][1],d?Math.min(x-d[0],d[1]-x):-Infinity)
+  },'root',half(hip('R'),hip('L')))
+  let tree=above(p.chest[1],upper,lower)
+  for(const s of ['R','L']){
+    const sign=s==='R'?-1:1,t=cuts[s],shoulder=p['arm'+s],elbow=p['fore'+s]
+    tree=split((x,y,z)=>{
+      const mix=Math.min(1,Math.max(0,(y-t.end)/(t.start-t.end)))
+      const boundary=y>t.start?mid(shoulder[0]-sign*t.armWidth*.37,t.inner):t.edge+(t.inner-t.edge)*mix
+      return Math.min(y-t.end,sign*(x-boundary),Math.max(z-Math.min(rear(s),t.armBack),elbow[1]-y),shoulder[1]+t.armWidth-y)
+    },arm(s,p),tree)
+  }
+  return tree
+}
+
+export function classifier(rig){
+  const tree=divisions(rig)
+  return (x,y,z)=>{
+    let node=tree
+    while(node.distance)node=node.distance(x,y,z)>0?node.yes:node.no
+    return node
+  }
+}

@@ -12,8 +12,13 @@ export function paintRobot(parts,colors){
     const photo=mesh.material.color.setHex(value).clone()
     painted.push({color:mesh.material.color,photo,base})
   }
-  function select(usePhoto){
-    for(const {color,photo,base} of painted)color.copy(usePhoto?photo:base)
+  // 사진의 노출은 알 수 없으므로 전체 밝기만 사용자가 고른다. 단계는 노출값(2배)이다.
+  // 가장 밝은 채널이 1을 넘지 않게 판마다 제한해 색상이 바뀌지 않게 한다.
+  function select(usePhoto,stops=0){
+    for(const {color,photo,base} of painted){
+      color.copy(usePhoto?photo:base)
+      if(usePhoto)color.multiplyScalar(Math.min(2**stops,1/Math.max(photo.r,photo.g,photo.b,1e-6)))
+    }
   }
   return {select,count:painted.length,total}
 }

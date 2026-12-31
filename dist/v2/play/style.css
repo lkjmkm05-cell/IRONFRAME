@@ -117,6 +117,10 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 #color-options button{min-height:34px;border:0;background:none;font-size:14px;border-radius:8px;padding:6px 12px;margin:0}
 #color-options button[aria-pressed=true]{color:var(--ink);background:var(--mint)}
 #color-status{color:var(--mint);margin:0 0 5px}
+#brightness-row{display:flex;align-items:center;gap:12px;font-size:14px;margin:0 0 5px}
+#brightness-row[hidden]{display:none}
+#brightness{flex:1;min-width:0;height:28px;margin:0;accent-color:var(--mint)}
+#review #brightness{touch-action:none}
 #fit-status{white-space:pre-line}
 #fit-details p{overflow-wrap:anywhere}
 #review .row{flex-shrink:0}

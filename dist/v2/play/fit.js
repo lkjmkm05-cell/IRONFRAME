@@ -50,13 +50,17 @@ export function photoFlow({show,choose,preview,play}){
     const paint=preview(result)
     $('color-status').textContent=colorStatus(paint)
     $('color-options').hidden=!paint.count
+    const brightness=$('brightness')
+    brightness.value=0
     function chooseColor(photo){
-      paint.select(photo)
+      paint.select(photo,Number(brightness.value))
+      $('brightness-row').hidden=!paint.count||!photo
       $('photo-color').setAttribute('aria-pressed',String(photo))
       $('base-color').setAttribute('aria-pressed',String(!photo))
     }
     $('photo-color').onclick=()=>chooseColor(true)
     $('base-color').onclick=()=>chooseColor(false)
+    brightness.oninput=()=>chooseColor(true)
     chooseColor(true)
     $('fit-status').textContent=status(result)
     $('fit-cause').textContent=result.cause??''

@@ -54,6 +54,25 @@ test('공유 재질을 분리해 전환하고 기본 기체와 나머지 판을 
   assert.equal(b.material.color.getHex(),other.material.color.getHex())
 })
 
+test('밝기는 사진 색에만 적용하고 밝은 판도 색상을 유지한다',()=>{
+  const {parts}=createBaseRobotRig()
+  const [a,b]=parts.root.children,base=b.material.color.getHex()
+  const paint=paintRobot(parts,{[a.userData.plate]:{hex:0xc03020}})
+  const photo=a.material.color.clone()
+  paint.select(true,.5)
+  assert.ok(Math.abs(a.material.color.r/photo.r-Math.SQRT2)<1e-9)
+  paint.select(true,2)
+  const {r,g,b:blue}=a.material.color
+  assert.ok(Math.abs(r-1)<1e-9)
+  assert.ok(Math.abs(g/r-photo.g/photo.r)<1e-9&&Math.abs(blue/r-photo.b/photo.r)<1e-9)
+  assert.equal(b.material.color.getHex(),base)
+  // 옮긴 뒤 0으로 되돌리면 오차가 쌓이지 않고 처음 색이 된다.
+  paint.select(true,0)
+  assert.equal(a.material.color.getHex(),0xc03020)
+  paint.select(false,2)
+  assert.equal(a.material.color.getHex(),createBaseRobotRig().parts.root.children[0].material.color.getHex())
+})
+
 test('앞판의 넓은 도색만 남기고 뒷판과 전경 밖의 녹색을 제외한다',()=>{
   const part=new Group(),matrices={part:new Matrix4()}
   for(const [i,z] of [.1,0].entries()){
@@ -163,7 +182,7 @@ test('색 추출만 실패하면 비율을 보존하고 전체 검사 실패 뒤
 
 test('사진 색 확인 개수에 따른 안내 세 가지',()=>{
   assert.equal(colorStatus({count:96,total:96}),'사진의 색을 입혔습니다.')
-  assert.equal(colorStatus({count:89,total:96}),'사진의 색을 입혔습니다. 보이지 않는 7곳은 기본 색을 썼습니다.')
+  assert.equal(colorStatus({count:89,total:96}),'사진의 색을 입혔습니다. 확인하지 못한 7곳은 기본 색을 썼습니다.')
   assert.equal(colorStatus({count:0,total:96}),'사진에서 색을 확인하지 못해 기본 색을 썼습니다.')
 })
 

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import {Vector3} from '../dist/t.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {transforms} from '../dist/v2/fit/fit.js'
-import {sceneFor,headShape} from '../dist/v2/fit/part-shapes.js'
+import {sceneFor,headShape,packShape,wingShape} from '../dist/v2/fit/part-shapes.js'
 import {withShapes} from '../dist/v2/fit/photos.js'
 import {installShapes,shapeStatus,shapeState} from '../dist/v2/fit/shape-parts.js'
 import {shapedRobot} from '../dist/v2/fit/shape.js'
 import {paintRobot} from '../dist/v2/fit/paint.js'
+import {disposeBody} from '../dist/v2/play/view.js'
 import {baseUnit} from '../dist/v2/play/unit.js'
 import {exact,measure} from './fit/part-fixture.js'
 
@@ -73,4 +74,38 @@ test('실제로 선택한 부품 상태와 한국어 조사를 표시한다',()=
   assert.equal(shapeStatus(shapes,true),'머리와 백팩을 사진 모양으로 바꿨습니다. 날개를 숨겼습니다. 무기는 확인하지 못해 달지 않았습니다.')
   assert.equal(shapeState(shapes,false).head,'기본')
   assert.equal(shapeState(shapes,false).wing,'기본')
+})
+test('기본 백팩과 날개를 유지하고 비어 있는 등과 날개 자리를 확인한다',()=>{
+  const base=reference(0).scene
+  const {values,scene}=reference(4)
+  assert.equal(wingShape(base).state,'기본')
+  assert.equal(wingShape(scene).state,'없음')
+  const withoutWings={...scene,rows:scene.rows.filter(row=>!row.id.startsWith('wing'))}
+  assert.equal(packShape(withoutWings).state,'없음')
+  const {rig}=createBaseRobotRig()
+  const sparse={...scene,rig,images:scene.images.slice(0,2)}
+  assert.equal(wingShape(sparse).state,'기본')
+  const model=shapedRobot(values)
+  const toggled=installShapes(model.parts,{pack:{state:'없음'},wing:{state:'없음'}})
+  assert.ok(model.parts.pack.children.every(mesh=>!mesh.visible))
+  toggled.select(false)
+  assert.ok(model.parts.pack.children.every(mesh=>mesh.visible))
+})
+
+test('백팩 판정을 독립적으로 적용하고 새로 붙인 메시도 기체 교체 때 정리한다',()=>{
+  const {scene,values}=reference(1)
+  const pack=packShape(scene)
+  assert.ok(pack.positions,pack.reason)
+  const model=shapedRobot(values)
+  installShapes(model.parts,{head:{state:'기본'},pack:{...pack,state:'사진 모양'}})
+  assert.ok(model.parts.head.children.every(mesh=>mesh.visible))
+  const actor=baseUnit(model)
+  let geometry=0,material=0
+  for(const mesh of model.parts.pack.children.filter(m=>m.userData.plate.startsWith('shape-'))){
+    mesh.geometry.addEventListener('dispose',()=>geometry++)
+    mesh.material.addEventListener('dispose',()=>material++)
+  }
+  disposeBody(actor.body)
+  assert.ok(geometry>0)
+  assert.equal(geometry,material)
 })

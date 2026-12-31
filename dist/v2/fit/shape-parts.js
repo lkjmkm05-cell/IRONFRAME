@@ -64,7 +64,7 @@ export function installShapes(parts,shapes){
       if(!group)continue
       const original=kind==='weapon'?[]:group.children.filter(mesh=>id!=='head'||!neckMesh(mesh))
       const added=entry.positions?shapeGroups(entry,id):[]
-      group.add(...added)
+      if(added.length)group.add(...added)
       Object.assign(colors,entry.colors)
       changes.push({original,added})
     }

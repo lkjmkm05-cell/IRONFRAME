@@ -20,7 +20,7 @@ function add(group,geometry,color,x,y,z){
 }
 const block=(group,color,x,y,z,w,h,d)=>add(group,new T.BoxGeometry(w,h,d),color,x,y,z)
 
-export function specimen(index,evaluation,project='head'){
+export function specimen(index,evaluation,project='all'){
   const base=sampleRobot({index,evaluation})
   const {parts}=base
   const name=(evaluation?testing:training)[index]
@@ -47,7 +47,30 @@ export function specimen(index,evaluation,project='head'){
       }
     }
   }
-  return {...base,name,head:name,pack:'base',wing:true,weapon:null}
+
+  const packs=evaluation?['base','pods','none','small','tall','pods','base','small','tall','none','pods','small']:
+    ['base','small','tall','pods','none','small']
+  const packName=project==='head'?'base':packs[index]
+  const wing=project==='head'||name==='base'||(evaluation?index%3===1:index%2===1)
+  if(!wing){parts.wingL.clear();parts.wingR.clear()}
+  const pack=parts.pack
+  if(packName!=='base')pack.clear()
+  if(packName!=='base'&&packName!=='none'){
+    const color=evaluation?0x284a6b:0xc9903a
+    block(pack,color,0,-.012,-.105,.23,.27,.22)
+    if(packName==='small'){
+      block(pack,color,0,-.026,-.215,.19,.18,.092)
+    }else if(packName==='pods'){
+      for(const sign of [-1,1]){
+        const mesh=add(pack,new T.CylinderGeometry(.092,.116,.43,8),color,sign*.125,-.028,-.255)
+        mesh.rotation.z=sign*.10
+      }
+    }else{
+      block(pack,color,0,.14,-.215,.184,.45,.21)
+      block(pack,color,0,.352,-.226,.131,.14,.14)
+    }
+  }
+  return {...base,name,head:name,pack:packName,wing,weapon:null}
 }
 
 export function geometry(parts,part='all',onlyVisible=false){

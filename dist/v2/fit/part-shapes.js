@@ -92,7 +92,7 @@ export function compare(views,candidate=[],kind='replace'){
 }
 
 const size=49,plane=size*size,count=size**3
-function localGrid(views,{box,anchor,inside,blocked}){
+function localGrid(views,{box,anchor,inside,blocked,minStability=.72}){
   const center=box.getCenter(new Vector3()),extent=box.getSize(new Vector3()).toArray().reduce((a,b)=>Math.max(a,b))/2
   const step=2*extent/(size-1)
   const hidden=new Uint16Array(count),reject=new Uint16Array(count),seen=new Uint16Array(count)
@@ -106,7 +106,7 @@ function localGrid(views,{box,anchor,inside,blocked}){
       if(pixel<0){reject[i]|=bit;continue}
       const body=view.body[pixel]
       if(body&&1/body<w-.006)hidden[i]|=bit
-      if(view.distance[pixel]<-1.15&&!hiddenAt(hidden[i],bit))reject[i]|=bit
+      if(view.distance[pixel]<-1.15)reject[i]|=bit
       if(view.mask[pixel]&&!hiddenAt(hidden[i],bit))seen[i]|=bit
     }
     if(anchor(point))seeds[i]=1
@@ -142,7 +142,7 @@ function localGrid(views,{box,anchor,inside,blocked}){
     for(let i=0;i<full.tail;i++)if(reduced.active[full.queue[i]]===2)common++
     stability=Math.min(stability,common/(full.tail+reduced.tail-common))
   }
-  if(stability<.72)return {reason:'사진 한 장을 제외하면 모양이 달라짐',stability}
+  if(stability<minStability)return {reason:'사진 한 장을 제외하면 모양이 달라짐',stability}
   const field=new Float32Array(count).fill(-1)
   for(let i=0;i<full.tail;i++)field[full.queue[i]]=1
   const raw=surfaceNets(field,{size,extent})
@@ -188,13 +188,89 @@ export function headShape(scene){
   return {...result,colors:partColors(scene,'head',result,head)}
 }
 
+
+// 충분히 넓게 보이는 원래 부품의 예상 자리에 전경이 남지 않아야 숨긴다.
+function absent(views,minArea){
+  let confirmed=0
+  for(const {base,body,mask,distance} of views){
+    let area=0,background=0
+    for(let i=0;i<base.length;i++){
+      if(!base[i]||body[i])continue
+      area++
+      if(!mask[i]&&distance[i]<-2)background++
+    }
+    if(area<minArea)continue
+    if(background<area*.78)return false
+    confirmed++
+  }
+  return confirmed>=3
+}
+
+export function wingShape(scene){
+  for(const id of ['wingL','wingR']){
+    const rows=scene.rows.filter(row=>row.id===id)
+    const tips=rows.filter(row=>row.mesh.name==='upper-wing'||row.mesh.name==='lower-wing')
+    if(!absent(evidence(scene,tips,rows),650))return {state:'기본',reason:'날개 부재가 양쪽에서 확인되지 않음'}
+  }
+  return {state:'없음',reason:'양쪽 날개 자리가 세 시점 이상에서 배경으로 확인됨'}
+}
+
+function showsAddedVolume(views,shape){
+  const row={id:'pack',points:Float32Array.from(shape.positions,(v,i)=>v+shape.pin[i%3]),
+    indices:shape.indices,screen:new Float64Array(shape.positions.length)}
+  let confirmed=0
+  for(const view of views){
+    const {width:w,height:h,body,mask}=view
+    const projected=draw([row],view)
+    let foreground=0,background=0
+    for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+      const j=y*w+x
+      if(!projected[j]||body[j]||body[j-3]||body[j+3]||body[j-3*w]||body[j+3*w])continue
+      if(mask[j])foreground++
+      else background++
+    }
+    if(foreground>=20&&foreground>=3*background)confirmed++
+  }
+  return confirmed>=3
+}
+
+export function packShape(scene){
+  const pack=scene.rows.filter(row=>row.id==='pack')
+  const views=evidence(scene,pack)
+  if(absent(views,620))return {state:'없음',reason:'백팩 자리가 세 시점 이상에서 배경으로 확인됨'}
+  const pin=scene.parts.pack.position
+  const bounds=pack.reduce((box,row)=>box.union(row.box),new Box3())
+  const spine=scene.rows.find(row=>row.mesh.name==='spine').box
+  const front=spine.min.z+.012
+  const width=bounds.getSize(new Vector3()).x
+  const box=new Box3(new Vector3(-width*.85,bounds.min.y-.075,front-.43),
+    new Vector3(width*.85,bounds.max.y+.23,front))
+  const wings=scene.rows.some(row=>row.id.startsWith('wing'))
+  const obstacles=scene.rows.filter(row=>row.id!=='pack'&&row.box.intersectsBox(box))
+    .map(row=>row.box.clone().expandByScalar(-.018))
+  const region={box,
+    inside:p=>!wings||Math.abs(p.x)<width*.32||p.z<bounds.min.z-.01,
+    blocked:p=>obstacles.some(obstacle=>obstacle.containsPoint(p)),minStability:.62,
+    anchor:p=>p.z>=front-.045&&Math.abs(p.x)<.15&&Math.abs(p.y-pin.y)<.14}
+  const result=recoverPart(scene,'pack',views,region,2200)
+  if(!result.positions)return result
+  if(!showsAddedVolume(views,result))return {reason:'기본 몸체 밖에서 백팩의 전경이 세 장에 보이지 않음'}
+  if(!motionSafe(scene,'pack',result,pack,spine))return {reason:'등 연결 또는 동작 검사 실패'}
+  return {...result,colors:partColors(scene,'pack',result,pack)}
+}
+
 export function findShapes(projection,values,progress){
   const scene=sceneFor(projection,values)
   try{
     progress?.('머리 모양 확인',0)
     const head=attempt(()=>headShape(scene))
     progress?.('머리 모양 확인',1)
-    return {head}
+    progress?.('백팩과 날개 확인',0)
+    const wing=attempt(()=>wingShape(scene))
+    const back=wing.state==='없음'?{...scene,rows:scene.rows.filter(row=>!row.id.startsWith('wing'))}:scene
+    const pack=attempt(()=>packShape(back))
+    progress?.('백팩과 날개 확인',1)
+    return {head,pack,wing}
   }finally{
     const materials=new Set()
     for(const row of scene.rows){row.mesh.geometry.dispose();materials.add(row.mesh.material)}

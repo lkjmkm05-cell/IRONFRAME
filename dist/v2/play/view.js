@@ -36,6 +36,16 @@ function floorStand(scene) {
   scene.add(base);return base
 }
 
+export function disposeBody(body){
+  const materials=new Set()
+  body.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    mesh.geometry.dispose()
+    materials.add(mesh.material)
+  })
+  for(const material of materials){material.map?.dispose();material.dispose()}
+}
+
 export function field(canvas,actor){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
   renderer.autoClear=true
@@ -186,13 +196,7 @@ export function field(canvas,actor){
   }
   function replace(next){
     hero.remove(actor.body)
-    const materials=new Set()
-    actor.body.traverse(mesh=>{
-      if(!mesh.isMesh)return
-      mesh.geometry.dispose()
-      materials.add(mesh.material)
-    })
-    for(const m of materials){m.map?.dispose();m.dispose()}
+    disposeBody(actor.body)
     actor=next
     hero.add(actor.body)
   }

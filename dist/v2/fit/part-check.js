@@ -31,6 +31,7 @@ export function motionSafe(scene,id,shape,replaced,contact){
     if(movedBounds(positions,matrices[id],moved).min.y<scene.rig.ground-.03*scene.rig.height)return false
     for(const row of neighbors){
       relative.multiplyMatrices(inverse.copy(matrices[row.id]).invert(),matrices[id])
+      if(overlap(moved.copy(bound).applyMatrix4(relative),row.box)<=.03*scene.rig.height)continue
       const intrusion=overlap(movedBounds(positions,relative,moved),row.box)
       if(intrusion<=.03*scene.rig.height)continue
       const original=Math.max(0,...replaced.map(part=>overlap(movedBounds(part.points,relative,old),row.box)))

@@ -187,7 +187,8 @@ function showResult(images){
     return card(image,(i+1)+' '+slots[i]+' · '+(excluded?'제외됨':'일치 '+Math.round(scores[i].iou*100)+'%'),
       excluded||scores[i].iou<.85)
   }))
-  text('figures','표면 '+triangles.toLocaleString()+'면 · '+Math.round(result.summary.elapsed/1000)+'초 걸림')
+  text('figures','표면 '+triangles.toLocaleString()+'면 · '+Math.round(result.summary.elapsed/1000)+'초 걸림'+
+    (result.summary.cutout?' (배경 분리 '+result.summary.cutout+')':''))
   $('warnings').replaceChildren(...merge(warnings).map(message=>{
     const li=document.createElement('li')
     li.textContent=message

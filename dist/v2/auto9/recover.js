@@ -1,7 +1,7 @@
 import {focal35,lens} from './lens.js'
 import {cut as saliency} from './saliency.js'
 import {cutNine} from './refine.js'
-import {segment,foreground} from './isnet.js'
+import {segment} from './isnet.js'
 import {orbit} from './orbit.js'
 import {guard} from './guard.js'
 import {checkSurface} from './components.js'
@@ -23,7 +23,7 @@ async function decode(file){
   source.close()
   const ctx=new OffscreenCanvas(width,height).getContext('2d')
   ctx.drawImage(bitmap,0,0);bitmap.close()
-  return {width,height,mm,focal:lens(width,height,mm),rgba:ctx.getImageData(0,0,width,height).data}
+  return {file,width,height,mm,focal:lens(width,height,mm),rgba:ctx.getImageData(0,0,width,height).data}
 }
 
 // 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
@@ -84,9 +84,9 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false}={}
   if(mismatch>=0)throw Error('1번과 '+(mismatch+1)+'번 사진의 화면 비율이 다릅니다. 같은 화면 비율로 촬영해 주세요.')
   let reduced
   if(detailed)try{
-    const maps=await segment(views,progress)
-    views.forEach((v,i)=>v.mask=foreground(maps[i],v.width,v.height))
-    return {views}
+    const start=performance.now(),{masks,engine}=await segment(views,progress)
+    views.forEach((v,i)=>v.mask=masks[i])
+    return {views,cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'}
   }catch{
     reduced='정밀 배경 분리 AI를 실행하지 못해 간이 방식으로 처리했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'
     // 기기가 큰 모델을 실행하지 못하면 작은 모델로 계속한다.
@@ -115,7 +115,7 @@ async function compact(){
 }
 
 export async function restoreNine(files,{progress}={}){
-  const {views,fallback,reduced}=await prepareNine(files,{progress,detailed:true})
+  const {views,fallback,reduced,cutout}=await prepareNine(files,{progress,detailed:true})
   let result
   // Keep the masks with the error so the host can show which photo to retake.
   try{result=reconstruct(views,{progress,keepParts:true})}catch(error){
@@ -125,5 +125,6 @@ export async function restoreNine(files,{progress}={}){
   }
   if(fallback)result.summary.warnings.unshift(fallback)
   if(reduced)result.summary.warnings.unshift(reduced)
+  result.summary.cutout=cutout
   return {...result,views}
 }

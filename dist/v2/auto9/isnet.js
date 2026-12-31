@@ -1,9 +1,13 @@
-// 1024 해상도 ISNet으로 전경 확률을 구한다. WebGPU로 장당 약 1초, 없으면 CPU로 장당 약 14초가 걸린다.
+import {mend} from './holes.js'
+import {threads} from './threads.js'
+
+// 1024 해상도 ISNet으로 전경 확률을 구한다. WebGPU로 장당 약 1초가 걸린다.
+// WebGPU가 없으면 CPU로 장당 약 14초, 여러 코어를 쓸 수 있으면 약 4초다.
 const side=1024,n=side*side
 
 export async function openModel(progress){
   const ort=await import('./vendor/ort.webgpu.min.mjs')
-  ort.env.wasm.numThreads=1
+  ort.env.wasm.numThreads=await threads()
   ort.env.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href
   const response=await fetch(new URL('./vendor/isnet.onnx',import.meta.url))
   if(!response.ok)throw Error('배경 분리 모델을 받지 못했습니다.')
@@ -21,12 +25,10 @@ export async function openModel(progress){
   return {ort,open,gpu:!!globalThis.navigator?.gpu}
 }
 
-async function infer({ort,session},{width,height,rgba}){
-  const photo=new OffscreenCanvas(width,height)
-  photo.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.length),width,height),0,0)
+async function predict({ort,session},draw){
   const square=new OffscreenCanvas(side,side),context=square.getContext('2d',{willReadFrequently:true})
   context.imageSmoothingQuality='high'
-  context.drawImage(photo,0,0,side,side)
+  draw(context)
   const pixels=context.getImageData(0,0,side,side).data,plane=new Float32Array(3*n)
   for(let k=0;k<3;k++)for(let i=0;i<n;i++)plane[k*n+i]=pixels[4*i+k]/255-.5
   const output=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',plane,[1,3,side,side])})
@@ -34,7 +36,31 @@ async function infer({ort,session},{width,height,rgba}){
   let low=Infinity,high=-Infinity
   for(const v of map){if(v<low)low=v;if(v>high)high=v}
   if(!(high-low>1e-5))throw Error('전경을 찾지 못했습니다.')
-  return resample(map,low,1/(high-low),width,height)
+  return {map,low,scale:1/(high-low)}
+}
+
+async function infer(tool,image){
+  const {width,height,rgba,file}=image,photo=new OffscreenCanvas(width,height)
+  photo.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.length),width,height),0,0)
+  const {map,low,scale}=await predict(tool,c=>c.drawImage(photo,0,0,side,side))
+  const mask=foreground(resample(map,low,scale,width,height),width,height)
+  let source
+  try{
+    return await mend({width,height,rgba,mask},async (area,flip)=>{
+      // 확대해 볼 때는 줄이기 전의 사진을 쓴다.
+      source??=file?await createImageBitmap(file):photo
+      const k=source.width/width,{x,y,width:size}=area
+      const {map,low,scale}=await predict(tool,c=>{
+        if(flip)c.setTransform(-1,0,0,1,side,0)
+        c.drawImage(source,x*k,y*k,size*k,size*k,0,0,side,side)
+      })
+      const pixel=v=>Math.max(0,Math.min(side-1,Math.floor(v/size*side)))
+      return (u,v)=>{
+        const i=pixel(u-x)
+        return (map[pixel(v-y)*side+(flip?side-1-i:i)]-low)*scale
+      }
+    })
+  }finally{source?.close?.()}
 }
 
 export function resample(map,low,scale,width,height,size=side){
@@ -49,16 +75,17 @@ export function resample(map,low,scale,width,height,size=side){
   return out
 }
 
+// 사진마다 전경 마스크를 구한다. engine은 결과 화면에 보일 실행 방식이다.
 export async function segment(images,progress){
   const model=await openModel(x=>progress?.('모델',x))
   const run=async provider=>{
-    const session=await model.open(provider),maps=[]
+    const session=await model.open(provider),tool={ort:model.ort,session},masks=[]
     try{
       for(const image of images){
-        maps.push(await infer({ort:model.ort,session},image))
-        progress?.('누끼',maps.length/images.length)
+        masks.push(await infer(tool,image))
+        progress?.('누끼',masks.length/images.length)
       }
-      return maps
+      return {masks,engine:provider==='webgpu'?'그래픽 가속':'CPU '+model.ort.env.wasm.numThreads+'코어'}
     }finally{await session.release()}
   }
   if(model.gpu)try{return await run('webgpu')}catch{}

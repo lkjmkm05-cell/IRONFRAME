@@ -114,6 +114,8 @@ export function finishKnees(parts,rig,image){
     const bounds=new Box3().setFromPoints(seam.points.map(x=>new Vector3(...x)))
     const extent=bounds.getSize(new Vector3())
     if(extent.x<=0||extent.z<=0)continue
+    // 실제 프라모델은 무릎 장갑의 폭이 관절보다 넓다. 덮개는 장갑 안쪽에 숨긴다.
+    if(rig.anatomy)bounds.expandByVector(new Vector3(-.17*extent.x,0,-.17*extent.z))
     const colors=palette(leg,image,bounds.getCenter(new Vector3()),extent)
     const geometry=cover(bounds,rig.pins[id],colors)
     const mesh=new Mesh(geometry,new MeshBasicMaterial({vertexColors:true,side:DoubleSide}))

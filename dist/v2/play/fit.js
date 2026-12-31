@@ -103,7 +103,8 @@ export function photoFlow({show,choose,preview,play}){
     }catch{failed()}
   }
   update(photos)
-  $('fit-open').onclick=$('change-photos').onclick=$('fit-cancel').onclick=edit
+  $('fit-open').onclick=()=>{location.href='../auto/'}
+  $('change-photos').onclick=$('fit-cancel').onclick=edit
   $('cancel-photos').onclick=choose
   $('choose-photos').onclick=()=>$('photo-batch').click()
   $('photo-batch').onchange=e=>select(e.target)

@@ -1,6 +1,7 @@
 import {focal35,lens} from './lens.js'
 import {cut as saliency} from './saliency.js'
 import {cutNine} from './refine.js'
+import {segment,foreground} from './isnet.js'
 import {orbit} from './orbit.js'
 import {guard} from './guard.js'
 import {checkSurface} from './components.js'
@@ -25,7 +26,8 @@ async function decode(file){
   return {width,height,mm,focal:lens(width,height,mm),rgba:ctx.getImageData(0,0,width,height).data}
 }
 
-export function reconstruct(views,{size=224,progress}={}){
+// 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
+export function reconstruct(views,{size=224,progress,keepParts=false}={}){
   const solved=orbit(views,{progress:x=>progress?.('정렬',x)})
   const extent=.68,step=2*extent/(size-1)
   progress?.('정렬 검사',0)
@@ -39,9 +41,9 @@ export function reconstruct(views,{size=224,progress}={}){
   const raw=surfaceNets(field,{size,extent})
   if(!raw.indices.length)throw Error('윤곽이 일치하는 입체 영역이 없습니다. 배경과 촬영 순서를 확인하세요.')
   progress?.('메시',.5)
-  const clean=checkSurface(raw,step,carving)
+  const clean=checkSurface(raw,step,carving,keepParts)
   // Edge collapses may leave a speck attached by only one vertex.
-  const final=checkSurface(simplify(sharpen(clean.mesh,step),49500),step,carving)
+  const final=checkSurface(simplify(sharpen(clean.mesh,step),49500),step,carving,keepParts)
   const mesh=final.mesh,removedSpecks=clean.removed+final.removed,phantoms=clean.phantoms+final.phantoms
   if(!mesh.indices.length||mesh.indices.length>150000)throw Error('메시를 생성하지 못했습니다. 전경의 노이즈를 확인하세요.')
   progress?.('색상 투영',.75)
@@ -71,7 +73,7 @@ export function reconstruct(views,{size=224,progress}={}){
   return {geometry,texture,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms},reports}
 }
 
-export async function prepareNine(files,{ort,weights,progress}={}){
+export async function prepareNine(files,{ort,weights,progress,detailed=false}={}){
   if(files.length!==9)throw Error('같은 자세의 사진 9장이 필요합니다.')
   const views=[]
   for(const [i,file] of files.entries()){
@@ -80,6 +82,17 @@ export async function prepareNine(files,{ort,weights,progress}={}){
   }
   const mismatch=views.findIndex(v=>v.width!==views[0].width||v.height!==views[0].height)
   if(mismatch>=0)throw Error('1번과 '+(mismatch+1)+'번 사진의 화면 비율이 다릅니다. 같은 화면 비율로 촬영해 주세요.')
+  let reduced
+  if(detailed)try{
+    const maps=await segment(views,progress)
+    views.forEach((v,i)=>v.mask=foreground(maps[i],v.width,v.height))
+    return {views}
+  }catch{
+    reduced='정밀 배경 분리 AI를 실행하지 못해 간이 방식으로 처리했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'
+    // 기기가 큰 모델을 실행하지 못하면 작은 모델로 계속한다.
+    const loaded=await compact().catch(()=>null)
+    ort=loaded?.ort;weights=loaded?.weights
+  }
   let fallback
   try{
     if(!ort||!weights)throw Error('ONNX 모델 미제공')
@@ -89,14 +102,28 @@ export async function prepareNine(files,{ort,weights,progress}={}){
   progress?.('누끼',.9)
   const {masks,audits}=cutNine(views)
   views.forEach((v,i)=>{v.mask=masks[i];v.audit=audits[i];delete v.prob})
-  return {views,fallback}
+  return {views,fallback,reduced}
 }
 
-export async function restoreNine(files,{ort,weights,progress}={}){
-  const {views,fallback}=await prepareNine(files,{ort,weights,progress})
+async function compact(){
+  const ort=await import('./vendor/ort.wasm.min.mjs')
+  ort.env.wasm.numThreads=1
+  ort.env.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href
+  const response=await fetch(new URL('./vendor/u2netp.onnx',import.meta.url))
+  if(!response.ok)throw Error('모델을 받지 못했습니다.')
+  return {ort,weights:new Uint8Array(await response.arrayBuffer())}
+}
+
+export async function restoreNine(files,{progress}={}){
+  const {views,fallback,reduced}=await prepareNine(files,{progress,detailed:true})
   let result
   // Keep the masks with the error so the host can show which photo to retake.
-  try{result=reconstruct(views,{progress})}catch(error){error.views=views;throw error}
+  try{result=reconstruct(views,{progress,keepParts:true})}catch(error){
+    if(reduced)error.message=reduced+' '+error.message
+    error.views=views
+    throw error
+  }
   if(fallback)result.summary.warnings.unshift(fallback)
+  if(reduced)result.summary.warnings.unshift(reduced)
   return {...result,views}
 }

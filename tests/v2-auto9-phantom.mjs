@@ -60,3 +60,12 @@ test('a gap in the mask at the same place does not count as evidence for the pie
   const seen=photograph(checkSurface(both,step,views).mesh,[front,front])
   assert.equal(checkSurface(both,step,[...views,...seen]).phantoms,1)
 })
+
+test('the photo flow keeps needed pieces but still drops phantoms',()=>{
+  const both=mesh(.15)
+  const kept=checkSurface(both,step,photograph(both,[side,above,front,front]),true)
+  assert.equal(kept.mesh.indices.length,both.indices.length)
+  const clean=checkSurface(both,step,photograph(both,[side,above]),true)
+  assert.equal(clean.phantoms,1)
+  assert.ok(clean.mesh.indices.length<both.indices.length)
+})

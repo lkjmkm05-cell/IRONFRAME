@@ -1,6 +1,7 @@
 // Re-bake the existing photo atlas onto independent padded triangle tiles.
 // UVs can split at seams, so all blend weights live on welded positions.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
+const focus=4
 const luma=(a,i)=>.2126*a[i]+.7152*a[i+1]+.0722*a[i+2]
 function weld(p){
   const nodes=[], lookup=new Map(), indices=new Uint32Array(p.length/3)
@@ -83,9 +84,11 @@ function balance(cams,nodes,data){
   }
   let queue=[]
   nodes.forEach((n,i)=>{
-    let sum=0
-    for(const c of cams)sum+=c.weights[i]
-    if(!sum)return
+    // 여러 사진을 고르게 섞으면 작은 정렬 오차가 겹친 상으로 보인다. 가장 잘 보이는 사진을 우선한다.
+    let best=0,sum=0
+    for(const c of cams)best=Math.max(best,c.weights[i])
+    if(!best)return
+    for(const c of cams)sum+=c.weights[i]=(c.weights[i]/best)**focus
     for(const c of cams){
       c.weights[i]/=sum
       for(let k=0;k<3;k++)n.rgb[k]+=c.weights[i]*data[c.samples[i]+k]*c.gain

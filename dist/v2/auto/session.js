@@ -24,8 +24,8 @@ export function place(current,files,at=-1){
 export const reverse=p=>[p[0],...p.slice(1,8).reverse(),p[8]]
 
 const stages={
-  '누끼':[.04,.12],'정렬':[.12,.5],'정렬 검사':[.5,.52],'재정렬':[.52,.66],
-  '윤곽 교차':[.66,.86],'메시':[.86,.93],'색상 투영':[.93,.98]
+  '모델':[0,.1],'누끼':[.1,.3],'정렬':[.3,.55],'정렬 검사':[.55,.57],'재정렬':[.57,.68],
+  '윤곽 교차':[.68,.86],'메시':[.86,.93],'색상 투영':[.93,.98]
 }
 // Stages can be skipped and report their own fractions. Never move backwards.
 export function overall(previous,stage,fraction=0){

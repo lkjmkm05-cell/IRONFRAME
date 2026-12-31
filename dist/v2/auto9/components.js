@@ -29,7 +29,7 @@ function phantom(positions,piece,views,covered){
 
 // A vertex contact does not attach a surface. Group faces by common
 // edges, including all neighbours along a non-manifold edge.
-export function checkSurface(mesh,step,views=[]){
+export function checkSurface(mesh,step,views=[],keepParts=false){
   const {positions:p,indices:t}=mesh
   const vertices=p.length/3,edges=new Map()
   const parent=Uint32Array.from({length:t.length/3},(_,i)=>i)
@@ -74,12 +74,20 @@ export function checkSurface(mesh,step,views=[]){
     const pieces=new Map([...large].map(id=>[id,[]]))
     t.forEach((v,i)=>pieces.get(root(Math.floor(i/3)))?.push(v))
     const covered=views.map(view=>project(p,indices,view))
-    for(const piece of pieces.values())if(!views.length||!phantom(p,piece,views,covered))
+    const kept=[]
+    for(const piece of pieces.values())if(!views.length||!phantom(p,piece,views,covered)){
+      if(keepParts){for(const v of piece){used[v]=1;kept.push(v)}continue}
       throw Error('형상 검사 실패. 본체와 떨어진 큰 부품이 있어 자동 삭제하거나 연결하지 않았습니다. 배경이 함께 잘렸거나 이음부가 지워진 사진이 있는지 확인하세요.')
+    }
+    if(kept.length)return select([...indices,...kept],boxes.size-large.size,large.size)
   }
+  return select(indices,boxes.size-large.size,large.size)
+
+  function select(indices,removed,phantoms){
   const positions=p.filter((_,i)=>used[Math.floor(i/3)])
   const map=new Uint32Array(vertices)
   let n=0
   for(let i=0;i<vertices;i++)if(used[i])map[i]=n++
-  return {mesh:{positions,indices:indices.map(i=>map[i])},removed:boxes.size-large.size,phantoms:large.size}
+  return {mesh:{positions,indices:Uint32Array.from(indices,i=>map[i])},removed,phantoms}
+  }
 }

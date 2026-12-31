@@ -1,12 +1,12 @@
-import {slots,place,reverse,overall,merge} from './session.js'
+import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {receive} from './frame.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,v)=>$(id).textContent=v
-const labels={'누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
+const labels={'모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
   '윤곽 교차':'입체 형상 만드는 중','메시':'표면 다듬는 중','색상 투영':'사진 색 입히는 중'}
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
-let worker,result,progress=0,battleData
+let worker,result,progress=0,battleData,rigged
 const frames={}
 
 function step(name){
@@ -100,25 +100,16 @@ function fail(message,images){
   $('failedMasks').replaceChildren(...(images||[]).map((image,i)=>card(image,(i+1)+' '+slots[i])))
   restorePanel('failed')
 }
-// The model is fetched once per visit. Without it the worker falls back to
-// colour and edges and reports that in the result warnings.
-let model
-function loadModel(){
-  model??=fetch(new URL('../auto9/vendor/u2netp.onnx',import.meta.url)).then(r=>{
-    if(!r.ok)throw Error(r.status)
-    return r.blob()
-  }).catch(()=>{model=null})
-  return model
-}
-async function start(){
+function start(){
   stop()
   close('review');close('battle')
-  result=battleData=null
+  result=battleData=rigged=null
   progress=0
   $('progress').value=0
-  text('stage','배경 분리 모델 받는 중')
+  text('stage','사진 읽는 중')
   restorePanel('running')
-  const run=worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
+  $('toBattle').hidden=true
+  worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
   worker.onerror=e=>fail(e.message||'브라우저에서 복원 작업을 시작할 수 없습니다.')
   worker.onmessage=({data})=>{
     if(data.stage){
@@ -132,12 +123,40 @@ async function start(){
     const {images,...rest}=data
     result=rest
     showResult(images)
+    prepareBattle()
   }
-  const files=photos,weights=await loadModel()
-  // Cancelled, or started again, while the model was loading.
-  if(worker!==run)return
-  text('stage','사진 읽는 중')
-  worker.postMessage({files,weights})
+  worker.postMessage({files:photos})
+}
+// 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
+function prepareBattle(){
+  const source=result
+  text('stage','관절 연결하는 중 · 99%')
+  restorePanel('running')
+  const run=worker=new Worker(new URL('../artic/worker.js',import.meta.url),{type:'module'})
+  const giveUp=message=>{
+    if(worker!==run)return
+    stop()
+    text('battleNote',message)
+    restorePanel('done')
+  }
+  run.onerror=e=>giveUp(e.message||'관절을 연결하지 못했습니다.')
+  run.onmessage=({data})=>{
+    if(worker!==run||result!==source)return
+    if(data.error)return giveUp(data.error)
+    const {missing,stride}=blockers(data.rig,data.labels)
+    if(missing.length||stride)return giveUp('관절을 자동으로 정하지 못했습니다. 관절 검토에서 고쳐 주세요.')
+    stop()
+    rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture}
+    $('toBattle').hidden=false
+    text('battleNote','')
+    restorePanel('done')
+    fight(rigged)
+  }
+  run.postMessage({arrays:result.arrays,atlas:result.atlas,summary:result.summary})
+}
+function fight(data){
+  battleData=data
+  open('battle','../play/index.html?flow','드론 요격전')
 }
 function preview({rgba,width,height,mask}){
   const full=document.createElement('canvas'),small=document.createElement('canvas')
@@ -179,6 +198,7 @@ $('start').onclick=start
 $('cancel').onclick=()=>{stop();step('photos')}
 $('fix').onclick=$('retake').onclick=()=>step('photos')
 $('previous').onclick=()=>restorePanel('done')
+$('toBattle').onclick=()=>fight(rigged)
 $('toReview').onclick=()=>{
   if(frames.review)step('review')
   else open('review','../artic/review.html?flow','관절 검토')
@@ -188,10 +208,7 @@ receive(()=>frames.review?.contentWindow,(type,data)=>{
   // Copy instead of transferring, so a failed review can be opened again.
   if(type==='ready')frames.review.contentWindow.postMessage({flow:'review',data:result},location.origin)
   if(type==='back')step('restore')
-  if(type==='battle'){
-    battleData=data
-    open('battle','../play/index.html?flow','드론 요격전')
-  }
+  if(type==='battle')fight(data)
 })
 receive(()=>frames.battle?.contentWindow,type=>{
   if(type==='ready'){
@@ -202,7 +219,8 @@ receive(()=>frames.battle?.contentWindow,type=>{
   if(type==='back'){
     // Release the combat WebGL context before the review screen resumes.
     close('battle')
-    step('review')
+    if(frames.review)step('review')
+    else restorePanel('done')
   }
 })
 window.addEventListener('beforeunload',e=>{

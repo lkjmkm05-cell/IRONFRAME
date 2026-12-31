@@ -212,8 +212,9 @@ if(embedded){
   embedded.remove()
 }else if(hosted){
   $('rework').hidden=false
+  $('rework').textContent=$('return').textContent='‹ 복원 결과'
   $('rework').onclick=$('return').onclick=()=>send('back')
-  $('origin').textContent='9장 복원 기체'
+  $('origin').textContent='내 사진으로 만든 기체'
   receive(()=>window.parent,(type,data)=>{
     if(type==='battle')load(()=>unit(data,reviewPose))
   })

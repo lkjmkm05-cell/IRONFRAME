@@ -123,7 +123,7 @@ export async function review(data){
     text('label',moving?modes[mode].label+'   /   '+(caps?triangles:current.length).toLocaleString()+' 면':
       tab==='pins'?title($('pivot').value,true):title(keys[+$('brush').value]))
     text('badge',moving?'MOTION   /   03':tab==='pins'?'PINS   /   '+pins.length:'PARTS   /   '+keys.length)
-    const empty=keys.filter((k,i)=>!current.includes(i))
+    const empty=keys.filter((k,i)=>!current.includes(i)&&!(rig.anatomy&&/^(skirt|wing|pack|guard)/.test(k)))
     text('status',empty.length?'빈 파츠 · '+empty.map(k=>title(k)).join(', '):
       !rig.stride?'양발이 닿지 않습니다. 다리 핀을 조절하세요.':'')
     if(hosted){

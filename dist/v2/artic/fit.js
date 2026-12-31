@@ -1,6 +1,7 @@
 // Rest frame: upright, arms down and separated at the waist, +Z forward.
 // Work entirely from the silhouettes of horizontal triangle intersections.
 // Neither an appearance model nor a landmark table is used.
+import {anatomy,region as anatomicalRegion} from './anatomy.js'
 const mid=(a,b)=>(a+b)/2
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length
 const median=a=>a.slice().sort((a,b)=>a-b)[a.length>>1]
@@ -70,6 +71,20 @@ function center(b,y){return [b.x,y,b.z]}
 function between(a,b,t){return a+(b-a)*t}
 export function fit(packed){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
+  const plan=anatomy(packed,sections)
+  // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
+  if(!plan.rig.anatomy.rear)try{return fitSections(packed)}catch{}
+  const {rig}=plan,labels=classify(packed,rig)
+  for(const s of sides){
+    const foot=rig.keys.indexOf('foot'+s)
+    let y=Infinity
+    for(let i=0;i<labels.length;i++)if(labels[i]===foot)y=Math.min(y,packed[9*i+1],packed[9*i+4],packed[9*i+7])
+    if(!Number.isFinite(y))bad()
+    rig.soles[s]=y
+  }
+  return {rig,labels}
+}
+function fitSections(packed){
   const {rows,height,step,floor}=sections(packed.subarray(0,packed.length/24*9),160)
   const axis=median(rows.filter(r=>r.all).map(r=>r.all.x))
   for(const row of rows){
@@ -224,7 +239,8 @@ export function classify(packed,rig){
   }
   for(let i=0;i<ids.length;i++){
     const k=i*9
-    ids[i]=index[region((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
+    const at=rig.anatomy?(...point)=>anatomicalRegion(rig,...point):region
+    ids[i]=index[at((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
       (packed[k+2]+packed[k+5]+packed[k+8])/3)]
   }
   return ids

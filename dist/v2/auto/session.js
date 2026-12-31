@@ -24,7 +24,7 @@ export function place(current,files,at=-1){
 export const reverse=p=>[p[0],...p.slice(1,8).reverse(),p[8]]
 
 const stages={
-  '모델':[0,.1],'누끼':[.1,.3],'정렬':[.3,.55],'정렬 검사':[.55,.57],'재정렬':[.57,.68],
+  '모델':[0,.1],'누끼':[.1,.3],'정렬':[.3,.55],'순서 검사':[.55,.57],'정렬 검사':[.55,.57],'재정렬':[.57,.68],
   '윤곽 교차':[.68,.86],'메시':[.86,.93],'색상 투영':[.93,.98]
 }
 // Stages can be skipped and report their own fractions. Never move backwards.
@@ -64,3 +64,27 @@ export function merge(warnings){
   }
   return [...groups].map(([rest,ids])=>ids.length?ids.join('·')+'번 '+rest:rest)
 }
+
+// 파일을 바꾸거나 모두 비우면 이전 요청 번호는 더 이상 유효하지 않다.
+export function inspections(){
+  let next=0,entries=[]
+  return {
+    set(files){
+      const previous=entries.slice()
+      entries=files.map(file=>{
+        if(!file)return null
+        const found=previous.findIndex(v=>v?.file===file)
+        return found<0?{file,id:++next,info:{pending:true}}:previous.splice(found,1)[0]
+      })
+      return entries
+    },
+    accept({id,info}){
+      const entry=entries.find(e=>e?.id===id)
+      if(!entry?.info.pending)return false
+      entry.info=info
+      return true
+    }
+  }
+}
+export const originals=(files,images)=>images.map(({slot,mask,width,height})=>({file:files[slot-1],mask,width,height}))
+export const baseBattle=step=>({base:true,back:step==='restore'||step==='photos'?step:'photos'})

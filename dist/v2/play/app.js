@@ -129,7 +129,7 @@ function drawHud({target,project,mode},events){
   for(const e of events)if(e.kind)miss=e.type==='miss'?game.time+.66:0
   const cue=$('cue')
   cue.hidden=game.time>=miss&&game.time>3.1
-  cue.textContent=game.time<miss?'빗나감 · 더 가까이 접근하세요':'가까운 적을 향해 자동 조준'
+  cue.textContent=game.time<miss?'빗나감 · 더 가까이 접근하세요':hosted&&$('origin').textContent==='기본 기체'?'기본 기체 · 가까운 적을 향해 자동 조준':'가까운 적을 향해 자동 조준'
 }
 function frame(now){
   const dt=last===undefined?.016:clamp((now-last)*.001,0,.1)
@@ -151,7 +151,8 @@ function message(title,detail,choose){
   show('loading')
   $('state').textContent=title
   $('message').textContent=detail
-  $('default-unit').hidden=!choose||hosted
+  $('default-unit').hidden=!choose
+  if(hosted)$('default-unit').textContent='기본 기체로 전투'
   $('fit-open').hidden=!choose||hosted
   $('import').hidden=!choose||hosted
   $('return').hidden=!hosted||title==='기체 준비 중'
@@ -200,11 +201,12 @@ $('file').onchange=async e=>{
     return unit(parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
   })
 }
-$('default-unit').onclick=()=>load(()=>{
-  const model=baseUnit(createBaseRobotRig())
+async function startBase(){
   $('origin').textContent='기본 기체'
-  return model
-})
+  await load(()=>baseUnit(createBaseRobotRig()))
+  if(hosted&&page==='home')play()
+}
+$('default-unit').onclick=startBase
 const embedded=$('rig-data')
 if(embedded){
   const source=embedded.textContent
@@ -214,9 +216,21 @@ if(embedded){
   $('rework').hidden=false
   $('rework').textContent=$('return').textContent='‹ 복원 결과'
   $('rework').onclick=$('return').onclick=()=>send('back')
-  $('origin').textContent='내 사진으로 만든 기체'
   receive(()=>window.parent,(type,data)=>{
-    if(type==='battle')load(()=>unit(data,reviewPose))
+    if(type!=='battle')return
+    if(data.base){
+      $('rework').textContent=$('return').textContent='‹ 사진으로 돌아가기'
+      startBase()
+      return
+    }
+    $('origin').textContent='내 사진으로 만든 기체'
+    if(data.notice){
+      const note=document.createElement('div')
+      note.className='photo-notice'
+      note.textContent=data.notice
+      $('home').append(note)
+    }
+    load(()=>unit(data,reviewPose))
   })
   send('ready')
 }else{

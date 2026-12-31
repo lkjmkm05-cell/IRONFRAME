@@ -20,7 +20,7 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
       const {scores}=summary,images=photos??fromAtlas(atlas,scores.length)
       const views=[]
       for(const [i,image] of images.entries())
-        views.push({...scores[i],...image,front:i===0,photo:image.photo??await openPhoto(image.file,image)})
+        views.push({...scores[i],...image,front:(scores[i].slot??i+1)===1,photo:image.photo??await openPhoto(image.file,image)})
       const after=bake(packed,views)
       metrics={seams:edgeStats(before,after),stats:after.stats}
       packed=after.packed

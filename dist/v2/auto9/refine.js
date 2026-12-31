@@ -125,13 +125,13 @@ function clearGround(mask,ground,w,r){
 
 // The orbit protocol has an upright ring followed by an overhead view.
 // A short overhead silhouette is expected and has no ground baseline.
-export function cutNine(images){
+export function cutNine(images,hasTop=true){
   const observations=[]
   const masks=cut(images,(image,mask,raw,d)=>{
     const obs=inspect(image,mask,raw,d)
     observations.push({...obs,d})
   })
-  const ring=observations.slice(0,-1)
+  const ring=hasTop?observations.slice(0,-1):observations
   const ref=median(ring.map(o=>o.span))
   const baseline=median(ring.map(o=>o.top))
   const audits=observations.map(({top,bottom,span,flat,parts,d},i)=>{

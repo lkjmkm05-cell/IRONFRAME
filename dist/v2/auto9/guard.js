@@ -55,9 +55,10 @@ export function inspectAlignment(views,solved,extent){
     if(offsets[i].outlier)reasons.push('카메라 각도 이탈')
     // A unique view of a gap is valid evidence. Only distrust an extreme
     // veto if an independent reliability check also fails.
-    if(count>Math.max(4*typical,.10*common)&&
-       (solved[i].error>v.height*.01||v.audit?.uncertain))reasons.push('다른 모든 시점과 큰 윤곽 충돌')
-    return {offset:offsets[i],alone:count,reasons}
+    const conflict=count>Math.max(4*typical,.10*common)&&
+       (solved[i].error>v.height*.01||v.audit?.uncertain)
+    if(conflict)reasons.push('다른 모든 시점과 큰 윤곽 충돌')
+    return {offset:offsets[i],alone:count,conflict,reasons}
   })
   const suspects=checks.flatMap((c,i)=>c?.reasons.length?[i]:[])
   return {projected,checks,common,suspects}
@@ -65,14 +66,21 @@ export function inspectAlignment(views,solved,extent){
 
 export function guard(views,solved,extent,progress){
   const {projected,checks,common,suspects}=inspectAlignment(views,solved,extent)
-  if(suspects.length>1)throw Error('정렬 검사 실패. '+suspects.map(i=>(i+1)+'번 '+checks[i].reasons.join(', ')).join(' / '))
+  const missing=solved.indexOf(null)
+  if(suspects.length>1||missing>=0&&suspects.length){
+    const numbers=missing<0?suspects:[missing,...suspects]
+    throw Object.assign(Error('정렬 검사 실패. '+numbers.map(i=>(i+1)+'번 '+(checks[i]?.reasons.join(', ')||'제외')).join(' / ')),{numbers})
+  }
+  if(missing>=0){
+    const carving=projected.filter((_,i)=>i!==missing).map(v=>({...v,confidence:1}))
+    return {projected,carving,alignment:{checks,common,excluded:missing+1}}
+  }
   const exclude=suspects[0]??-1
   if(exclude>=0){
     const refit=orbit(views,{exclude,progress})
     const other=angles(refit).findIndex(a=>a?.outlier)
     if(other>=0)throw Error((exclude+1)+'번 제외 후 '+(other+1)+'번 카메라 각도도 촬영 순서와 다릅니다.')
-    // Preserve slots in the texture atlas and nine-view diagnostics.
-    // A rejected camera has zero colour weight and no geometry vote.
+    // 진단 번호는 그대로 두고 복원 단계에서 제외한 시점을 걸러 낸다.
     refit.forEach((s,i)=>Object.assign(projected[i],s??{confidence:0}))
   }
   const trusted=projected.filter((_,i)=>i!==exclude)

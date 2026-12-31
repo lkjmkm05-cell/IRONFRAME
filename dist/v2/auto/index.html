@@ -18,13 +18,15 @@
 
 <main id="photos">
   <h1>사진 9장으로 내 로봇 만들기</h1>
-  <p>정면부터 한 바퀴를 약 45°씩 돌며 8장, 마지막으로 위에서 1장을 찍으세요. 사진은 이 기기에서만 처리합니다.</p>
+  <p>정면부터 한 바퀴를 약 45°씩 돌며 8장, 마지막으로 위에서 1장을 찍으세요. 8장만 있으면 빠진 방향의 칸을 비워 두세요. 사진은 이 기기에서만 처리합니다.</p>
   <div class="row">
     <label class="button main">사진 한 번에 넣기<input type="file" id="batch" accept="image/*" multiple></label>
     <button id="reverse" disabled>회전 순서 뒤집기</button>
     <button id="clear" disabled>모두 비우기</button>
   </div>
   <p id="note" role="status"></p>
+  <label id="empty-slot" hidden>빠진 사진 <select id="gap"></select></label>
+  <p id="advice" role="status"></p>
   <div id="slots"></div>
   <input type="file" id="single" accept="image/*" hidden>
   <details>
@@ -37,7 +39,7 @@
       <li>기체와 색이 다른 단색 배경이 좋습니다. 여러 장을 넣으면 파일 이름 순서로 채웁니다.</li>
     </ul>
   </details>
-  <div class="bar"><span id="ready">0 / 9장</span><button id="previous" hidden>이전 결과</button><button id="start" class="main" disabled>로봇 만들기</button></div>
+  <div class="bar"><span id="ready">0 / 9장</span><button id="previous" hidden>이전 결과</button><button data-base>기본 기체로 전투</button><button id="start" class="main" disabled>로봇 만들기</button></div>
 </main>
 
 <main id="restore" hidden>
@@ -46,23 +48,25 @@
     <p id="stage" role="status">사진 읽는 중</p>
     <progress id="progress" max="1" value="0"></progress>
     <p>기기에 따라 몇 분이 걸릴 수 있습니다. 화면을 켜 두세요.</p>
-    <button id="cancel">취소</button>
+    <div class="row"><button id="cancel">사진 바꾸기</button><button data-base>기본 기체로 전투</button></div>
   </div>
   <div id="failed" hidden>
     <h1>복원하지 못했습니다</h1>
     <p id="reason" role="alert"></p>
+    <div class="row" id="replace"></div>
+    <div class="bar"><button id="fix" class="main">사진 확인하기</button><button data-base>기본 기체로 전투</button></div>
     <div id="attempt" hidden>
       <p>초록색이 기체로 인식한 영역입니다. 배경이 섞이거나 기체가 잘린 사진을 교체하세요.</p>
       <div id="failedMasks" class="masks"></div>
     </div>
-    <button id="fix" class="main">사진 확인하기</button>
   </div>
   <div id="done" hidden>
     <h1>복원 결과</h1>
+    <p id="battleNote" role="status"></p><p id="outcome"></p>
+    <button data-base>기본 기체로 전투</button>
     <p>초록색이 기체로 인식한 영역입니다. 배경이 섞이거나 기체가 잘린 사진은 다시 찍어 교체하세요.</p>
     <div id="masks" class="masks"></div>
     <p id="figures"></p>
-    <p id="battleNote" role="status"></p>
     <ul id="warnings"></ul>
     <div class="bar"><button id="retake">사진 바꾸기</button><button id="toReview">관절 고치기</button><button id="toBattle" class="main" hidden>전투하기</button></div>
   </div>

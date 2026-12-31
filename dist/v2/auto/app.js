@@ -1,3 +1,6 @@
+import {inspections,originals,baseBattle} from './session.js'
+import {inspectSet,exclusions,caution,problem} from './checks.js'
+import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {receive} from './frame.js'
 
@@ -5,11 +8,12 @@ import {receive} from './frame.js'
 // 옛 응답은 격리된 페이지에서 차단된다. 그 헤더를 바꾸면 이 번호도 올린다.
 const $=id=>document.getElementById(id)
 const text=(id,v)=>$(id).textContent=v
-const labels={'모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
+const labels={'순서 검사':'사진 순서 비교 중','모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
   '윤곽 교차':'입체 형상 만드는 중','메시':'표면 다듬는 중','색상 투영':'사진 색 입히는 중'}
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 let worker,result,progress=0,battleData,rigged
-const frames={}
+const frames={},checks=inspections()
+let entries=[],inspector,unavailable=false,diagnosis=[],returnTo
 
 function step(name){
   document.body.dataset.step=name
@@ -45,37 +49,95 @@ const buttons=slots.map((name,i)=>{
   $('slots').append(button)
   return button
 })
-function setPhotos(next,note=''){
-  next.forEach((file,i)=>{
-    if(file===photos[i])return
-    if(urls[i])URL.revokeObjectURL(urls[i])
-    urls[i]=file?URL.createObjectURL(file):''
-  })
-  photos=next
+slots.forEach((name,i)=>$('gap').add(new Option((i+1)+'번 '+name,i)))
+$('gap').onchange=()=>{
+  const next=photos.filter(Boolean)
+  next.splice(Number($('gap').value),0,null)
+  setPhotos(next)
+}
+function pending(){
+  return entries.some(e=>e?.info.pending)
+}
+function refresh(){
+  const count=photos.filter(Boolean).length
+  $('empty-slot').hidden=count!==8
+  if(count===8)$('gap').value=photos.indexOf(null)
+  const issues=inspectSet(entries.map(e=>e?.info)).filter(v=>v.code!=='empty'||count>=8)
+  const alerts=[...issues,...diagnosis]
   buttons.forEach((button,i)=>{
+    const entry=entries[i],badge=alerts.find(v=>v.slot===i+1)
     const caption=document.createElement('span')
     caption.textContent=(i+1)+' '+slots[i]
     button.replaceChildren(caption)
-    button.classList.toggle('filled',!!photos[i])
-    button.setAttribute('aria-label',(i+1)+'번 '+slots[i]+(photos[i]?' 사진 바꾸기':' 사진 넣기'))
-    if(!urls[i])return
-    const image=new Image()
-    image.alt=''
-    image.onerror=()=>{
-      if(photos[i]!==next[i])return
-      const left=photos.slice()
-      left[i]=null
-      setPhotos(left,(i+1)+'번 사진을 열 수 없습니다. JPEG로 저장한 사진을 넣으세요.')
+    button.classList.toggle('filled',!!entry)
+    button.classList.toggle('bad',!!badge)
+    button.setAttribute('aria-label',caption.textContent+(entry?' 사진 바꾸기':' 사진 넣기')+(badge?' · '+badge.label:''))
+    if(entry?.info.preview){
+      if(!urls[i])urls[i]=URL.createObjectURL(entry.info.preview)
+      const image=new Image()
+      image.alt=''
+      image.src=urls[i]
+      button.prepend(image)
     }
-    image.src=urls[i]
-    button.prepend(image)
+    if(badge||entry?.info.pending){
+      const mark=document.createElement('b')
+      mark.textContent=badge?.label||'검사 중'
+      button.append(mark)
+    }
   })
-  const count=photos.filter(Boolean).length
+  const notes=[...new Set(alerts.map(a=>a.message))]
+  if(unavailable)notes.push('미리 검사를 실행하지 못했습니다. 복원할 때 사진을 다시 읽습니다.')
+  if(count>=8&&!pending()){
+    try{
+      const issue=exclusions(issues)
+      if(issue)notes.push(caution(issue.slot))
+    }catch{notes.push('두 칸 이상을 확인해야 합니다. 표시된 사진을 바꾸세요.')}
+  }
+  text('advice',notes.join('\n'))
   text('ready',count+' / 9장')
-  text('note',note)
-  $('start').disabled=count<9
-  $('reverse').disabled=count<9
+  $('start').disabled=count<8||pending()
+  $('reverse').disabled=count<8
   $('clear').disabled=!count
+}
+function setPhotos(next,note=''){
+  stop()
+  result=rigged=null
+  close('review')
+  diagnosis=[]
+  urls.forEach(url=>{if(url)URL.revokeObjectURL(url)})
+  urls.fill('')
+  photos=next
+  entries=checks.set(next)
+  text('note',note)
+  step('photos')
+  refresh()
+  // 큐에서 사라진 파일은 디코딩을 시작하지 않는다.
+  inspectNext()
+}
+function inspectionFailed(){
+  unavailable=true
+  inspector?.terminate()
+  inspector=null
+  for(const e of entries)if(e?.info.pending)e.info={unchecked:true}
+  refresh()
+}
+function inspectNext(){
+  if(unavailable)return inspectionFailed()
+  const entry=entries.find(e=>e?.info.pending)
+  if(!entry||inspector?.busy)return
+  try{
+    if(!inspector){
+      inspector=new Worker(new URL('./inspect.js?v=2',import.meta.url),{type:'module'})
+      inspector.onmessage=({data})=>{
+        inspector.busy=false
+        if(checks.accept(data))refresh()
+        inspectNext()
+      }
+      inspector.onerror=inspector.onmessageerror=inspectionFailed
+    }
+    inspector.busy=true
+    inspector.postMessage({id:entry.id,file:entry.file})
+  }catch{inspectionFailed()}
 }
 function add(input,at){
   const {photos:next,ignored}=place(photos,input.files,at)
@@ -95,57 +157,82 @@ function stop(){
   worker?.terminate()
   worker=null
 }
-function fail(message,images){
+function fail(message,images,issues=[],numbers=[]){
+  diagnosis=issues.length?issues:numbers.map(i=>problem(i+1,'alignment'))
+  refresh()
+  $('replace').replaceChildren(...diagnosis.map(({slot})=>{
+    const b=document.createElement('button')
+    b.textContent=slot+'번 바꾸기'
+    b.onclick=()=>buttons[slot-1].click()
+    return b
+  }))
+  if(numbers.length)message+=' '+diagnosis.map(v=>v.message).join(' ')
+  else if(!issues.length&&images)message+=' 촬영 순서와 배경을 확인하고 기체 전체가 보이도록 다시 찍으세요.'
   stop()
   text('reason',message)
   $('attempt').hidden=!images
-  $('failedMasks').replaceChildren(...(images||[]).map((image,i)=>card(image,(i+1)+' '+slots[i])))
+  $('failedMasks').replaceChildren(...(images||[]).map((image,i)=>card(image,image.slot+' '+slots[image.slot-1])))
   restorePanel('failed')
 }
 function start(){
   stop()
   close('review');close('battle')
   result=battleData=rigged=null
+  diagnosis=[]
+  refresh()
   progress=0
   $('progress').value=0
   text('stage','사진 읽는 중')
   restorePanel('running')
   $('toBattle').hidden=true
   const files=photos.slice()
-  worker=new Worker(new URL('../auto9/worker.js?v=2',import.meta.url),{type:'module'})
-  worker.onerror=e=>fail(e.message||'브라우저에서 복원 작업을 시작할 수 없습니다.')
-  worker.onmessage=({data})=>{
+  let skip
+  try{skip=exclusions(inspectSet(entries.map(e=>e?.info)))}
+  catch(e){return fail(e.message,null,e.issues)}
+  try{
+    worker=new Worker(new URL('../auto9/worker.js?v=2',import.meta.url),{type:'module'})
+  }catch{return fail('복원 작업을 시작할 수 없습니다. 브라우저를 다시 여세요.')}
+  const run=worker
+  run.onerror=run.onmessageerror=()=>{if(worker===run)fail('복원 작업이 중단되었습니다. 다른 앱을 닫고 다시 시도하세요.')}
+  run.onmessage=({data})=>{
+    if(worker!==run)return
     if(data.stage){
       progress=overall(progress,data.stage,data.fraction)
       $('progress').value=progress
       text('stage',(labels[data.stage]||data.stage)+' · '+Math.round(progress*100)+'%')
       return
     }
-    if(data.error)return fail(data.error,data.images)
+    if(data.error)return fail(data.error,data.images,data.issues,data.numbers)
     stop()
     const {images,...rest}=data
-    result={...rest,photos:images.map(({mask,width,height},i)=>({file:files[i],mask,width,height}))}
+    const {order,correction,issue}=rest.summary
+    if(correction)setPhotos(reorder(files,order),correction)
+    diagnosis=issue?[issue]:[]
+    refresh()
+    result={...rest,photos:originals(photos,images)}
     showResult(images)
     prepareBattle()
   }
-  worker.postMessage({files})
+  try{run.postMessage({files,skip})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
 }
 // 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
 function prepareBattle(){
   const source=result
   text('stage','관절 연결하는 중 · 99%')
   restorePanel('running')
-  const run=worker=new Worker(new URL('../artic/worker.js?v=2',import.meta.url),{type:'module'})
+  let run=null
   const giveUp=message=>{
     if(worker!==run)return
     stop()
     text('battleNote',message)
     restorePanel('done')
   }
-  run.onerror=e=>giveUp(e.message||'관절을 연결하지 못했습니다.')
+  try{run=worker=new Worker(new URL('../artic/worker.js?v=2',import.meta.url),{type:'module'})}
+  catch{return giveUp('관절 작업을 시작하지 못했습니다. 다른 앱을 닫고 다시 시도하세요.')}
+  run.onerror=run.onmessageerror=()=>giveUp('관절을 연결하지 못했습니다. 사진에서 팔과 다리가 떨어져 보이는지 확인하세요.')
   run.onmessage=({data})=>{
     if(worker!==run||result!==source)return
-    if(data.error)return giveUp(data.error)
+    if(data.error)return giveUp(data.error+' 관절 검토에서 위치를 고치거나 팔과 다리가 떨어져 보이도록 다시 찍으세요.')
     const {missing,stride}=blockers(data.rig,data.labels)
     if(missing.length||stride)return giveUp('관절을 자동으로 정하지 못했습니다. 관절 검토에서 고쳐 주세요.')
     stop()
@@ -155,11 +242,18 @@ function prepareBattle(){
     restorePanel('done')
     fight(rigged)
   }
-  run.postMessage(result)
+  try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
 }
 function fight(data){
-  battleData=data
+  returnTo=data.back
+  battleData=data.base?data:{...data,notice:$('outcome').textContent}
   open('battle','../play/index.html?flow&v=2','드론 요격전')
+}
+for(const button of document.querySelectorAll('[data-base]'))button.onclick=()=>{
+  const running=!!worker
+  stop()
+  if(running&&result)restorePanel('done')
+  fight(baseBattle(running&&!result?'photos':document.body.dataset.step))
 }
 function preview({rgba,width,height,mask}){
   const full=document.createElement('canvas'),small=document.createElement('canvas')
@@ -183,11 +277,11 @@ function card(image,label,bad=false){
   return figure
 }
 function showResult(images){
-  const {scores,triangles,warnings,alignment}=result.summary
+  const {scores,triangles,warnings,issue,correction}=result.summary
+  text('outcome',[correction,issue?.message,issue&&caution(issue.slot)].filter(Boolean).join(' '))
+  text('battleNote','')
   $('masks').replaceChildren(...images.map((image,i)=>{
-    const excluded=alignment.excluded===i+1
-    return card(image,(i+1)+' '+slots[i]+' · '+(excluded?'제외됨':'일치 '+Math.round(scores[i].iou*100)+'%'),
-      excluded||scores[i].iou<.85)
+    return card(image,image.slot+' '+slots[image.slot-1]+' · 일치 '+Math.round(scores[i].iou*100)+'%',scores[i].iou<.85)
   }))
   text('figures','표면 '+triangles.toLocaleString()+'면 · '+Math.round(result.summary.elapsed/1000)+'초 걸림'+
     (result.summary.cutout?' (배경 분리 '+result.summary.cutout+')':''))
@@ -223,7 +317,8 @@ receive(()=>frames.battle?.contentWindow,type=>{
   if(type==='back'){
     // Release the combat WebGL context before the review screen resumes.
     close('battle')
-    if(frames.review)step('review')
+    if(returnTo)step(returnTo)
+    else if(frames.review)step('review')
     else restorePanel('done')
   }
 })

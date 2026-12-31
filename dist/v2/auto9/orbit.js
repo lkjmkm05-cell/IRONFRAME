@@ -124,7 +124,7 @@ function solve(A,b){
 // Bundle adjustment with a latent depth per ray. The residual is the signed
 // silhouette violation in target pixels. Eliminate depth in each normal
 // equation before solving for the 54 camera parameters (Schur complement).
-function update(params,base,images,w,h,focals,pass,stages,order){
+function update(params,base,images,w,h,focals,pass,stages,order,quick){
   const count=params.length*6
   const A=Array.from({length:count},()=>new Float64Array(count)),b=new Float64Array(count)
   const eps=1e-5
@@ -140,12 +140,12 @@ function update(params,base,images,w,h,focals,pass,stages,order){
   const g=new Float64Array(count),cross=new Float64Array(count),ix=new Int32Array(12)
   const storage=cams.map(()=>({})),progress=pass/(stages-1)
   const limit=h*(.004+.035*(1-progress)**3),margin=h*.0006
-  const steps=progress<.35?48:progress<.74?80:144
+  const steps=quick?40:progress<.35?48:progress<.74?80:144
   const totals=[]
   for(let i=0;i<cams.length;i++){
     const {edge,inset}=images[i],source=cams[i]
     let weight=0,score=0,seen=0
-    for(const [set,n] of [[edge,progress<.6?210:390],[inset,85]]){
+    for(const [set,n] of [[edge,quick?54:progress<.6?210:390],[inset,quick?12:85]]){
       for(let q=0;q<n&&set.length;q++){
         const offset=(pass*.61803398875)%1
         const pix=set[Math.floor((q+offset)*set.length/n)]
@@ -221,11 +221,11 @@ function update(params,base,images,w,h,focals,pass,stages,order){
   return totals
 }
 
-export function orbit(views,{rounds=42,progress,exclude=-1}={}){
+export function orbit(views,{rounds=42,progress,exclude=-1,quick=false}={}){
   if(!Number.isInteger(rounds)||rounds<2)throw Error("정렬 반복 횟수를 확인하세요.")
   if(views.length!==9)throw Error('촬영 순서대로 정면부터 8장과 윗면 1장이 필요합니다.')
-  const {width:w,height:h}=views[0]
-  if(views.some(v=>v.width!==w||v.height!==h||!Number.isFinite(v.focal)||!(v.focal>0)))throw Error('사진 크기 또는 렌즈 정보가 맞지 않습니다.')
+  const {width:w,height:h}=views.find((_,i)=>i!==exclude)
+  if(views.some((v,i)=>i!==exclude&&(!v||v.width!==w||v.height!==h||!Number.isFinite(v.focal)||!(v.focal>0))))throw Error('사진 크기 또는 렌즈 정보가 맞지 않습니다.')
   // Preserve the angular slots even when a rejected camera is left out.
   const order=views.map((_,i)=>i).filter(i=>i!==exclude)
   const images=order.map(i=>observe(views[i],i)),focals=order.map(i=>views[i].focal)
@@ -238,7 +238,7 @@ export function orbit(views,{rounds=42,progress,exclude=-1}={}){
   const params=base.map(p=>p.slice())
   let totals
   for(let pass=0;pass<rounds;pass++){
-    totals=update(params,base,images,w,h,focals,pass,rounds,order)
+    totals=update(params,base,images,w,h,focals,pass,rounds,order,quick)
     progress?.((pass+1)/rounds,totals,params)
   }
   const solved=Array(views.length).fill(null)

@@ -2,7 +2,8 @@ import {focal35,lens} from './lens.js'
 import {cut as saliency} from './saliency.js'
 import {cutNine} from './refine.js'
 import {segment} from './isnet.js'
-import {orbit} from './orbit.js'
+import {align} from './order.js'
+import {inspectSet,exclusions,foregroundIssue,problem,caution} from '../auto/checks.js'
 import {guard} from './guard.js'
 import {checkSurface} from './components.js'
 import {diagnostics} from './check.js'
@@ -19,19 +20,35 @@ async function decode(file){
   const source=await createImageBitmap(file)
   const ratio=1024/Math.max(source.width,source.height)
   const width=Math.round(source.width*ratio),height=Math.round(source.height*ratio)
-  const bitmap=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'})
-  source.close()
-  const ctx=new OffscreenCanvas(width,height).getContext('2d')
-  ctx.drawImage(bitmap,0,0);bitmap.close()
-  return {file,width,height,mm,focal:lens(width,height,mm),rgba:ctx.getImageData(0,0,width,height).data}
+  try{
+    const bitmap=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'})
+    try{
+      const ctx=new OffscreenCanvas(width,height).getContext('2d')
+      ctx.drawImage(bitmap,0,0)
+      return {file,width,height,mm,focal:lens(width,height,mm),rgba:ctx.getImageData(0,0,width,height).data}
+    }finally{bitmap.close()}
+  }finally{source.close()}
 }
 
 // 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
-export function reconstruct(views,{size=224,progress,keepParts=false}={}){
-  const solved=orbit(views,{progress:x=>progress?.('정렬',x)})
+export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut}={}){
+  const matched=align(input,issue?issue.slot-1:-1,progress)
+  // 간이 분리만 윗면과 둘레를 다르게 처리한다. 교정 후 원래 확률로 다시 검사한다.
+  if(matched.message&&recut){
+    const corrected=recut(matched.views)
+    const check=align(corrected,issue?issue.slot-1:-1,progress)
+    if(check.message)throw Error('사진 순서가 확실하지 않습니다. 정면부터 둘레 8장과 윗면 순서를 확인하세요.')
+    matched.views=corrected
+    matched.solved=check.solved
+  }
+  const {views,solved,order,message}=matched
+  issue??=matched.issue
   const extent=.68,step=2*extent/(size-1)
   progress?.('정렬 검사',0)
-  const {projected,carving,alignment}=guard(views,solved,extent,x=>progress?.('재정렬',x))
+  const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x))
+  const {carving,alignment}=guarded
+  // 정렬까지는 아홉 칸을 유지하고 형상과 색에는 통과한 시점만 보낸다.
+  const projected=guarded.projected.flatMap((v,i)=>alignment.excluded===i+1?[]:[{...v,slot:i+1}])
   const field=carve(carving,{size,extent,progress:x=>progress?.('윤곽 교차',x)})
   for(let i=0;i<field.length;i++)if(field[i]>0){
     const z=i/(size*size)|0,y=(i/size|0)%size,x=i%size
@@ -51,14 +68,20 @@ export function reconstruct(views,{size=224,progress,keepParts=false}={}){
   const reports=diagnostics(geometry,projected)
   const scores=reports.map(({iou,precision,recall},i)=>{
     const {matrix,eye,params,error,confidence,mm}=projected[i]
-    return {iou,precision,recall,matrix,eye,params,error,confidence,mm}
+    return {slot:projected[i].slot,iou,precision,recall,matrix,eye,params,error,confidence,mm}
   })
   const triangles=mesh.indices.length/3
   const warnings=[]
-  const masks=views.map(v=>v.audit??null)
+  const masks=views.map(v=>v?.audit??null)
+  if(message)warnings.push(message)
+  if(alignment.excluded){
+    issue??=problem(alignment.excluded,'alignment')
+    warnings.push(issue.message,caution(alignment.excluded))
+  }
   if(removedSpecks)warnings.push('격자 3칸 이내의 분리 조각 '+removedSpecks+'개를 제거했습니다.')
   if(phantoms)warnings.push('윤곽이 겹치며 생긴 가짜 조각 '+phantoms+'개를 제거했습니다. 본체만으로 사진의 윤곽이 설명됩니다.')
-  scores.forEach(({iou,error},i)=>{
+  scores.forEach(({iou,error,slot})=>{
+    const i=slot-1
     const audit=masks[i],reasons=alignment.checks[i].reasons
     if(audit?.flags.length){
       const action=audit.uncertain?'과도한 삭제 위험으로 자동 누끼 유지':audit.unresolved?'복구 불충분':'누끼 재검사'
@@ -70,24 +93,49 @@ export function reconstruct(views,{size=224,progress,keepParts=false}={}){
     if(!views[i].mm)warnings.push((i+1)+'번 사진에 환산 초점거리 정보가 없어 기본 화각을 사용했습니다.')
   })
   if(unknown>.05)warnings.push('색상을 확인할 수 없는 표면이 5%를 넘습니다.')
-  return {geometry,texture,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms},reports}
+  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue},reports}
 }
 
-export async function prepareNine(files,{ort,weights,progress,detailed=false}={}){
+export async function prepareNine(files,{ort,weights,progress,detailed=false,skip}={}){
   if(files.length!==9)throw Error('같은 자세의 사진 9장이 필요합니다.')
-  const views=[]
+  const decoded=[]
   for(const [i,file] of files.entries()){
-    try{views.push(await decode(file))}
-    catch{throw Error((i+1)+'번 사진을 읽을 수 없습니다. 해당 사진을 바꿔 주세요.')}
+    if(!file||skip?.slot===i+1){decoded.push(null);continue}
+    try{decoded.push({...await decode(file),slot:i+1})}
+    catch{decoded.push({error:true})}
   }
-  const mismatch=views.findIndex(v=>v.width!==views[0].width||v.height!==views[0].height)
-  if(mismatch>=0)throw Error('1번과 '+(mismatch+1)+'번 사진의 화면 비율이 다릅니다. 같은 화면 비율로 촬영해 주세요.')
+  const issues=inspectSet(decoded).filter(v=>v.slot!==skip?.slot)
+  if(skip)issues.push(skip)
+  const issue=exclusions(issues)
+  const views=decoded.filter((v,i)=>issue?.slot!==i+1)
+  if(!detailed&&issue)throw Object.assign(Error(issue.message),{issues:[issue]})
+  // 독립 비율 맞춤의 입력 규약은 유지한다.
+  const finish=info=>{
+    if(!detailed)return {views,...info}
+    const all=Array(9).fill(null)
+    for(const view of views){
+      const bad=foregroundIssue(view,view.slot)
+      if(bad)issues.push(bad)
+      else all[view.slot-1]=view
+    }
+    try{return {views:all,issue:exclusions(issues),...info}}
+    catch(error){error.views=views.filter(v=>v.mask);throw error}
+  }
   let reduced
   if(detailed)try{
     const start=performance.now(),{masks,engine}=await segment(views,progress)
     views.forEach((v,i)=>v.mask=masks[i])
-    return {views,cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'}
-  }catch{
+    return finish({cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'})
+  }catch(error){
+    if(error.issues)throw error
+    // 추론이 특정 사진에서 중단되면 다른 사진의 마스크까지 포기하지 않는다.
+    if(error.message==='전경을 찾지 못했습니다.'){
+      for(const v of views){
+        try{v.mask=(await segment([v])).masks[0]}
+        catch{v.mask=null}
+      }
+      return finish({})
+    }
     reduced='정밀 배경 분리 AI를 실행하지 못해 간이 방식으로 처리했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'
     // 기기가 큰 모델을 실행하지 못하면 작은 모델로 계속한다.
     const loaded=await compact().catch(()=>null)
@@ -100,9 +148,23 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false}={}
     views.forEach((v,i)=>v.prob=scores[i])
   }catch(e){fallback='경량 모델을 쓰지 못해 색상과 경계로 분리했습니다. '+e.message}
   progress?.('누끼',.9)
-  const {masks,audits}=cutNine(views)
-  views.forEach((v,i)=>{v.mask=masks[i];v.audit=audits[i];delete v.prob})
-  return {views,fallback,reduced}
+  function recut(slots){
+    const active=slots.filter(Boolean)
+    const {masks,audits}=cutNine(active,!!slots[8])
+    active.forEach((v,i)=>{v.mask=masks[i];v.audit=audits[i]})
+  }
+  recut(decoded.map((v,i)=>issue?.slot===i+1?null:v))
+  const prepared=finish({fallback,reduced})
+  if(detailed)prepared.recut=ordered=>{
+    recut(ordered)
+    for(const v of ordered)if(v){
+      const bad=foregroundIssue(v,v.slot)
+      if(bad)throw Object.assign(Error(bad.message),{issues:[bad]})
+    }
+    return ordered
+  }
+  else for(const v of views)delete v.prob
+  return prepared
 }
 
 async function compact(){
@@ -114,17 +176,17 @@ async function compact(){
   return {ort,weights:new Uint8Array(await response.arrayBuffer())}
 }
 
-export async function restoreNine(files,{progress}={}){
-  const {views,fallback,reduced,cutout}=await prepareNine(files,{progress,detailed:true})
+export async function restoreNine(files,{progress,skip}={}){
+  const {views,fallback,reduced,cutout,issue,recut}=await prepareNine(files,{progress,detailed:true,skip})
   let result
   // Keep the masks with the error so the host can show which photo to retake.
-  try{result=reconstruct(views,{progress,keepParts:true})}catch(error){
+  try{result=reconstruct(views,{progress,issue,recut,keepParts:true})}catch(error){
     if(reduced)error.message=reduced+' '+error.message
-    error.views=views
+    error.views=views.filter(Boolean)
     throw error
   }
   if(fallback)result.summary.warnings.unshift(fallback)
   if(reduced)result.summary.warnings.unshift(reduced)
   result.summary.cutout=cutout
-  return {...result,views}
+  return result
 }

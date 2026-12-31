@@ -1,6 +1,8 @@
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {receive} from './frame.js'
 
+// 워커와 안쪽 화면의 주소에 붙은 v=2는 격리 헤더가 없던 때 저장된 응답을 피하기 위한 것이다.
+// 옛 응답은 격리된 페이지에서 차단된다. 그 헤더를 바꾸면 이 번호도 올린다.
 const $=id=>document.getElementById(id)
 const text=(id,v)=>$(id).textContent=v
 const labels={'모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
@@ -110,7 +112,7 @@ function start(){
   restorePanel('running')
   $('toBattle').hidden=true
   const files=photos.slice()
-  worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
+  worker=new Worker(new URL('../auto9/worker.js?v=2',import.meta.url),{type:'module'})
   worker.onerror=e=>fail(e.message||'브라우저에서 복원 작업을 시작할 수 없습니다.')
   worker.onmessage=({data})=>{
     if(data.stage){
@@ -133,7 +135,7 @@ function prepareBattle(){
   const source=result
   text('stage','관절 연결하는 중 · 99%')
   restorePanel('running')
-  const run=worker=new Worker(new URL('../artic/worker.js',import.meta.url),{type:'module'})
+  const run=worker=new Worker(new URL('../artic/worker.js?v=2',import.meta.url),{type:'module'})
   const giveUp=message=>{
     if(worker!==run)return
     stop()
@@ -157,7 +159,7 @@ function prepareBattle(){
 }
 function fight(data){
   battleData=data
-  open('battle','../play/index.html?flow','드론 요격전')
+  open('battle','../play/index.html?flow&v=2','드론 요격전')
 }
 function preview({rgba,width,height,mask}){
   const full=document.createElement('canvas'),small=document.createElement('canvas')
@@ -203,7 +205,7 @@ $('previous').onclick=()=>restorePanel('done')
 $('toBattle').onclick=()=>fight(rigged)
 $('toReview').onclick=()=>{
   if(frames.review)step('review')
-  else open('review','../artic/review.html?flow','관절 검토')
+  else open('review','../artic/review.html?flow&v=2','관절 검토')
 }
 
 receive(()=>frames.review?.contentWindow,(type,data)=>{

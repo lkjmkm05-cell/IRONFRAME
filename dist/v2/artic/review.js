@@ -28,7 +28,7 @@ function blob(b64,type){
 }
 async function load(data){
   const source=$('rig-worker')
-  const workerURL=source?URL.createObjectURL(new Blob([source.textContent],{type:'text/javascript'})):new URL('worker.js',import.meta.url)
+  const workerURL=source?URL.createObjectURL(new Blob([source.textContent],{type:'text/javascript'})):new URL('worker.js?v=2',import.meta.url)
   const worker=new Worker(workerURL,{type:source?'classic':'module'})
   try{
     const result=await new Promise((ok,fail)=>{

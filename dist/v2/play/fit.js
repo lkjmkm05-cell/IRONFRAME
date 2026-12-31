@@ -91,7 +91,7 @@ export function photoFlow({show,choose,preview,play}){
     $('fit-progress').textContent='사진 9장을 읽고 있습니다.'
     const failed=()=>finish(fallback('사진 처리를 마치지 못했습니다.'))
     try{
-      const run=worker=new Worker(new URL('../fit/worker.js',import.meta.url),{type:'module'})
+      const run=worker=new Worker(new URL('../fit/worker.js?v=2',import.meta.url),{type:'module'})
       run.onmessage=({data})=>{
         if(worker!==run)return
         if(data.result){finish(data.result);return}

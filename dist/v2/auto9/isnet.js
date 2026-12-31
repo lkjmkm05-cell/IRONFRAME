@@ -8,7 +8,9 @@ const side=1024,n=side*side
 export async function openModel(progress){
   const ort=await import('./vendor/ort.webgpu.min.mjs')
   ort.env.wasm.numThreads=await threads()
-  ort.env.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href
+  // 여러 코어를 쓰면 이 파일이 워커로 다시 열린다. v=2는 격리 헤더 없이 저장된 응답을 피한다.
+  const runtime=name=>new URL('./vendor/ort-wasm-simd-threaded.jsep.'+name,import.meta.url).href
+  ort.env.wasm.wasmPaths={mjs:runtime('mjs?v=2'),wasm:runtime('wasm')}
   const response=await fetch(new URL('./vendor/isnet.onnx',import.meta.url))
   if(!response.ok)throw Error('배경 분리 모델을 받지 못했습니다.')
   const total=Number(response.headers.get('content-length'))||47e6,chunks=[]

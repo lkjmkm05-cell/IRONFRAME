@@ -24,6 +24,7 @@ export function divisions(rig){
   let tree=split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',
     above(p.chest[1],'chest',lower))
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
+    if(a.joinedArms)continue
     tree=split((x,y)=>{
       const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5))
       const i=Math.floor(t),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo

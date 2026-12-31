@@ -1,6 +1,7 @@
 // 실제 프라모델처럼 등 장비가 팔보다 넓거나 어깨 장갑이 머리만큼 높은 기체의 관절을 찾는다.
 // 등 장비를 깊이로 먼저 떼고, 높이별 단면에서 팔과 다리의 빈틈을 따라간다.
 // 빈틈이 보이지 않는 곳은 신장 비례로 정한다. 관절 검토 화면에서 고칠 수 있으므로 중단하지 않는다.
+import {legTracks} from './tracks.js'
 const sides=['R','L'],mid=(a,b)=>(a+b)/2
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const median=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
@@ -70,6 +71,9 @@ export function anatomy(packed,sections){
   const parted=r=>r.spans.length>1&&r.spans.some(s=>s.right<axis+.03*tall)&&r.spans.some(s=>s.left>axis-.03*tall)&&
     !r.spans.some(s=>s.left<axis-.02*tall&&s.right>axis+.02*tall)
   let legs=longest(lower,parted)
+  const tracks=legTracks(lower,axis,first.step)
+  if(tracks.length>=count*.12&&tracks.at(-1).row.y>(legs.at(-1)?.y??-Infinity)+2*first.step)
+    legs=tracks.map(t=>t.row)
   const apart=legs.length>=count*.12
   if(!apart)legs=lower.slice(0,Math.floor(count*.42))
   const crotch=legs.at(-1)?.y
@@ -108,12 +112,31 @@ export function anatomy(packed,sections){
   if(!found&&!apart)throw Error('팔과 다리를 구분하지 못했습니다. 팔과 다리를 벌리고 촬영하세요.')
   const low=found?arms[0].y:crotch+.02*height,high=found?arms.at(-1).y:crotch+.62*(top-crotch)
   const half=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(r=>r.all.w))/2
+  // 골반 아래에도 손끝이 따로 보이면 같은 팔을 아래로 연장한다.
+  // 가장 바깥 다리까지 팔로 따라가지 않도록 이전 줄의 팔과 실제로 겹쳐야 한다.
+  const ends={}
+  if(found)for(const s of sides){
+    let last=arms[0].split[s],end=low
+    for(let k=arms[0].i-1;k>=0;k--){
+      const span=rows[k].spans.find(b=>Math.min(last.right,b.right)>Math.max(last.left,b.left)&&
+        Math.min(last.front,b.front)>Math.max(last.back,b.back)&&
+        (s==='R'?b.right<arms[0].split.core.left:b.left>arms[0].split.core.right))
+      if(!span)break
+      last=span;end=rows[k].y
+    }
+    ends[s]=end
+  }
   const armWidth=found?median(arms.map(r=>mid(r.split.R.right-r.split.R.left,r.split.L.right-r.split.L.left))):.55*half
   const shoulderY=Math.min(high+.55*armWidth,top-.12*height)
   const waistRow=found?arms.reduce((a,b)=>b.split.core.right-b.split.core.left<a.split.core.right-a.split.core.left?b:a):rows[at(crotch+.4*(shoulderY-crotch))]
   const waistY=clamp(waistRow.y,crotch+.2*(shoulderY-crotch),crotch+.75*(shoulderY-crotch))
   // 어깨 장갑이 머리 높이까지 솟을 수 있어 가운데 기둥만 머리로 본다.
-  const neckY=Math.max(shoulderY,Math.min(top-.11*height,shoulderY+.03*height))
+  let neckY=Math.max(shoulderY,Math.min(top-.11*height,shoulderY+.03*height))
+  const throat=rows.slice(at(shoulderY),at(top-.08*height)).map(r=>({y:r.y,b:r.spans.find(b=>b.left<middle&&b.right>middle)})).filter(r=>r.b)
+  const narrow=throat.reduce((a,r)=>!a||r.b.area<a.b.area?r:a,null)
+  const collar=narrow&&throat.filter(r=>r.b.area<=1.12*narrow.b.area&&Math.abs(r.y-narrow.y)<.05*height)
+  if(collar?.length&&throat.some(r=>r.y>narrow.y&&r.b.area>1.4*narrow.b.area))
+    neckY=median(collar.map(r=>r.y))
   const headRow=rows[at(mid(neckY,top))].lines.filter(l=>Math.abs(mid(l.left,l.right)-middle)<.07*height)
   const depth=r=>r.all?mid(r.all.back,r.all.front):mid(back,back+.18*height)
   const bodyZ=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(depth))
@@ -123,7 +146,7 @@ export function anatomy(packed,sections){
   // 신발 한가운데가 아니라 발목의 가장 가는 단면에서 자른다. 뚜렷하게 가늘지 않으면 비례값을 쓴다.
   function cuff(s){
     const sign=s==='R'?-1:1,list=[]
-    for(let k=at(floor+.05*height);k<=at(floor+.2*height);k++){
+    for(let k=at(floor+.05*height);k<=at(floor+Math.min(.2*height,.43*(hipY-floor)));k++){
       const b=rows[k].spans.filter(b=>sign*(b.x-axis)>0)
       if(b.length)list.push({y:rows[k].y,size:b.reduce((n,c)=>n+c.w,0)})
     }
@@ -143,7 +166,10 @@ export function anatomy(packed,sections){
   }
   for(const s of sides){
     const sign=s==='R'?-1:1,j=s==='R'?0:1
-    const leg=y=>{const r=rows[at(y)],list=r.spans.filter(b=>sign*(b.x-axis)>0);return list.length?list.reduce((a,b)=>a.area>b.area?a:b):
+    const leg=y=>{
+      const t=tracks.find(t=>Math.abs(t.row.y-y)<=first.step*.51)
+      if(t)return t[s]
+      const r=rows[at(y)],list=r.spans.filter(b=>sign*(b.x-axis)>0);return list.length?list.reduce((a,b)=>a.area>b.area?a:b):
       {x:axis+sign*.5*legWidth,z:bodyZ,w:legWidth,d:legWidth}}
     const hip=leg(crotch-2*step),knee=leg(kneeY),cut=cuff(s),ankle=leg(cut)
     pins['thigh'+s]=[hip.x,hipY,hip.z]
@@ -154,23 +180,27 @@ export function anatomy(packed,sections){
     covers['thigh'+s]=[hip.w*.4,hip.w*.4,hip.d*.32]
     covers['foot'+s]=[ankle.w*.36,ankle.w*.3,ankle.d*.3]
     // 팔은 어깨에서 손끝까지의 길이로 팔꿈치와 손목을 나눈다.
-    const reach=shoulderY-low,elbowY=shoulderY-.43*reach,wristY=low+.22*reach
+    const end=ends[s]??low,reach=shoulderY-end,elbowY=shoulderY-.43*reach,wristY=end+.22*reach
     const arm=y=>{const r=found?arms.reduce((a,b)=>Math.abs(b.y-y)<Math.abs(a.y-y)?b:a).split[s]:null
       return r?{x:mid(r.left,r.right),z:mid(r.back,r.front),w:r.right-r.left,d:r.front-r.back}:{x:middle+sign*(half-armWidth/2),z:bodyZ,w:armWidth,d:armWidth}}
     const a=arm(high),e=arm(elbowY),w=arm(wristY)
-    pins['arm'+s]=[a.x,shoulderY,a.z]
+    // 팔이 바깥으로 기울면 견갑 바깥의 중심보다 몸통 쪽 경첩에 가깝다.
+    const slope=sign*(w.x-a.x)
+    const jointEdge=found?arms.at(-1).split.core[s==='R'?'left':'right']:a.x
+    const inset=slope>step?Math.min(Math.abs(a.x-jointEdge),a.w):0
+    pins['arm'+s]=[a.x-sign*inset,shoulderY,a.z]
     pins['fore'+s]=[e.x,elbowY,e.z]
     pins['hand'+s]=[w.x,wristY,w.z]
     covers['arm'+s]=[a.w*.38,a.w*.38,a.d*.32]
     covers['fore'+s]=[e.w*.34,e.w*.34,e.d*.3]
     covers['hand'+s]=[w.w*.34,w.w*.3,w.d*.3]
     pins['wing'+s]=[middle+sign*.14*height,shoulderY,rear?rear.z:back]
-    cuts[s]={inner:defaultGap[j],edge:defaultGap[j],end:low-1.6*step,start:high,legWidth,skirt:Infinity,legTop:crotch,armWidth:a.w,armBack:-Infinity}
+    cuts[s]={inner:defaultGap[j],edge:defaultGap[j],end:end-1.6*step,start:high,legWidth,skirt:Infinity,legTop:crotch,armWidth:a.w,armBack:-Infinity}
     soles[s]=floor
   }
   const keys=[...Object.keys(pins),'guardR','guardL']
   const stride=Math.max(.05,(hipY-Math.max(pins.footL[1],pins.footR[1]))*.7/height)
   const dividers=Array(count).fill(null)
   return {rig:{pins,keys,soles,covers,ground:floor,height,stride,cuts,dividers,
-    anatomy:{gaps,defaultGap,rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
+    anatomy:{joinedArms:!found,gaps,defaultGap,rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
 }

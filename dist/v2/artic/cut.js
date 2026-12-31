@@ -104,7 +104,7 @@ export function cutParts(packed,labels,rig,manual=new Set()){
   const parts=new Map()
   function partFor(id){
     // compact는 원래 삼각형의 중심이 하나도 없는 키를 뺀다. 작은 조각은 그래도 남겨야 한다.
-    if(!parts.has(id))parts.set(id,{id,position:[],normal:[],uv:[],cap:[],edges:new Map()})
+    if(!parts.has(id))parts.set(id,{id,position:[],normal:[],uv:[],face:[],cap:[],edges:new Map()})
     return parts.get(id)
   }
   keys.forEach(partFor)
@@ -147,14 +147,15 @@ export function cutParts(packed,labels,rig,manual=new Set()){
         part.position.push(v.p.x,v.p.y,v.p.z)
         part.normal.push(v.nx,v.ny,v.nz)
         part.uv.push(v.u,v.v)
+        part.face.push(source)
       }
     }
   })
   const result=[]
-  for(const {id,position,normal,uv,cap,edges} of parts.values()){
+  for(const {id,position,normal,uv,face,cap,edges} of parts.values()){
     if(!position.length)continue
     for(const v of seal(edges.values()))cap.push(v)
-    result.push({id,position:Float32Array.from(position),normal:Float32Array.from(normal),uv:Float32Array.from(uv),cap})
+    result.push({id,position:Float32Array.from(position),normal:Float32Array.from(normal),uv:Float32Array.from(uv),face,cap})
   }
   return result
 }

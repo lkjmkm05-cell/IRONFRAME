@@ -236,7 +236,7 @@ function prepareBattle(){
     const {missing,stride}=blockers(data.rig,data.labels)
     if(missing.length||stride)return giveUp('관절을 자동으로 정하지 못했습니다. 관절 검토에서 고쳐 주세요.')
     stop()
-    rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture}
+    rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture,angles:data.angles}
     $('toBattle').hidden=false
     text('battleNote','')
     restorePanel('done')

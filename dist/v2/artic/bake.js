@@ -2,6 +2,7 @@
 // 여러 장을 섞으면 작은 정렬 오차가 겹친 상으로 보이므로, 사진이 바뀌는 경계의 삼각형에서만 섞는다.
 import {seamlessLabels} from './labels.js'
 import {levels} from './level.js'
+import {sight,sheet,facing} from './angles.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const neutral=[103,106,111]
@@ -234,7 +235,7 @@ function place(list,plain,scale,limit){
   return height>limit?null:{boxes,base,height:Math.max(cellSize,height)}
 }
 
-export function bake(packed,views,{limit=4096}={}){
+export function bake(packed,views,{limit=4096,angles=false}={}){
   const count=packed.length/24
   if(!count||!Number.isInteger(count)||!views.length||!(limit>=64))throw Error('사진 배열과 메시 형식을 확인하세요.')
   for(const {photo,mask,width,height} of views)
@@ -403,5 +404,6 @@ export function bake(packed,views,{limit=4096}={}){
   })
   for(let i=3;i<pixels.length;i+=4)pixels[i]=255
   return {packed:out,data:pixels,width,height,
+    ...angles&&{angles:{sight:sight(mesh,cams),...sheet(cams,limit),...facing(points,cams)}},
     stats:{vertices:nodes,photo:count-hidden,mirrored,inferred:hidden-mirrored,unresolved,pieces:list.length,scale}}
 }

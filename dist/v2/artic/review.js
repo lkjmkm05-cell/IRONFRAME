@@ -61,7 +61,7 @@ export async function review(data){
     const s=data.metrics.seams
     text('metric','기존 경계 '+s.edges.toLocaleString()+'곳의 평균 RGB 차이  '+s.before.toFixed(2)+' → '+s.after.toFixed(2)+'  (0–255)')
   }else document.querySelector('[data-tab=photo]').hidden=true
-  const {packed,rig,labels,image,texture}=await load(data)
+  const {packed,rig,labels,image,texture,angles}=await load(data)
   const edits=journal(rig.pins),keys=rig.keys,height=rig.height
   const overlay=$('overlay'),ctx=overlay.getContext('2d')
   const renderer=new T.WebGLRenderer({canvas:$('webgl'),alpha:true,antialias:true})
@@ -232,7 +232,7 @@ export async function review(data){
   $('brush').onchange=()=>{selectPart(+$('brush').value);refresh(false)}
   $('pick').onclick=()=>{pick=!pick;active($('pick'),pick)}
   $('radius').oninput=e=>text('px',e.target.value+' px')
-  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture,manual:new Set(edits.overrides.keys())})
+  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture,angles,manual:new Set(edits.overrides.keys())})
   $('undo').onclick=()=>{edits.undo();refresh()}
   $('reset').onclick=()=>{edits.reset();resetView();refresh()}
   const pointer=e=>{const r=overlay.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}

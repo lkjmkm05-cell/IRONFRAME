@@ -37,15 +37,17 @@ function color(v){
   return v.color=v.rim.reduce((c,a)=>c.add(color(a)),new T.Color(0)).multiplyScalar(1/v.rim.length)
 }
 
-export function jointMeshes(packed,labels,rig,image,paint,manual){
+export function jointMeshes(packed,labels,rig,image,paint,manual,sight){
   const parts=cutParts(packed,labels,rig,manual)
   rimColors(parts,image)
   const pieces=[],extras=[]
   let fill
-  for(const {id,position,normal,uv,cap} of parts){
+  for(const {id,position,normal,uv,face,cap} of parts){
     const g=new T.BufferGeometry()
     for(const [name,arr] of Object.entries({position,normal,uv}))
       g.setAttribute(name,new T.BufferAttribute(arr,name==='uv'?2:3))
+    // 잘린 조각도 원래 면이 보였던 사진을 물려받는다.
+    if(sight)g.setAttribute('sight',new T.BufferAttribute(Float32Array.from(face,f=>sight[f]),1))
     pieces.push({id,mesh:new T.Mesh(g,paint)})
     if(!cap.length)continue
     const end=new T.BufferGeometry(),xyz=[],rgb=[]

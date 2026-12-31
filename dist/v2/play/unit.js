@@ -4,6 +4,7 @@ import {partition} from '../rig-trial/partition.js'
 import {finishKnees} from './knees.js'
 import {pose as combatPose} from './pose.js'
 import {bodyHeight} from './match.js'
+import {openAngles,applyAngles} from '../artic/gaze.js'
 
 function decode(bytes){
   const raw=atob(bytes),arr=new Uint8Array(raw.length)
@@ -12,7 +13,7 @@ function decode(bytes){
 }
 // 사진 조각으로 묶인 새 텍스처는 작게 보일 때 반짝이지 않도록 축소본을 쓴다.
 // 저장한 기체 파일은 삼각형마다 떨어진 칸을 쓰므로 축소본을 만들면 색이 섞인다.
-function painted(image,pieces){
+function painted(image,pieces,angles){
   const tex=new T.Texture(image)
   tex.colorSpace=T.SRGBColorSpace;tex.flipY=false;tex.generateMipmaps=pieces
   tex.magFilter=T.LinearFilter;tex.minFilter=pieces?T.LinearMipmapLinearFilter:T.LinearFilter;tex.anisotropy=pieces?4:1;tex.needsUpdate=true
@@ -23,7 +24,10 @@ function painted(image,pieces){
     s.vertexShader=s.vertexShader.replace('#include <uv_pars_vertex>',atEdge(T.ShaderChunk.uv_pars_vertex))
     s.fragmentShader=s.fragmentShader.replace('#include <uv_pars_fragment>',atEdge(T.ShaderChunk.uv_pars_fragment))
       .replace('#include <opaque_fragment>','if(!gl_FrontFacing) outgoingLight=vec3(.037,.046,.054);\n#include <opaque_fragment>')
+    if(angles)applyAngles(s,angles)
   }
+  // disposeBody가 material.map만 지우므로 사진 모음도 함께 지운다.
+  if(angles)mat.addEventListener('dispose',()=>angles.texture.dispose())
   return mat
 }
 async function unpack({map,mesh,atlas}){
@@ -39,8 +43,10 @@ export async function unit(data,pose=combatPose){
   img.src=src
   try{await img.decode()}finally{if(data.packed)URL.revokeObjectURL(src)}
   if(data.packed){
-    const paint=painted(img,true)
-    const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual)
+    // 방향별 사진을 열지 못해도 구운 색으로 전투한다.
+    const angles=data.angles?.sight.length===labels.length?await openAngles(data.angles).catch(()=>null):null
+    const paint=painted(img,true,angles)
+    const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual,angles?.sight)
     return articulatedUnit(rig,pieces.concat(extras),pose)
   }
   // 저장 기체는 작성자가 정한 삼각형과 전용 무릎 덮개를 그대로 사용한다.

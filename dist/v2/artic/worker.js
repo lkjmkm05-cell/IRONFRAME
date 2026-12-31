@@ -8,7 +8,7 @@ import {edgeStats} from './seams.js'
 // gzipped triangle stream. Even cached geometry is fitted from scratch.
 onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
   try{
-    let packed,texture,metrics
+    let packed,texture,metrics,angles
     if(mesh){
       const stream=mesh.stream().pipeThrough(new DecompressionStream('gzip'))
       packed=new Float32Array(await new Response(stream).arrayBuffer())
@@ -21,15 +21,19 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
       const views=[]
       for(const [i,image] of images.entries())
         views.push({...scores[i],...image,front:(scores[i].slot??i+1)===1,photo:image.photo??await openPhoto(image.file,image)})
-      const after=bake(packed,views)
+      const after=bake(packed,views,{angles:true})
       metrics={seams:edgeStats(before,after),stats:after.stats}
       packed=after.packed
       const canvas=new OffscreenCanvas(after.width,after.height)
       canvas.getContext('2d').putImageData(new ImageData(after.data,after.width),0,0)
       texture=await canvas.convertToBlob({type:'image/jpeg',quality:.95})
+      const {data,width,height,...rest}=after.angles
+      const board=new OffscreenCanvas(width,height)
+      board.getContext('2d').putImageData(new ImageData(data,width),0,0)
+      angles={...rest,image:await board.convertToBlob({type:'image/jpeg',quality:.92})}
     }
     const {rig,labels}=fit(packed)
     rig.stride=safeStride(rig)
-    postMessage({packed,texture,metrics,rig,labels},[packed.buffer,labels.buffer])
+    postMessage({packed,texture,metrics,rig,labels,angles},[packed.buffer,labels.buffer])
   }catch(error){postMessage({error:error.message})}
 }

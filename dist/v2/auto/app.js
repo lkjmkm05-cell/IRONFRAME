@@ -109,6 +109,7 @@ function start(){
   text('stage','사진 읽는 중')
   restorePanel('running')
   $('toBattle').hidden=true
+  const files=photos.slice()
   worker=new Worker(new URL('../auto9/worker.js',import.meta.url),{type:'module'})
   worker.onerror=e=>fail(e.message||'브라우저에서 복원 작업을 시작할 수 없습니다.')
   worker.onmessage=({data})=>{
@@ -121,11 +122,11 @@ function start(){
     if(data.error)return fail(data.error,data.images)
     stop()
     const {images,...rest}=data
-    result=rest
+    result={...rest,photos:images.map(({mask,width,height},i)=>({file:files[i],mask,width,height}))}
     showResult(images)
     prepareBattle()
   }
-  worker.postMessage({files:photos})
+  worker.postMessage({files})
 }
 // 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
 function prepareBattle(){
@@ -152,7 +153,7 @@ function prepareBattle(){
     restorePanel('done')
     fight(rigged)
   }
-  run.postMessage({arrays:result.arrays,atlas:result.atlas,summary:result.summary})
+  run.postMessage(result)
 }
 function fight(data){
   battleData=data

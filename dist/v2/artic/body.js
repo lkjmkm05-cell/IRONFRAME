@@ -2,10 +2,10 @@ import * as T from '../../t.js'
 import {finishKnees} from '../play/knees.js'
 import {pose} from './motion.js'
 
-function material(image){
+function material(image,mips){
   const tex=new T.Texture(image)
-  tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false
-  tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
+  tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=mips
+  tex.magFilter=T.LinearFilter;tex.minFilter=mips?T.LinearMipmapLinearFilter:T.LinearFilter;tex.anisotropy=mips?4:1;tex.needsUpdate=true
   const mat=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide})
   const centroid=src=>src.replace('varying vec2 vMapUv;', 'centroid varying vec2 vMapUv;')
   mat.onBeforeCompile=s=>{
@@ -15,9 +15,9 @@ function material(image){
   }
   return mat
 }
-export function body(scene,packed,rig,image){
+export function body(scene,packed,rig,image,mips=false){
   const n=packed.length/8,keys=rig.keys
-  const photo=material(image),map=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  const photo=material(image,mips),map=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   const fill=new T.MeshStandardMaterial({color:0x677986,roughness:.7,metalness:.1})
   const palette=keys.map((k,i)=>new T.Color().setHSL((i*.618034)%1,.66,.53))
   const geometry=new T.BufferGeometry()

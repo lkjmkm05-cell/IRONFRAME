@@ -69,7 +69,7 @@ export async function review(data){
   const light=new T.DirectionalLight(0xffffff,1.9)
   light.position.set(-2,4,3)
   scene.add(light,new T.HemisphereLight(0xdcefff,0x738598,1.8))
-  const unit=body(scene,packed,rig,image)
+  const unit=body(scene,packed,rig,image,!!texture)
   const brush=surfaceBrush(renderer,unit.bind.geometry)
   const center=new T.Vector3(0,rig.ground+height/2,0)
   const grid=new T.GridHelper(height*6,48,0x568297,0x4b6676)

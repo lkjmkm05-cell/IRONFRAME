@@ -9,10 +9,12 @@ function decode(bytes){
   for(let i=0;i<arr.length;i++)arr[i]=raw.charCodeAt(i)
   return arr
 }
-function painted(image){
+// 사진 조각으로 묶인 새 텍스처는 작게 보일 때 반짝이지 않도록 축소본을 쓴다.
+// 저장한 기체 파일은 삼각형마다 떨어진 칸을 쓰므로 축소본을 만들면 색이 섞인다.
+function painted(image,pieces){
   const tex=new T.Texture(image)
-  tex.colorSpace=T.SRGBColorSpace;tex.flipY=false;tex.generateMipmaps=false
-  tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
+  tex.colorSpace=T.SRGBColorSpace;tex.flipY=false;tex.generateMipmaps=pieces
+  tex.magFilter=T.LinearFilter;tex.minFilter=pieces?T.LinearMipmapLinearFilter:T.LinearFilter;tex.anisotropy=pieces?4:1;tex.needsUpdate=true
   const mat=new T.MeshBasicMaterial({map:tex,side:T.DoubleSide})
   // Use a covered UV sample for the MSAA edges of small triangle tiles.
   const atEdge=s=>s.replace('varying vec2 vMapUv;', 'centroid varying vec2 vMapUv;')
@@ -38,7 +40,7 @@ export async function unit(data,pose=combatPose){
   const parts=partition(packed,labels,rig.keys)
   const shells=finishKnees(parts,rig,img)
   if(shells.length!==2)throw Error('양 무릎의 절단 경계가 필요합니다.')
-  const paint=painted(img)
+  const paint=painted(img,!!data.packed)
   const joint=new T.MeshStandardMaterial({color:0x46525c,roughness:.82,metalness:.14})
   const pieces=[]
   for(const {id,position,normal,uv} of parts){

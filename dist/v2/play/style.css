@@ -143,3 +143,14 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
   #fit-parts{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
   #review .row button{font-size:13px}
 }
+#shape-parts{display:flex;flex-wrap:wrap;gap:4px 9px;font-size:12px;margin:5px 0;color:#c0dce9}
+#shape-options{display:flex;gap:6px}
+#shape-options button{min-height:30px;margin:0;padding:3px 9px;font-size:13px}
+#shape-options button[aria-pressed=true]{color:var(--ink);background:var(--mint)}
+#shape-status{margin:4px 0;color:var(--mint)}
+@media(max-height:450px) and (min-aspect-ratio:1/1){
+  #review .fit-panel{padding:8px 10px;width:min(54vw,445px)}
+  #review .review-title{margin-bottom:3px}
+  #fit-parts div{font-size:12px;padding:3px 0}
+  #review .row{margin-top:4px}
+}

@@ -52,6 +52,12 @@
       </div>
       <p id="color-status" role="status"></p>
       <label id="brightness-row" hidden>색 밝기<input type="range" id="brightness" min="-1" max="2" step="0.1" value="0"></label>
+      <div id="shape-parts" aria-label="부품 모양 상태"></div>
+      <div id="shape-options" role="group" aria-label="기체 모양 선택" hidden>
+        <button id="photo-shape" aria-pressed="true">사진 모양</button>
+        <button id="base-shape" aria-pressed="false">기본 모양</button>
+      </div>
+      <p id="shape-status" role="status"></p>
       <p id="fit-status" role="status"></p>
       <p id="fit-cause"></p>
       <dl id="fit-parts"></dl>

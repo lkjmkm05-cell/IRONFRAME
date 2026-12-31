@@ -1,5 +1,6 @@
 import {slots,place} from '../auto/session.js'
 import {dimensions,keys} from '../fit/shape.js'
+import {shapeLabels,shapeState,shapeStatus} from '../fit/shape-parts.js'
 import {status,fallback,colorStatus} from '../fit/result.js'
 
 const $=id=>document.getElementById(id)
@@ -50,6 +51,24 @@ export function photoFlow({show,choose,preview,play}){
     const paint=preview(result)
     $('color-status').textContent=colorStatus(paint)
     $('color-options').hidden=!paint.count
+    const shapeOptions=$('shape-options')
+    shapeOptions.hidden=!Object.entries(result.shapes??{}).some(([key,shape])=>
+      shape.state==='사진 모양'||key!=='weapon'&&shape.state==='없음')
+    function chooseShape(photo){
+      paint.selectShape(photo)
+      $('photo-shape').setAttribute('aria-pressed',String(photo))
+      $('base-shape').setAttribute('aria-pressed',String(!photo))
+      $('shape-status').textContent=shapeStatus(result.shapes,photo)
+      const states=shapeState(result.shapes,photo)
+      $('shape-parts').replaceChildren(...Object.entries(shapeLabels).map(([key,label])=>{
+        const badge=document.createElement('span')
+        badge.textContent=label+' · '+states[key]
+        return badge
+      }))
+    }
+    $('photo-shape').onclick=()=>chooseShape(true)
+    $('base-shape').onclick=()=>chooseShape(false)
+    chooseShape(true)
     const brightness=$('brightness')
     brightness.value=0
     function chooseColor(photo){

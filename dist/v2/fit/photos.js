@@ -5,6 +5,7 @@ import {reverse} from '../auto/session.js'
 import {estimateRatios} from './fit.js'
 import {completeForeground} from './foreground.js'
 import {photoColors} from './color.js'
+import {findShapes} from './part-shapes.js'
 import {fallback} from './result.js'
 
 function align(views,exclude,progress){
@@ -43,6 +44,17 @@ export function withColors(result,estimate,progress){
   }
 }
 
+export function withShapes(result,estimate,progress,recover=findShapes){
+  if(result.cause)return result
+  try{
+    const projection=estimate.projection(result.values)
+    if(!projection.images.every(view=>view.rgba))return result
+    return {...result,shapes:recover(projection,result.values,progress)}
+  }catch{
+    return result
+  }
+}
+
 export function fitViews(input,progress){
   try{
     if(input.length!==9)return fallback('정면부터 8장과 윗면 1장이 필요합니다.')
@@ -67,7 +79,7 @@ export function fitViews(input,progress){
       const bad=estimate.perView.flatMap((score,i)=>score<.5?[i]:[])
       if(!suspects.length&&!bad.length){
         const ratios=estimate.finish(x=>progress?.('비율 맞춤',x))
-        const result=withColors(ratios,estimate,progress)
+        const result=withShapes(withColors(ratios,estimate,progress),estimate,progress)
         if(exclude>=0){
           const note=(exclude+1)+'번 사진을 제외했습니다. 촬영 각도와 배경을 확인하세요.'
           result.cause=[note,result.cause].filter(Boolean).join(' ')

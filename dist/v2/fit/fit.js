@@ -229,7 +229,7 @@ export function estimateRatios(images){
   // 한 장씩 제외한 재측정은 색에 사용하지 않는다. 원본 화소와 보정된 카메라를 다시 짝짓는다.
   function projection(values){
     return {
-      parts,matrices:transforms(rig.pins,{...fit,...values}),
+      rig,parts,matrices:transforms(rig.pins,{...fit,...values}),
       images:images.map((image,i)=>({...image,matrix:views[i].matrix}))
     }
   }

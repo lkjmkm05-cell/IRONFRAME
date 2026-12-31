@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Vector3} from '../dist/t.js'
+import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
+import {transforms} from '../dist/v2/fit/fit.js'
+import {sceneFor,headShape} from '../dist/v2/fit/part-shapes.js'
+import {withShapes} from '../dist/v2/fit/photos.js'
+import {installShapes,shapeStatus,shapeState} from '../dist/v2/fit/shape-parts.js'
+import {shapedRobot} from '../dist/v2/fit/shape.js'
+import {paintRobot} from '../dist/v2/fit/paint.js'
+import {baseUnit} from '../dist/v2/play/unit.js'
+import {exact,measure} from './fit/part-fixture.js'
+
+export function reference(index){
+  const {robot,views}=exact(index,false)
+  const {rig}=createBaseRobotRig(),values=robot.truth
+  const matrices=transforms(rig.pins,{...values,scale:1,pitch:0,yaw:0,roll:0,x:0,y:0,z:0})
+  return {robot,values,scene:sceneFor({rig,matrices,images:views},values)}
+}
+
+test('기본 머리를 유지하고 뿔이 있는 머리만 관절에 연결한다',()=>{
+  assert.equal(reference(0).scene.images.length,9)
+  assert.equal(headShape(reference(0).scene).positions,undefined)
+  const {scene,robot,values}=reference(1)
+  const head=headShape(scene)
+  assert.ok(head.positions,head.reason)
+  assert.ok(head.indices.length<=7800)
+  const shapes={head:{...head,state:'사진 모양'}}
+  const held=measure(robot,1,values,shapes,'head')
+  assert.ok(held.iou>.80&&held.iou>held.base,JSON.stringify(held))
+  const model=shapedRobot(values)
+  shapes.head.colors={'shape-head:0':{hex:0x913829}}
+  const shape=installShapes(model.parts,shapes)
+  const paint=paintRobot(model.parts,shape.colors)
+  const added=model.parts.head.children.find(m=>m.userData.plate==='shape-head:0')
+  const neck=model.parts.head.children.find(m=>m.name==='neck')
+  const actor=baseUnit(model)
+  const origin=new Vector3()
+  actor.apply('idle',0)
+  added.getWorldPosition(origin)
+  actor.apply('idle',.25)
+  assert.ok(origin.distanceTo(added.getWorldPosition(new Vector3()))>0)
+  assert.equal(added.parent,neck.parent)
+  assert.ok(neck.visible)
+  shape.select(false);paint.select(true,1);shape.select(true)
+  assert.ok(added.visible)
+  assert.notEqual(added.material.color.getHex(),0x913829)
+  paint.select(false)
+  assert.equal(added.material.color.getHex(),0xc8d6d8)
+})
+
+test('한쪽에 달린 안테나를 반대로 복제하지 않는다',()=>{
+  const {scene}=reference(2)
+  const head=headShape(scene)
+  assert.ok(head.positions,head.reason)
+  const tips=[]
+  for(let i=0;i<head.positions.length;i+=3)if(head.positions[i+1]>.38)tips.push(head.positions[i])
+  assert.ok(tips.length>5)
+  assert.ok(tips.every(x=>x>0))
+})
+
+test('모양 계산 실패나 기존 검사 실패에서도 비율과 판 색을 보존한다',()=>{
+  const result={values:{head:1.1},colors:{'head:0':{hex:0x213456}}}
+  const estimate={projection:()=>({images:[{rgba:[]} ]})}
+  assert.equal(withShapes(result,estimate,null,()=>{throw Error()}),result)
+  const failed={...result,cause:'촬영 방향 검사 실패'}
+  assert.equal(withShapes(failed,estimate,null,()=>({})),failed)
+  assert.equal(withShapes(result,estimate,null,()=>({head:{state:'기본'}})).colors,result.colors)
+})
+
+test('실제로 선택한 부품 상태와 한국어 조사를 표시한다',()=>{
+  const shapes={head:{state:'사진 모양'},pack:{state:'사진 모양'},wing:{state:'없음'}}
+  assert.equal(shapeStatus(shapes,true),'머리와 백팩을 사진 모양으로 바꿨습니다. 날개를 숨겼습니다. 무기는 확인하지 못해 달지 않았습니다.')
+  assert.equal(shapeState(shapes,false).head,'기본')
+  assert.equal(shapeState(shapes,false).wing,'기본')
+})

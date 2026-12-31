@@ -1,6 +1,7 @@
 import {baseUnit,unit} from './unit.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
 import {photoFlow} from './fit.js'
+import {installShapes} from '../fit/shape-parts.js'
 import {paintRobot} from '../fit/paint.js'
 import {shapedRobot} from '../fit/shape.js'
 import {field} from './view.js'
@@ -222,13 +223,14 @@ if(embedded){
   const edit=photoFlow({show,choose,play,preview(result){
     const fitted=Object.keys(result.reasons).length<Object.keys(result.values).length
     const model=fitted?shapedRobot(result.values):createBaseRobotRig()
-    const paint=paintRobot(model.parts,result.colors)
+    const shape=installShapes(model.parts,result.shapes)
+    const paint=paintRobot(model.parts,{...result.colors,...shape.colors})
     $('origin').textContent=fitted||paint.count?'사진 맞춤 기체':'기본 기체'
     $('rework').hidden=false
     $('rework').textContent='사진 바꾸기'
     $('rework').onclick=edit
     display(baseUnit(model),'review')
-    return paint
+    return {...paint,selectShape:shape.select}
   }})
   choose()
 }

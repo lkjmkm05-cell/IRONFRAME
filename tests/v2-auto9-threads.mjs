@@ -29,3 +29,9 @@ test('격리되지 않았거나 워커를 열지 못하면 코어 하나로 돌�
   assert.equal(await threads({isolated:true,cores:8,open:async()=>{throw Error('차단')}}),1)
   assert.equal(await threads({isolated:true,cores:8,open:()=>new Promise(()=>{}),limit:20}),1)
 })
+test('휴대폰에서 첫 워커가 몇 초 늦게 열려도 여러 코어를 쓴다',async()=>{
+  const source=await readFile(new URL('../dist/v2/auto9/threads.js',import.meta.url),'utf8')
+  assert.ok(Number(source.match(/limit=(\d+)/)[1])>=10000)
+  assert.match(source,/ping\.js\?v=2'/)
+  assert.equal(await threads({isolated:true,cores:8,open:()=>new Promise(done=>setTimeout(done,2500,true))}),4)
+})

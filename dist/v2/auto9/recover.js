@@ -126,7 +126,7 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false,ski
   if(detailed)try{
     const start=performance.now(),{masks,engine,ask,close}=await segment(views,progress,true)
     views.forEach((v,i)=>v.mask=masks[i])
-    return finish({ask,close,cutout:engine+' '+Math.round((performance.now()-start)/1000)+'초'})
+    return finish({ask,close,engine,cutting:Math.round((performance.now()-start)/1000)})
   }catch(error){
     if(error.issues)throw error
     // 추론이 특정 사진에서 중단되면 다른 사진의 마스크까지 포기하지 않는다.
@@ -178,12 +178,13 @@ async function compact(){
 }
 
 export async function restoreNine(files,{progress,skip}={}){
-  const {views,fallback,reduced,cutout,issue,recut,ask,close}=await prepareNine(files,{progress,detailed:true,skip})
-  let result,recovered=[]
+  const {views,fallback,reduced,engine,cutting,issue,recut,ask,close}=await prepareNine(files,{progress,detailed:true,skip})
+  let result,recovered=[],seconds
   // Keep the masks with the error so the host can show which photo to retake.
   try{
     let matched
     if(ask){
+      const start=performance.now()
       const exclude=issue?issue.slot-1:-1
       matched=align(views,exclude,progress)
       // 되살리다 실패해도 처음 분리한 결과로 계속 만든다.
@@ -194,6 +195,7 @@ export async function restoreNine(files,{progress,skip}={}){
         recovered=found.recovered
       }catch(error){console.warn('지워진 부품을 다시 확인하지 못했습니다.',error)}
       finally{await close()}
+      seconds=Math.round((performance.now()-start)/1000)
     }
     result=reconstruct(views,{progress,issue,recut,matched,keepParts:true})
   }catch(error){
@@ -203,7 +205,7 @@ export async function restoreNine(files,{progress,skip}={}){
   }
   if(fallback)result.summary.warnings.unshift(fallback)
   if(reduced)result.summary.warnings.unshift(reduced)
-  result.summary.cutout=cutout
+  if(engine)result.summary.cutout=engine()+' '+cutting+'초 · 빠진 부품 확인 '+seconds+'초'
   result.summary.recovered=recovered
   if(recovered.length)result.summary.warnings.push([...new Set(recovered.map(r=>r.slot))].sort().join('·')+
     '번 사진에서 배경으로 지워졌던 부품을 다른 사진과 비교해 되살렸습니다.')

@@ -409,10 +409,12 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
   })
   for(let i=3;i<pixels.length;i+=4)pixels[i]=255
   // 방향별 사진과, 이웃한 사진으로 넘어갈 때 무늬가 옮겨 갈 자리.
+  let faceBoard
   const around=()=>{
-    const bits=sight(mesh,cams),{inside,...board}=sheet(cams,limit),view=facing(points,cams)
+    const bits=sight(mesh,cams),{inside,places,scale,...board}=sheet(cams,limit),view=facing(points,cams)
+    faceBoard={...board,places,scale}
     return {sight:bits,...board,...view,glide:glide(mesh,bits,{...board,inside},view,cams.map(c=>c.confidence>0))}
   }
-  return {packed:out,data:pixels,width,height,...angles&&{angles:around()},
+  return {packed:out,data:pixels,width,height,...angles&&{angles:around(),board:faceBoard,cams},
     stats:{vertices:nodes,photo:count-hidden,mirrored,inferred:hidden-mirrored,unresolved,pieces:list.length,scale}}
 }

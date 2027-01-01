@@ -37,10 +37,14 @@ function look({angles:{matrices,data,width,height}},l,[x,y,z]){
 const quarters=(x,y)=>[x<.5?220:40,y<.5?200:30,90]
 
 test('방향별 사진은 요청할 때만 만들고 구운 색은 그대로 둔다',()=>{
-  const packed=pack(sheet()),v=[view(quarters)],{angles,...rest}=bake(packed,v,{limit:512,angles:true})
+  const packed=pack(sheet()),v=[view(quarters)],{angles,board,cams,...rest}=bake(packed,v,{limit:512,angles:true})
   assert.deepEqual(rest,bake(packed,v,{limit:512}))
   assert.equal(angles.sight.length,packed.length/24)
   assert.deepEqual(angles.toward,[[0,0,1]])
+  // 얼굴 칸은 사진의 좌표로 만든다. 그 좌표가 행렬과 같은 모음 자리를 가리켜야 한다.
+  const [ku,kv,bu,bv]=board.places[0],m=angles.matrices[0],p=[.3,-.2,0],row=r=>m[r]*p[0]+m[r+4]*p[1]+m[r+8]*p[2]+m[r+12]
+  assert.ok(Math.abs((.5+p[0]/2)*cams[0].width*ku+bu-row(0)/row(3))<1e-6)
+  assert.ok(Math.abs((.5-p[1]/2)*cams[0].height*kv+bv-row(1)/row(3))<1e-6)
 })
 test('기체의 점은 사진 모음에서 자기 사진의 같은 자리를 읽는다',()=>{
   const out=bake(pack(sheet()),[view(quarters),view((x,y)=>[10,x<.5?90:240,20]),view(()=>[70,70,70],{from:-1})],{limit:512,angles:true})

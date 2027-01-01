@@ -71,6 +71,8 @@ export function sheet(cams,limit=4096){
   for(let i=3;i<data.length;i+=4)data[i]=255
   // 기체가 실제로 찍힌 픽셀. 덮어 칠한 배경은 뺀다.
   const inside=new Uint8Array(width*height)
+  // 사진의 좌표를 모음 안의 좌표로 보내는 [가로 배율, 세로 배율, 가로 자리, 세로 자리]. 얼굴 칸을 겹칠 때 쓴다.
+  const places=[]
   const matrices=cams.map((c,l)=>{
     const {photo:p,mask,room,width:w,height:h,matrix:m}=c,box=boxes[l],gain=c.gain??[1,1,1]
     const cell=new Uint8ClampedArray(4*cw*ch),filled=new Uint8Array(cw*ch)
@@ -92,6 +94,7 @@ export function sheet(cams,limit=4096){
     }
     // 화면 좌표 = 투영/w. u와 v는 w를 곱한 채로 두고 셰이더에서 나눈다.
     const ku=scale/width,kv=scale/height,bu=(x0+gutter)/width-box.x*ku,bv=(y0+gutter)/height-box.y*kv
+    places.push([ku,kv,bu,bv])
     const out=new Array(16).fill(0)
     for(let i=0;i<16;i+=4){
       const W=m[i+3]
@@ -101,7 +104,7 @@ export function sheet(cams,limit=4096){
     }
     return out
   })
-  return {data,width,height,matrices,inside}
+  return {data,width,height,matrices,inside,places,scale}
 }
 export function facing(points,cams){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]

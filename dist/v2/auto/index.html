@@ -33,6 +33,14 @@
   <label id="empty-slot" hidden>빠진 사진 <select id="gap"></select></label>
   <p id="advice" role="status"></p>
   <div id="slots"></div>
+  <section id="closeup" aria-labelledby="closeup-title">
+    <label id="faceSlot"><span>얼굴 사진 넣기</span><input type="file" id="face" accept="image/*"></label>
+    <div>
+      <h2 id="closeup-title">얼굴 가까이 1장 <small>넣지 않아도 됩니다</small></h2>
+      <p>넣으면 로봇 얼굴이 더 또렷해집니다. 1번 사진과 같은 자세, 같은 방향에서 얼굴이 화면 절반 넘게 차도록 찍으세요. 너무 가까워 흐리면 조금 떨어져 2배로 확대하세요.</p>
+      <button id="faceClear" hidden>얼굴 사진 빼기</button>
+    </div>
+  </section>
   <input type="file" id="single" accept="image/*" hidden>
   <details>
     <summary>촬영 방법</summary>

@@ -1,15 +1,16 @@
 import {walkable} from './stride.js'
 import {fit} from './fit.js'
 import {doubts} from './doubt.js'
+import {faces} from './faces.js'
 import {bake} from './bake.js'
 import {openPhoto,fromAtlas} from './photos.js'
 import {edgeStats} from './seams.js'
 
 // Accept either the auto9 worker's full result or a previously baked,
 // gzipped triangle stream. Even cached geometry is fitted from scratch.
-onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
+onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
   try{
-    let packed,texture,metrics,angles
+    let packed,texture,metrics,angles,details
     if(mesh){
       const stream=mesh.stream().pipeThrough(new DecompressionStream('gzip'))
       packed=new Float32Array(await new Response(stream).arrayBuffer())
@@ -28,6 +29,7 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
       const canvas=new OffscreenCanvas(after.width,after.height)
       canvas.getContext('2d').putImageData(new ImageData(after.data,after.width),0,0)
       texture=await canvas.convertToBlob({type:'image/jpeg',quality:.95})
+      details={views:after.cams.map((c,i)=>({...c,slot:scores[i].slot??i+1})),board:after.board,files:images.map(v=>v.file),close:face}
       const {data,width,height,...rest}=after.angles
       const board=new OffscreenCanvas(width,height)
       board.getContext('2d').putImageData(new ImageData(data,width),0,0)
@@ -35,6 +37,17 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
     }
     const {rig,labels}=fit(packed)
     Object.assign(rig,walkable(rig))
-    postMessage({packed,texture,metrics,rig,labels,angles,doubts:doubts(packed,rig)},[packed.buffer,labels.buffer])
+    // 얼굴을 더 또렷하게 하지 못해도 로봇은 그대로 만든다.
+    let match=null
+    if(details)try{
+      const made=await faces({packed,labels,rig,...details})
+      match=made?.match??null
+      if(made?.tiles.length){
+        const {data,width,height,tiles}=made,board=new OffscreenCanvas(width,height)
+        board.getContext('2d').putImageData(new ImageData(data,width),0,0)
+        angles.face={tiles,image:await board.convertToBlob({type:'image/jpeg',quality:.92})}
+      }
+    }catch{match=face?0:null}
+    postMessage({packed,texture,metrics,rig,labels,angles,face:match,doubts:doubts(packed,rig)},[packed.buffer,labels.buffer])
   }catch(error){postMessage({error:error.message})}
 }

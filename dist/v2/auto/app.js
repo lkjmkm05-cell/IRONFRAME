@@ -13,6 +13,8 @@ const text=(id,v)=>$(id).textContent=v
 const labels={'빠진 부품':'지워진 부품 확인 중','순서 검사':'사진 순서 비교 중','모델':'배경 분리 AI 받는 중','누끼':'배경 분리 중','정렬':'촬영 위치 계산 중','정렬 검사':'촬영 위치 확인 중','재정렬':'촬영 위치 다시 맞추는 중',
   '윤곽 교차':'입체 형상 만드는 중','메시':'표면 다듬는 중','색상 투영':'사진 색 입히는 중'}
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
+// 얼굴을 가까이서 찍은 사진. 없어도 된다.
+let face=null,faceUrl=''
 let worker,result,progress=0,battleData,rigged
 const frames={},checks=inspections(),equipment=loadout()
 const garage=hangar()
@@ -103,7 +105,7 @@ function refresh(){
   text('ready',count+' / 9장')
   $('start').disabled=count<8||pending()
   $('reverse').disabled=count<8
-  $('clear').disabled=!count
+  $('clear').disabled=!count&&!face
 }
 function setPhotos(next,note=''){
   stop()
@@ -155,7 +157,27 @@ function add(input,at){
 $('batch').onchange=e=>add(e.target,-1)
 $('single').onchange=e=>add(e.target,target)
 $('reverse').onclick=()=>setPhotos(reverse(photos),'2번부터 8번까지 순서를 뒤집었습니다.')
-$('clear').onclick=()=>setPhotos(Array(9).fill(null))
+$('clear').onclick=()=>{setFace(null);setPhotos(Array(9).fill(null))}
+// 얼굴 사진을 바꾸면 만들어 둔 결과는 옛 얼굴이므로 다른 사진을 바꿀 때처럼 비운다.
+function setFace(file){
+  if(faceUrl)URL.revokeObjectURL(faceUrl)
+  face=file;faceUrl=''
+  const slot=$('faceSlot'),caption=slot.querySelector('span')
+  slot.querySelector('img')?.remove()
+  slot.classList.toggle('filled',!!file)
+  caption.textContent=file?'얼굴 사진 바꾸기':'얼굴 사진 넣기'
+  $('faceClear').hidden=!file
+  if(!file)return
+  const image=new Image()
+  image.alt='';image.src=faceUrl=URL.createObjectURL(file)
+  slot.prepend(image)
+}
+$('face').onchange=e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(file){setFace(file);setPhotos(photos)}
+}
+$('faceClear').onclick=()=>{setFace(null);setPhotos(photos)}
 
 function restorePanel(name){
   for(const id of ['running','failed','done'])$(id).hidden=id!==name
@@ -218,7 +240,7 @@ function start(){
     if(correction)setPhotos(reorder(files,order),correction)
     diagnosis=issue?[issue]:[]
     refresh()
-    result={...rest,photos:originals(photos,images)}
+    result={...rest,photos:originals(photos,images),face}
     showResult(images)
     prepareBattle(portrait(images[0]))
   }
@@ -248,6 +270,8 @@ function prepareBattle(thumb){
     rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture,angles:data.angles}
     $('toGear').hidden=$('toBattle').hidden=false
     text('battleNote','')
+    // 얼굴 사진은 맞지 않아도 로봇을 만드는 데 지장이 없다.
+    if(source.face&&!(data.face>0))text('outcome',[$('outcome').textContent,unmatched].filter(Boolean).join(' '))
     await keep(thumb)
     if(result!==source)return
     restorePanel('done')
@@ -257,6 +281,7 @@ function prepareBattle(thumb){
   }
   try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
 }
+const unmatched='얼굴 사진이 1번 사진과 맞지 않아 쓰지 않았습니다. 같은 자세와 같은 방향에서 다시 찍어 보세요.'
 // 저장이 안 되거나 오래 걸려도 전투는 시작한다.
 async function keep(thumb){
   const body=rigged,source=result

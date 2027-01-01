@@ -102,7 +102,7 @@ export function editor(actor,{done,changed,labels}){
     stop()
     const version=revision,key=slot(),type=kind.value
     try{
-      job=new Worker(new URL('./worker.js?v=4',import.meta.url),{type:'module'})
+      job=new Worker(new URL('./worker.js?v=5',import.meta.url),{type:'module'})
       $('gear-cancel').hidden=false;$('gear-build').disabled=true
       note.textContent='사진 읽는 중'
       job.onerror=job.onmessageerror=()=>{if(version===revision)fail('무기 작업이 중단되었습니다. 격납고로 돌아가거나 다시 시도하세요.')}
@@ -111,7 +111,8 @@ export function editor(actor,{done,changed,labels}){
         if(data.progress){note.textContent=data.progress;return}
         if(data.error)return fail(data.error)
         try{
-          const {note:remark,...result}=data.result,item={...result,adjust:settings(type)}
+          const {note:remark,hold,...result}=data.result,item={...result,adjust:settings(type)}
+          if(hold){const {grips,...spot}=hold;item.grips=grips;Object.assign(item.adjust,spot)}
           if(!await install(key,item,version))return
           changed({slot:key,item})
           clearFiles();note.textContent=(key==='left'?'왼팔에 붙였습니다.':'오른손에 붙였습니다.')+(remark?' '+remark:'')
@@ -137,7 +138,7 @@ export function editor(actor,{done,changed,labels}){
   $('gear-size').oninput=e=>adjust({scale:Number(e.target.value)})
   $('gear-bulge').oninput=e=>adjust({bulge:Number(e.target.value)})
   $('gear-angle').oninput=e=>adjust({angle:Number(e.target.value)})
-  for(const which of ['tip','over'])$('gear-'+which).onclick=()=>{const item=items[slot()];adjust(turned(item.type,item.adjust,which))}
+  for(const which of ['tip','over'])$('gear-'+which).onclick=()=>{const item=items[slot()];adjust(turned(item.type,item.adjust,which,item.grips))}
   $('gear-remove').onclick=()=>{
     stop()
     const key=slot()

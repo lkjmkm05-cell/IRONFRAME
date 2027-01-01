@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {safeStride} from '../dist/v2/artic/stride.js'
+import {safeStride,walkable} from '../dist/v2/artic/stride.js'
 import {pose} from '../dist/v2/play/pose.js'
 
 function fixture(scale=1){
@@ -43,4 +43,18 @@ test('respects shorter requests, uniform scaling and unreachable sole levels',()
   assert.equal(safeStride({...rig,stride:0}),0)
   rig.soles.L=rig.height
   assert.equal(safeStride(rig),0)
+})
+test('발바닥 높이가 달라 걸음이 나오지 않으면 골반을 낮춰 걷는다',()=>{
+  const rig=fixture()
+  for(const side of ['R','L'])for(const d of [.01,.03,.06]){
+    const uneven={...rig,soles:{R:0,L:0,[side]:d*rig.height}},walk=walkable(uneven),next={...uneven,...walk}
+    assert.ok(walk.stride>=.1*rig.stride,side+d)
+    for(let i=0;i<256;i++)for(const foot of Object.values(pose(next,'walk',i/256).feet))
+      if(foot.planted)assert.ok(foot.end.distanceTo(foot.target)<1e-3*rig.height)
+  }
+  // 아무리 어긋나도 전투를 막지 않는다.
+  assert.ok(walkable({...rig,soles:{R:0,L:rig.height}}).stride>0)
+  // 이미 걸을 수 있는 기체는 그대로 둔다.
+  const even={...rig,stride:.04}
+  assert.deepEqual(walkable(even),{stride:safeStride(even),sink:0})
 })

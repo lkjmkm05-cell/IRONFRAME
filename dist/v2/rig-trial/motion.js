@@ -50,7 +50,7 @@ export function pose(rig,mode,t) {
   const kick=mode==='kick'?pulse(t0,.37,.52,.56,.737):0
   const stride=H*rig.stride,advance=walk*stride*t0
   const hipX=H*(.108*lift-.022*walk*Math.sin(phase)+.018*wind-.015*punch)
-  const hipY=H*(-.004+.0018*Math.sin(phase)-walk*(.014+.005*Math.cos(2*phase))-.018*guard-.012*punch-.01*lift)
+  const hipY=H*(-.004+.0018*Math.sin(phase)-walk*(.014+(rig.sink||0)+.005*Math.cos(2*phase))-.018*guard-.012*punch-.01*lift)
   const hipZ=H*(.031*punch-.015*wind-.01*lift)
   const hipYaw=.095*punch+.14*kick-.055*walk*Math.cos(phase)
   const level=(rig.soles.L-rig.soles.R) * (1-walk) * (1-guard)

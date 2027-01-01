@@ -31,10 +31,11 @@ export const guides={
   }
 }
 // 찍은 방향이 반대일 때 한 번에 바로잡는다. 잡는 곳을 직접 고르지 않았다면 그 자리도 함께 옮긴다.
-export function turned(type,adjust,which){
+export function turned(type,adjust,which,grips){
   const {flip,turn,held}=adjust
   // 방패는 거울처럼 바꾸면 무늬와 글자가 뒤집히므로 반 바퀴 돌린다.
   if(type==='shield')return {flip:!flip,turn:!turn}
+  if(which==='tip'&&grips&&!held)return {flip:!flip,...grips[flip?'right':'left']}
   if(which==='tip')return {flip:!flip,...(held?{}:{u:1-adjust.u})}
   return {turn:!turn,...(held?{}:{v:1-adjust.v})}
 }

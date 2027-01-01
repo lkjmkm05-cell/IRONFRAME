@@ -1,4 +1,4 @@
-import {safeStride} from './stride.js'
+import {walkable} from './stride.js'
 import {fit} from './fit.js'
 import {bake} from './bake.js'
 import {openPhoto,fromAtlas} from './photos.js'
@@ -33,7 +33,7 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
       angles={...rest,image:await board.convertToBlob({type:'image/jpeg',quality:.92})}
     }
     const {rig,labels}=fit(packed)
-    rig.stride=safeStride(rig)
+    Object.assign(rig,walkable(rig))
     postMessage({packed,texture,metrics,rig,labels,angles},[packed.buffer,labels.buffer])
   }catch(error){postMessage({error:error.message})}
 }

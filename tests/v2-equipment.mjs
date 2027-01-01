@@ -5,7 +5,7 @@ import {props,propMask} from './equipment/props.js'
 import {shapeMetrics,tracking} from './equipment/weapon-metrics.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {bounds,inward,outline} from '../dist/v2/equipment/outline.js'
-import {tilt,turnMask,facing,thickness} from '../dist/v2/equipment/align.js'
+import {tilt,turnMask,facing,facingTurn,gunHold,thickness} from '../dist/v2/equipment/align.js'
 import {profile,relief} from '../dist/v2/equipment/relief.js'
 import {turned} from '../dist/v2/equipment/guide.js'
 import {anchor,clearance,mountTransform,raise,settings,slash} from '../dist/v2/equipment/mount.js'
@@ -182,4 +182,32 @@ test('등짐 막대가 방패를 뚫으면 그만큼 밀고 멀리 튀어나온 
     m.elements[12]+=push+1e-6
     assert.equal(clearance(rod.toArray(),item.mesh,1,m,.07*h),0)
   }
+})
+
+const mirrored=(mask,w,h,mx,my)=>Uint8Array.from(mask,(_,i)=>mask[(my?h-1-Math.floor(i/w):Math.floor(i/w))*w+(mx?w-1-i%w:i%w)])
+// 앞뒤 손잡이가 있고 길쭉한 총. 총구는 오른쪽이다.
+function rifle(){
+  const w=480,h=240,mask=new Uint8Array(w*h)
+  const fill=(x0,x1,y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)mask[y*w+x]=1}
+  fill(40,440,80,120);fill(95,120,120,165);fill(200,222,120,160)
+  return {mask,width:w,height:h}
+}
+test('손잡이를 보고 총구 방향과 위아래를 정하고 뒤쪽 손잡이를 잡는다',()=>{
+  const {mask,width:w,height:h}=rifle()
+  for(const mx of [false,true])for(const my of [false,true]){
+    const hold=gunHold(mirrored(mask,w,h,mx,my),w,h)
+    assert.equal(hold.flip,mx);assert.equal(hold.turn,my)
+    assert.ok(Math.abs((mx?1-hold.u:hold.u)-.17)<.03&&(my?1-hold.v:hold.v)>.6)
+  }
+  const plain=new Uint8Array(w*h)
+  for(let y=100;y<140;y++)plain.fill(1,y*w+40,y*w+440)
+  assert.equal(gunHold(plain,w,h),null)
+})
+test('앞면과 몇 도 어긋나게 찍은 반대쪽 사진을 돌려서 맞춘다',()=>{
+  const front=rifle(),{mask,width:w,height:h}=front
+  const back=turnMask(mirrored(mask,w,h,true,false),w,h,6*Math.PI/180)
+  const lean=facingTurn(front,back),fixed=turnMask(back.mask,back.width,back.height,lean)
+  assert.ok(Math.abs(lean*180/Math.PI+6)<=1)
+  assert.ok(facing(front,fixed).score>facing(front,back).score+.1)
+  assert.equal(facingTurn(front,{...front,mask:mirrored(mask,w,h,true,false)}),0)
 })

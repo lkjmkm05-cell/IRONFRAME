@@ -54,6 +54,58 @@ export function facing(front,back){
   return across>=over?{mx:true,my:false,score:across}:{mx:false,my:true,score:over}
 }
 
+// 뒷면을 앞면과 견줄 때 몇 도의 기울기 차이는 돌려서 맞춘다. 가늘고 긴 총은 4도만 달라도 거의 겹치지 않는다.
+export function facingTurn(front,back,reach=10){
+  // 각도를 찾을 때는 줄인 그림으로도 충분하다.
+  const small=({mask,width,height})=>{
+    const k=Math.max(1,Math.floor(Math.max(width,height)/340)),w=Math.floor(width/k),h=Math.floor(height/k),out=new Uint8Array(w*h)
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)out[y*w+x]=mask[(y*k+(k>>1))*width+x*k+(k>>1)]
+    return {mask:out,width:w,height:h}
+  }
+  const a=small(front),b=small(back)
+  let best={angle:0,score:facing(a,b).score+.02}
+  for(let d=-reach;d<=reach;d++)if(d){
+    const angle=d*Math.PI/180,{score}=facing(a,turnMask(b.mask,b.width,b.height,angle))
+    if(score>best.score)best={angle,score}
+  }
+  return best.angle
+}
+
+// 총에서 좁게 튀어나온 손잡이를 찾아 잡을 자리, 총구 방향, 위아래를 정한다. 뚜렷하지 않으면 null이다.
+export function gunHold(mask,w,h){
+  const box=bounds(mask,w,h),L=box.w,half=Math.round(.0575*L)
+  if(L<1.2*box.h||half<2)return null
+  const find=top=>{
+    // 열마다 총이 그쪽으로 뻗은 길이. 좁은 봉우리만 남도록 넓은 부분을 뺀다.
+    const reach=Array.from({length:L},(_,x)=>{
+      for(let y=0;y<box.h;y++)if(mask[(box.top+(top?y:box.h-1-y))*w+box.left+x])return box.h-y
+      return 0
+    })
+    const pass=(list,pick)=>list.map((_,x)=>{
+      let v=list[x]
+      for(let i=Math.max(0,x-half);i<=Math.min(L-1,x+half);i++)v=pick(v,list[i])
+      return v
+    })
+    const wide=pass(pass(reach,Math.min),Math.max),list=[]
+    for(let x=0;x<L;x++){
+      let from=x,peak=0,base=0
+      while(x<L&&reach[x]-wide[x]>.03*L){if(reach[x]-wide[x]>peak){peak=reach[x]-wide[x];base=wide[x]}x++}
+      if(peak<.045*L||x-from<.02*L||from===0||x>=L)continue
+      const v=(box.h-base-peak/2)/box.h
+      list.push({u:(from+x)/2/L,v:top?v:1-v,peak})
+    }
+    return list
+  }
+  const below=find(false),above=find(true),sum=list=>list.reduce((s,g)=>s+g.peak,0)
+  const turn=sum(above)>sum(below),list=turn?above:below
+  if(!list.length||Math.max(sum(above),sum(below))<1.6*Math.min(sum(above),sum(below)))return null
+  // 손잡이는 개머리판 쪽에 모여 있고, 맨 뒤의 것을 잡는다.
+  const center=sum(list.map(g=>({peak:g.u*g.peak})))/sum(list)
+  if(Math.abs(center-.5)<.06)return null
+  const spot=({u,v})=>({u,v}),grips={right:spot(list[0]),left:spot(list.at(-1))},flip=center>.5
+  return {flip,turn,grips,...grips[flip?'left':'right']}
+}
+
 // 긴 변에 대한 두께. 방패의 손잡이나 칼의 코등이처럼 튀어나온 곳은 빼고 판의 두께를 읽는다.
 export function thickness(mask,w,h,type){
   const angle=tilt(mask,w,h,'blade'),t=angle?turnMask(mask,w,h,angle):{mask,width:w,height:h}

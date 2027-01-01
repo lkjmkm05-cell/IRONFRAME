@@ -1,8 +1,9 @@
 import * as T from '../../t.js'
 import {classify} from './fit.js'
 import {journal} from './edits.js'
-import {safeStride} from './stride.js'
-import {surfaceBrush} from './brush.js'
+import {walkable} from './stride.js'
+import {surfaceBrush,specks} from './brush.js'
+import {weld} from './bake.js'
 import {body} from './body.js'
 import {modes} from '../rig-trial/motion.js'
 import {blockers,compact} from '../auto/session.js'
@@ -79,7 +80,7 @@ export async function review(data){
   scene.add(grid)
   let tab='motion',mode='walk',phase=0,paused=false,speed=1,az=-38,el=6,zoom=1
   let showParts=false,caps=true,pick=false,drag=null,W,H,ratio,dirty=true
-  let auto=labels,current=labels.slice(),triangles,aim=center
+  let near,auto=labels,current=labels.slice(),triangles,aim=center
   let last=performance.now()
   const pins=Object.keys(rig.pins)
   for(const k of pins)$('pivot').add(new Option(title(k,true),k))
@@ -107,8 +108,8 @@ export async function review(data){
       $('undo').disabled=$('reset').disabled=!count.canUndo
       if(count.pins){
         rig.stride=.82*Math.min(...['L','R'].map(s=>rig.pins['thigh'+s][1]-rig.pins['foot'+s][1]))/height
-        rig.stride=safeStride(rig)
-      }else rig.stride=initialStride
+        Object.assign(rig,walkable(rig))
+      }else Object.assign(rig,initialWalk)
     }
     const moving=tab==='motion'
     $('motion').hidden=!moving
@@ -125,8 +126,7 @@ export async function review(data){
       tab==='pins'?title($('pivot').value,true):title(keys[+$('brush').value]))
     text('badge',moving?'MOTION   /   03':tab==='pins'?'PINS   /   '+pins.length:'PARTS   /   '+keys.length)
     const empty=keys.filter((k,i)=>!current.includes(i)&&!(rig.anatomy&&/^(skirt|wing|pack|guard)/.test(k)))
-    text('status',empty.length?'빈 파츠 · '+empty.map(k=>title(k)).join(', '):
-      !rig.stride?'양발이 닿지 않습니다. 다리 핀을 조절하세요.':'')
+    text('status',empty.length?'빈 파츠 · '+empty.map(k=>title(k)).join(', ')+' · 파츠 칠하기에서 칠해 주세요.':'')
     if(hosted){
       const {missing,stride}=blockers(rig,current)
       $('deploy').disabled=!!missing.length||stride
@@ -135,7 +135,7 @@ export async function review(data){
       '좌우는 기체 기준입니다. 수정은 이 화면에서만 유지되며 새로 열면 자동값으로 돌아갑니다.')
     dirty=true
   }
-  const initialStride=rig.stride
+  const initialWalk={stride:rig.stride,sink:rig.sink}
   function resize(){
     W=overlay.clientWidth;H=overlay.clientHeight
     if(!W||!H)return
@@ -278,7 +278,7 @@ export async function review(data){
       if(offset.length()>height*.25)offset.setLength(height*.25)
       drag.next=offset.add(new T.Vector3(...drag.start)).toArray()
     }else if(drag.paint){
-      const steps=Math.min(16,Math.ceil(Math.hypot(dx,dy)/+$('radius').value))
+      const steps=Math.min(64,Math.ceil(2*Math.hypot(dx,dy)/+$('radius').value))
       for(let i=1;i<=steps;i++)stamp(drag.x+dx*i/steps,drag.y+dy*i/steps)
       drag.x=x;drag.y=y
     }else{
@@ -298,7 +298,11 @@ export async function review(data){
       if(!ok){text('status','관절 순서를 확인하세요. 이동을 취소했습니다.');dirty=true;return}
       edits.move(d.key,d.next)
     }
-    if(d.paint)edits.paint(d.paint,d.target,auto)
+    if(d.paint){
+      near??=weld(packed.subarray(0,current.length*9)).near
+      for(const i of specks(near,i=>d.paint.has(i)||current[i]===d.target,d.paint))d.paint.add(i)
+      edits.paint(d.paint,d.target,auto)
+    }
     refresh(!!(d.key||d.paint))
   }
   overlay.onlostpointercapture=overlay.onpointercancel=e=>{

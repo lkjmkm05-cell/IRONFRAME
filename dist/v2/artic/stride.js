@@ -53,3 +53,17 @@ export function safeStride(rig){
   }
   return stride>=lo?stride:0
 }
+
+// 곧게 편 다리로 두 발의 높이 차이를 메우지 못하면 걸을 때 골반을 필요한 만큼만 낮춘다.
+// 발바닥 높이는 관절 핀으로 고칠 수 없으므로, 여기서 걸음을 찾지 못해도 0을 돌려주지 않는다.
+export function walkable(rig){
+  const want=rig.stride,free=safeStride({...rig,sink:0})
+  if(free>=.25*want)return {stride:free,sink:0}
+  let best={stride:free,sink:0}
+  for(let i=1;i<=24;i++){
+    const sink=i*.005,stride=safeStride({...rig,sink})
+    if(stride>best.stride)best={stride,sink}
+    if(stride>=.5*want)break
+  }
+  return best.stride>=.1*want?best:{stride:.5*want,sink:best.sink}
+}

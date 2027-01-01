@@ -5,6 +5,11 @@ export function settings(type){
   return {u:type==='blade'?.14:type==='gun'?.25:.5,v:type==='gun'?.73:.5,scale:1,angle:0,flip:false,turn:false,bulge:1}
 }
 const lengths={blade:.48,gun:.31,shield:.42}
+// 길쭉한 소총을 권총 길이로 줄이면 손에 파묻힌다. 가로세로 비만큼 늘린다.
+function reach({type,mesh}){
+  const box=mesh?.box
+  return type==='gun'&&box?Math.min(.46,Math.max(.31,.13*box.w/box.h)):lengths[type]
+}
 // 무기는 손 관절에, 방패는 아래팔 한가운데의 바깥면에 붙는다.
 export function anchor(item,rig,id){
   const at=new T.Vector3(...rig.pins[id])
@@ -17,7 +22,7 @@ export function anchor(item,rig,id){
 export function mountTransform(item,rig,id){
   const {u,v,scale,angle,flip,turn:over}=item.adjust,b=item.mesh.box,l=Math.max(b.w,b.h)
   const shield=item.type==='shield'
-  const length=rig.height*lengths[item.type]*scale
+  const length=rig.height*reach(item)*scale
   const size=new T.Matrix4().makeScale(flip?-length:length,over?-length:length,length)
   const grip=new T.Matrix4().makeTranslation(-((u-.5)*b.w/l),-(.5-v)*b.h/l,0)
   const turn=new T.Matrix4().makeRotationZ((angle+(shield?0:item.type==='blade'?18:0))*Math.PI/180)

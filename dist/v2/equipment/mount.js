@@ -50,6 +50,46 @@ export function raise({position,lift,extra},bulge=1){
   if(lift)for(let i=0;i<lift.length;i++)out[3*i+2]+=lift[i]*Math.min(1,bulge)+extra[i]*Math.max(0,bulge-1)
   return out
 }
+// 서 있는 자세에서 방패 안쪽 면을 뚫고 나오는 몸의 높이. 그만큼 바깥으로 민다.
+// 등짐의 공처럼 limit보다 더 튀어나온 것까지 피하면 방패가 팔에서 떨어져 보이므로 넘긴다.
+export function clearance(points,mesh,bulge,matrix,limit){
+  const n=48,inner=new Float32Array(n*n).fill(NaN),z=raise(mesh,bulge),{indices,cap}=mesh
+  for(let i=cap;i<2*cap;i+=3){
+    const [a,b,c]=[0,1,2].map(k=>{const j=3*indices[i+k];return [(z[j]+.5)*n-.5,(z[j+1]+.5)*n-.5,z[j+2]]})
+    const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    if(Math.abs(area)<1e-9)continue
+    for(let y=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])));y<=Math.min(n-1,Math.max(a[1],b[1],c[1]));y++)
+      for(let x=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])));x<=Math.min(n-1,Math.max(a[0],b[0],c[0]));x++){
+        const u=((b[0]-x)*(c[1]-y)-(b[1]-y)*(c[0]-x))/area,v=((c[0]-x)*(a[1]-y)-(c[1]-y)*(a[0]-x))/area
+        if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)inner[y*n+x]=u*a[2]+v*b[2]+(1-u-v)*c[2]
+      }
+  }
+  const back=matrix.clone().invert(),p=new T.Vector3(),unit=new T.Vector3().setFromMatrixColumn(matrix,2).length()
+  let push=0
+  for(let i=0;i<points.length;i+=3){
+    p.fromArray(points,i).applyMatrix4(back)
+    const x=Math.round((p.x+.5)*n-.5),y=Math.round((p.y+.5)*n-.5)
+    if(x<0||y<0||x>=n||y>=n)continue
+    const d=(p.z-inner[y*n+x])*unit
+    if(d>push&&d<=limit)push=d
+  }
+  return push
+}
+// 팔보다 바깥에 있는 몸의 꼭짓점. 좌표는 관절을 움직이기 전 자리다.
+function outside(actor,x){
+  const list=[],p=new T.Vector3()
+  const visit=(node,matrix)=>{
+    if(node.userData.gear)return
+    const position=node.geometry?.attributes.position
+    if(position)for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(matrix)
+      if(p.x>x)list.push(p.x,p.y,p.z)
+    }
+    for(const child of node.children){child.updateMatrix();visit(child,matrix.clone().multiply(child.matrix))}
+  }
+  for(const piece of actor.body.children[0].children)visit(piece,new T.Matrix4())
+  return list
+}
 async function image(blob){
   const img=new Image(),url=URL.createObjectURL(blob)
   try{img.src=url;await img.decode();return img}finally{URL.revokeObjectURL(url)}
@@ -73,11 +113,14 @@ export async function equipment(actor,item){
   const materials=[material(front)]
   if(back)materials.push(material(back))
   const mesh=new T.Mesh(geometry,materials)
-  mesh.matrixAutoUpdate=false
+  mesh.matrixAutoUpdate=false;mesh.userData.gear=true
+  const body=item.type==='shield'?outside(actor,actor.rig.pins[id][0]):null
   let bulge=item.adjust.bulge
   function adjust(){
     if(item.adjust.bulge!==bulge){bulge=item.adjust.bulge;shape.array.set(raise(item.mesh,bulge));shape.needsUpdate=true;geometry.computeBoundingSphere()}
-    mesh.matrix.copy(mountTransform(item,actor.rig,id));mesh.matrixWorldNeedsUpdate=true}
+    mesh.matrix.copy(mountTransform(item,actor.rig,id))
+    if(body){const h=actor.rig.height,push=clearance(body,item.mesh,bulge,mesh.matrix,.07*h);if(push)mesh.matrix.elements[12]+=push+.003*h}
+    mesh.matrixWorldNeedsUpdate=true}
   adjust()
   return {front,mesh,adjust,attach(){actor.mounts.get(id).add(mesh)},dispose(){
     mesh.removeFromParent();geometry.dispose()

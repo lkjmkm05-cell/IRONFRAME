@@ -8,7 +8,7 @@ import {bounds,inward,outline} from '../dist/v2/equipment/outline.js'
 import {tilt,turnMask,facing,thickness} from '../dist/v2/equipment/align.js'
 import {profile,relief} from '../dist/v2/equipment/relief.js'
 import {turned} from '../dist/v2/equipment/guide.js'
-import {anchor,mountTransform,raise,settings,slash} from '../dist/v2/equipment/mount.js'
+import {anchor,clearance,mountTransform,raise,settings,slash} from '../dist/v2/equipment/mount.js'
 import {pose} from '../dist/v2/artic/motion.js'
 import {loadout} from '../dist/v2/equipment/state.js'
 
@@ -166,5 +166,20 @@ test('둥근 방패, 십자, 갈라진 방패, 구멍 난 방패도 솟은 채�
       assert.ok(m.closed&&m.iou>=.95&&m.faces<=4000&&m.holes===(name==='구멍'?1:0),name+JSON.stringify(m))
       assert.ok([...mesh.lift,...mesh.extra].every(v=>v>=0&&v<=.35),name)
     }
+  }
+})
+test('등짐 막대가 방패를 뚫으면 그만큼 밀고 멀리 튀어나온 공은 넘긴다',()=>{
+  const {rig}=createBaseRobotRig(),mask=propMask(5),shape=relief(mask,480,240),h=rig.height
+  for(const turn of [false,true]){
+    const item={type:'shield',mesh:outline(mask,480,240,'shield',shape.depth,shape),adjust:{...settings('shield'),flip:turn,turn}}
+    const m=mountTransform(item,rig,'foreL'),at=z=>new Vector3(0,0,z).applyMatrix4(m),unit=at(1).distanceTo(at(0))
+    const inner=Math.max(...[...item.mesh.lift])-item.mesh.depth/2
+    const rod=at(inner+.03*h/unit),ball=at(inner+.2*h/unit),inside=at(-.3)
+    assert.equal(clearance(inside.toArray(),item.mesh,1,m,.07*h),0)
+    assert.equal(clearance(ball.toArray(),item.mesh,1,m,.07*h),0)
+    const push=clearance([...inside,...rod,...ball],item.mesh,1,m,.07*h)
+    assert.ok(push>=.029*h&&push<.07*h,push/h)
+    m.elements[12]+=push+1e-6
+    assert.equal(clearance(rod.toArray(),item.mesh,1,m,.07*h),0)
   }
 })

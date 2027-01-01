@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process'
 // them would otherwise only show up in the browser.
 test('every module of the photo flow parses',()=>{
   const root=new URL('../dist/v2/',import.meta.url)
-  const files=['artic','auto','auto9','play'].flatMap(dir=>fs.readdirSync(new URL(dir+'/',root)).filter(f=>f.endsWith('.js')).map(f=>dir+'/'+f))
+  const files=['artic','auto','auto9','play','combat','duel'].flatMap(dir=>fs.readdirSync(new URL(dir+'/',root)).filter(f=>f.endsWith('.js')).map(f=>dir+'/'+f))
   assert.ok(files.length>20)
   for(const file of files)
     execFileSync(process.execPath,['--check','--input-type=module'],{input:fs.readFileSync(new URL(file,root)),stdio:['pipe','ignore','pipe']})

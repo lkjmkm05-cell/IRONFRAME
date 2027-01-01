@@ -1,0 +1,171 @@
+// Validates the two balance files and converts every duration to 60Hz ticks.
+// The rules follow combat_balance.schema.json v1.0.0. The copy supplied with
+// the project stops inside redline_system, so the rules from there on are
+// derived from the v0.1.0-prototype data and are equally strict.
+export const TICK_RATE=60
+export const files={balance:'ironframe_combat_balance.json',ext:'ironframe_runtime_ext.json'}
+
+export class ConfigError extends Error {
+  constructor(issues){
+    super(issues.join('\n'))
+    this.name='ConfigError'
+    this.issues=issues
+  }
+}
+
+const number=({min=-Infinity,above=-Infinity,max=Infinity,integer=false}={})=>(v,path,issues)=>{
+  if(typeof v!=='number'||!Number.isFinite(v)||integer&&!Number.isInteger(v))issues.push(path+': '+(integer?'정수':'숫자')+'가 필요합니다')
+  else if(v<min||v<=above||v>max)issues.push(path+': 허용 범위를 벗어났습니다 ('+v+')')
+}
+const any=number(),zeroUp=number({min:0}),positive=number({above:0})
+const ratio=number({min:0,max:1}),count=number({min:1,integer:true})
+const text=(v,path,issues)=>{if(typeof v!=='string')issues.push(path+': 문자열이 필요합니다')}
+const flag=(v,path,issues)=>{if(typeof v!=='boolean')issues.push(path+': true 또는 false가 필요합니다')}
+const oneOf=(...list)=>(v,path,issues)=>{if(!list.includes(v))issues.push(path+': '+list.join(', ')+' 중 하나여야 합니다')}
+const orNull=rule=>(v,path,issues)=>{if(v!==null)rule(v,path,issues)}
+const optional=rule=>Object.assign((v,path,issues)=>rule(v,path,issues),{optional:true})
+const list=rule=>(v,path,issues)=>{
+  if(!Array.isArray(v)||!v.length)issues.push(path+': 비어 있지 않은 배열이 필요합니다')
+  else v.forEach((x,i)=>rule(x,path+'['+i+']',issues))
+}
+const object=fields=>(v,path,issues)=>{
+  if(!v||typeof v!=='object'||Array.isArray(v)){issues.push((path||'전체')+': 객체가 필요합니다');return}
+  const at=key=>path?path+'.'+key:key
+  for(const key of Object.keys(v))if(!Object.hasOwn(fields,key))issues.push(at(key)+': 정의되지 않은 필드입니다')
+  for(const [key,rule] of Object.entries(fields)){
+    if(Object.hasOwn(v,key))rule(v[key],at(key),issues)
+    else if(!rule.optional)issues.push(at(key)+': 필수 값이 없습니다')
+  }
+}
+
+const balanceRule=object({
+  metadata:object({schema_version:text,balance_version:text,reference_fps:number({min:30,integer:true}),
+    arena_size_m:object({width:positive,depth:positive}),notes:optional(text)}),
+  base_movement:object({walk_speed_mps:positive,boost_dash_speed_mps:positive}),
+  thermal_system:object({
+    max_heat:positive,
+    boost_dash:object({ignition_heat:zeroUp,startup_sec:zeroUp,sustain_heat_per_sec:zeroUp}),
+    aerial_ascent_heat_per_sec:zeroUp,
+    chaff_step:object({heat_cost:zeroUp,duration_sec:positive,homing_cut_window_sec:zeroUp}),
+    cancel_extra_heat:zeroUp,
+    shield_guard:object({deploy_sec:zeroUp,sustain_heat_per_sec:zeroUp,hit_heat_min:zeroUp,hit_heat_max:zeroUp}),
+    cooling:object({air_passive_cool_per_sec:zeroUp,ground_passive_cool_per_sec:zeroUp,ground_passive_cool_delay_sec:zeroUp,
+      landing_vent_normal_recovery_sec:zeroUp,landing_vent_redline_recovery_sec:zeroUp}),
+    overheat:object({shutdown_recovery_sec:positive,ground_speed_mult:ratio,can_boost:flag,can_step:flag,can_cancel:flag}),
+  }),
+  redline_system:object({min_heat:zeroUp,max_heat:positive,melee_damage_mult:positive,ranged_damage_mult:positive,
+    dash_speed_mult:positive,stagger_mult:positive,extra_landing_recovery_sec:zeroUp,extra_heat_on_hit_received:zeroUp}),
+  frames:list(object({id:text,display_name:text,dash_speed_mult:positive,heat_gain_mult:positive,
+    landing_recovery_offset_sec:any,guard_heat_mult:positive,is_emergency_mode:flag,notes:optional(text)})),
+  weapons:list(object({id:text,display_name:text,category:oneOf('melee','close_range','mid_range','mid_long_range','long_range'),
+    fcs_sync_min_m:zeroUp,fcs_sync_max_m:positive,unsync_max_range_m:positive,
+    speed_initial_mps:positive,speed_max_mps:positive,tracking_strength:oneOf('strong','medium','weak','weak_pre_fire'),
+    heat_per_use:zeroUp,tactical_role:optional(text)})),
+})
+const extRule=object({
+  metadata:object({ext_version:text,requires_balance_version:text,notes:optional(text)}),
+  physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive}),
+  timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
+  boost_dash:object({min_active_sec:zeroUp}),
+  chaff_step:object({distance_m:positive}),
+  melee:object({sync_lunge_max_sec:zeroUp}),
+  stagger:object({threshold:positive,decay_delay_sec:zeroUp,decay_per_sec:zeroUp}),
+  supply:object({team_supply_pool:positive,stripped_hp_ratio:number({above:0,max:1})}),
+  frames:list(object({id:text,max_hp:count,supply_weight:positive})),
+  weapons:list(object({id:text,projectile_count:count,damage:zeroUp,stagger:zeroUp,guard_heat_per_use:zeroUp,
+    windup_sec:zeroUp,active_sec:positive,recovery_sec:zeroUp,cooldown_sec:zeroUp,
+    magazine:orNull(count),reload_sec:orNull(positive),turn_rate_deg_per_sec:zeroUp,accel_mps2:zeroUp,
+    projectile_radius_m:positive,spread_full_angle_deg:number({min:0,max:180})})),
+})
+
+const landingSeconds=(balance,frame,redline)=>Math.max(.05,
+  balance.thermal_system.cooling.landing_vent_normal_recovery_sec+
+  (redline?balance.redline_system.extra_landing_recovery_sec:0)+frame.landing_recovery_offset_sec)
+
+// Checks that need more than one field. They run only on well-formed data.
+function consistency(b,e){
+  const inBalance=[],inExt=[]
+  const heat=b.thermal_system,red=b.redline_system,cool=heat.cooling,guard=heat.shield_guard
+  if(b.metadata.reference_fps!==TICK_RATE)inBalance.push('metadata.reference_fps: 전투 틱은 '+TICK_RATE+'이어야 합니다')
+  if(Math.abs(cool.landing_vent_normal_recovery_sec+red.extra_landing_recovery_sec-cool.landing_vent_redline_recovery_sec)>=1e-4)
+    inBalance.push('landing_vent_redline_recovery_sec: 일반 착지와 레드라인 추가 경직의 합과 다릅니다')
+  if(red.min_heat>=heat.max_heat||red.max_heat>heat.max_heat||red.min_heat>=red.max_heat)
+    inBalance.push('redline_system: 열기 구간이 올바르지 않습니다')
+  if(heat.chaff_step.homing_cut_window_sec>heat.chaff_step.duration_sec)
+    inBalance.push('chaff_step.homing_cut_window_sec: 스텝 시간보다 깁니다')
+  for(const key of ['can_boost','can_step','can_cancel'])
+    if(heat.overheat[key])inBalance.push('overheat.'+key+': 오버히트 중 기동은 지원하지 않습니다')
+  if(guard.hit_heat_min>guard.hit_heat_max)inBalance.push('shield_guard.hit_heat_min: 최댓값보다 큽니다')
+  for(const w of b.weapons){
+    if(w.fcs_sync_min_m>=w.fcs_sync_max_m)inBalance.push(w.id+'.fcs_sync_min_m: 최대 거리보다 작아야 합니다')
+    if(w.speed_initial_mps>w.speed_max_mps)inBalance.push(w.id+'.speed_initial_mps: 최대 탄속보다 큽니다')
+  }
+  if(b.frames.filter(f=>f.is_emergency_mode).length!==1)inBalance.push('frames: 응급 기체는 하나여야 합니다')
+  const unique=(items,path,issues)=>{
+    if(new Set(items.map(x=>x.id)).size!==items.length)issues.push(path+': id가 중복됩니다')
+  }
+  unique(b.frames,'frames',inBalance);unique(b.weapons,'weapons',inBalance)
+  unique(e.frames,'frames',inExt);unique(e.weapons,'weapons',inExt)
+
+  if(e.metadata.requires_balance_version!==b.metadata.balance_version)
+    inExt.push('metadata.requires_balance_version: 원본 버전 '+b.metadata.balance_version+'과 다릅니다')
+  const sameIds=(expected,actual,path)=>{
+    for(const id of expected)if(!actual.includes(id))inExt.push(path+': '+id+' 수치가 없습니다')
+    for(const id of actual)if(!expected.includes(id))inExt.push(path+': '+id+'는 원본에 없습니다')
+  }
+  sameIds(b.frames.filter(f=>!f.is_emergency_mode).map(f=>f.id),e.frames.map(f=>f.id),'frames')
+  sameIds(b.weapons.map(w=>w.id),e.weapons.map(w=>w.id),'weapons')
+  for(const w of e.weapons){
+    if(w.guard_heat_per_use<guard.hit_heat_min||w.guard_heat_per_use>guard.hit_heat_max)
+      inExt.push(w.id+'.guard_heat_per_use: 원본 범위 '+guard.hit_heat_min+'~'+guard.hit_heat_max+'을 벗어났습니다')
+    if((w.magazine===null)!==(w.reload_sec===null))inExt.push(w.id+'.reload_sec: 탄창과 함께 지정해야 합니다')
+  }
+  return {inBalance,inExt}
+}
+
+function freeze(value){
+  if(value&&typeof value==='object'&&!Object.isFrozen(value)){
+    Object.freeze(value)
+    Object.values(value).forEach(freeze)
+  }
+  return value
+}
+
+export function createConfig(balanceText,extText){
+  const issues=[]
+  function parse(source,rule,name){
+    let value
+    try{value=JSON.parse(source)}
+    catch(e){issues.push(name+': JSON 문법 오류 · '+e.message);return}
+    const found=[]
+    rule(value,'',found)
+    issues.push(...found.map(x=>name+': '+x))
+    return value
+  }
+  const balance=parse(balanceText,balanceRule,files.balance),ext=parse(extText,extRule,files.ext)
+  if(!issues.length){
+    const {inBalance,inExt}=consistency(balance,ext)
+    issues.push(...inBalance.map(x=>files.balance+': '+x),...inExt.map(x=>files.ext+': '+x))
+  }
+  if(issues.length)throw new ConfigError(issues)
+
+  const tick=sec=>Math.round(sec*TICK_RATE)
+  const heat=balance.thermal_system,frames={},weapons={}
+  for(const f of balance.frames){
+    const extra=ext.frames.find(x=>x.id===f.id)
+    frames[f.id]={...f,...extra,landingTicks:{normal:tick(landingSeconds(balance,f,false)),redline:tick(landingSeconds(balance,f,true))}}
+  }
+  for(const w of balance.weapons){
+    const extra=ext.weapons.find(x=>x.id===w.id)
+    weapons[w.id]={...w,...extra,ticks:{windup:tick(extra.windup_sec),active:tick(extra.active_sec),recovery:tick(extra.recovery_sec),
+      cooldown:tick(extra.cooldown_sec),reload:extra.reload_sec===null?null:tick(extra.reload_sec)}}
+  }
+  return freeze({balance,ext,frames,weapons,ticks:{
+    dashStartup:tick(heat.boost_dash.startup_sec),dashMinActive:tick(ext.boost_dash.min_active_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),
+    inputBuffer:tick(ext.timing.input_buffer_sec),homingCut:tick(heat.chaff_step.homing_cut_window_sec),
+    chaffStep:tick(heat.chaff_step.duration_sec),groundCoolDelay:tick(heat.cooling.ground_passive_cool_delay_sec),
+    stagger:tick(ext.timing.stagger_duration_sec),staggerDecayDelay:tick(ext.stagger.decay_delay_sec),
+    overheat:tick(heat.overheat.shutdown_recovery_sec),respawnInvuln:tick(ext.timing.respawn_invuln_sec),
+    syncLungeMax:tick(ext.melee.sync_lunge_max_sec),
+  }})
+}

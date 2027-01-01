@@ -1,0 +1,129 @@
+{
+  "metadata": {
+    "ext_version": "0.1.3",
+    "requires_balance_version": "0.1.0-prototype",
+    "notes": "v1.1 실행 확장 수치. 확정 balance JSON에 없는 값만 둔다. 초기 튜닝 가능."
+  },
+  "physics": {
+    "gravity_mps2": 22.0,
+    "jump_initial_speed_mps": 13.0,
+    "ascent_speed_mps": 15.0,
+    "max_altitude_m": 35.0,
+    "unit_radius_m": 1.0
+  },
+  "timing": {
+    "input_buffer_sec": 0.12,
+    "stagger_duration_sec": 0.7,
+    "respawn_invuln_sec": 2.0
+  },
+  "boost_dash": {
+    "min_active_sec": 0.15
+  },
+  "chaff_step": {
+    "distance_m": 7.0
+  },
+  "melee": {
+    "sync_lunge_max_sec": 0.93
+  },
+  "stagger": {
+    "threshold": 100.0,
+    "decay_delay_sec": 1.5,
+    "decay_per_sec": 20.0
+  },
+  "supply": {
+    "team_supply_pool": 100.0,
+    "stripped_hp_ratio": 0.45
+  },
+  "frames": [
+    { "id": "medium_standard", "max_hp": 650, "supply_weight": 45.0 },
+    { "id": "light_high_mobility", "max_hp": 520, "supply_weight": 35.0 },
+    { "id": "heavy_firepower", "max_hp": 820, "supply_weight": 55.0 }
+  ],
+  "weapons": [
+    {
+      "id": "pile_bunker_blade",
+      "projectile_count": 1,
+      "damage": 110.0,
+      "stagger": 65.0,
+      "guard_heat_per_use": 15.0,
+      "windup_sec": 0.1,
+      "active_sec": 0.15,
+      "recovery_sec": 0.3,
+      "cooldown_sec": 0.6,
+      "magazine": null,
+      "reload_sec": null,
+      "turn_rate_deg_per_sec": 180.0,
+      "accel_mps2": 0.0,
+      "projectile_radius_m": 0.9,
+      "spread_full_angle_deg": 0.0
+    },
+    {
+      "id": "auto_shotgun",
+      "projectile_count": 6,
+      "damage": 18.0,
+      "stagger": 12.0,
+      "guard_heat_per_use": 10.0,
+      "windup_sec": 0.06,
+      "active_sec": 0.02,
+      "recovery_sec": 0.22,
+      "cooldown_sec": 0.55,
+      "magazine": 6,
+      "reload_sec": 2.4,
+      "turn_rate_deg_per_sec": 12.0,
+      "accel_mps2": 0.0,
+      "projectile_radius_m": 0.15,
+      "spread_full_angle_deg": 7.5
+    },
+    {
+      "id": "standard_rifle",
+      "projectile_count": 1,
+      "damage": 75.0,
+      "stagger": 35.0,
+      "guard_heat_per_use": 9.0,
+      "windup_sec": 0.05,
+      "active_sec": 0.02,
+      "recovery_sec": 0.2,
+      "cooldown_sec": 0.45,
+      "magazine": 8,
+      "reload_sec": 2.8,
+      "turn_rate_deg_per_sec": 35.0,
+      "accel_mps2": 0.0,
+      "projectile_radius_m": 0.35,
+      "spread_full_angle_deg": 0.0
+    },
+    {
+      "id": "micro_missile_pod",
+      "projectile_count": 4,
+      "damage": 28.0,
+      "stagger": 18.0,
+      "guard_heat_per_use": 11.0,
+      "windup_sec": 0.12,
+      "active_sec": 0.24,
+      "recovery_sec": 0.25,
+      "cooldown_sec": 1.6,
+      "magazine": 3,
+      "reload_sec": 4.5,
+      "turn_rate_deg_per_sec": 105.0,
+      "accel_mps2": 35.0,
+      "projectile_radius_m": 0.35,
+      "spread_full_angle_deg": 0.0
+    },
+    {
+      "id": "railgun",
+      "projectile_count": 1,
+      "damage": 135.0,
+      "stagger": 100.0,
+      "guard_heat_per_use": 15.0,
+      "windup_sec": 0.18,
+      "active_sec": 0.02,
+      "recovery_sec": 0.35,
+      "cooldown_sec": 2.2,
+      "magazine": 2,
+      "reload_sec": 5.0,
+      "turn_rate_deg_per_sec": 0.0,
+      "accel_mps2": 0.0,
+      "projectile_radius_m": 0.35,
+      "spread_full_angle_deg": 0.0
+    }
+  ]
+}

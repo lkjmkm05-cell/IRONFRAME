@@ -1,0 +1,22 @@
+:root{--x:max(18px,env(safe-area-inset-left));--xr:max(18px,env(safe-area-inset-right));--top:max(14px,env(safe-area-inset-top));--bot:max(20px,env(safe-area-inset-bottom));color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#0b1723;color:#effeff;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+[hidden]{display:none!important}
+#world{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{min-width:48px;min-height:48px;padding:10px 18px;border:1px solid #6b8896;border-radius:10px;background:#0c1f2bd9;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+button:focus-visible{outline:2px solid #82f6d8;outline-offset:2px}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud button,#pad{pointer-events:auto}
+#readout{position:absolute;left:var(--x);top:var(--top);margin:0;padding:10px 14px;border-radius:10px;background:#06141ed4;font-size:13px;font-variant-numeric:tabular-nums}
+#readout div{display:flex;gap:12px;line-height:1.55}
+dt{width:32px;color:#9fb6c0}dd{margin:0}
+#pause{position:absolute;right:var(--xr);top:var(--top);padding:0}
+#pad{position:absolute;left:var(--x);bottom:var(--bot);width:clamp(112px,32vmin,176px);aspect-ratio:1;border:2px solid #ceeaff70;border-radius:50%;background:#0b18218a;display:grid;place-items:center}
+#thumb{width:43%;aspect-ratio:1;border-radius:50%;background:#a9cbdccc;pointer-events:none}
+#pad.pressed #thumb{background:#82f6d8}
+#hint{position:absolute;left:50%;bottom:var(--bot);transform:translateX(-50%);margin:0;padding:6px 14px;border-radius:20px;background:#06141ed4;font-size:13px;white-space:nowrap}
+#problem{position:absolute;right:var(--xr);top:calc(var(--top) + 60px);width:min(440px,calc(100vw - 36px));max-height:45vh;overflow:auto;padding:12px 16px;border:1px solid #ff8a63;border-radius:10px;background:#2a1410f2;font-size:13px;touch-action:pan-y}
+#problem pre{margin:6px 0 0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#paused{position:absolute;inset:0;display:grid;place-items:center;background:#050d13b8;text-align:center}
+h1{margin:0 0 18px;font-size:26px}
+@media(max-aspect-ratio:1/1){#hint{bottom:auto;top:calc(var(--top) + 132px);left:var(--x);transform:none}}

@@ -1,0 +1,52 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<style>
+body{margin:0;background:#101722;color:#f3f5f8;font:600 15px "Malgun Gothic",sans-serif}
+main{display:grid;grid-template-columns:repeat(4,420px);gap:2px}
+article{position:relative;background:#232e3e}
+b{position:absolute;bottom:12px;left:16px;font-weight:500}
+canvas{display:block}
+</style>
+<main></main>
+<script type="module">
+import * as T from '../../dist/t.js'
+import {createBaseRobotRig} from '../../dist/v2/base-robot-rig.js'
+import {baseUnit} from '../../dist/v2/play/unit.js'
+import {sample} from '../../dist/v2/equipment/models.js'
+import {equipment} from '../../dist/v2/equipment/mount.js'
+import {equipBlade} from '../../dist/v2/equipment/blade.js'
+
+const actor=baseUnit(createBaseRobotRig()),sword=await equipment(actor,sample('blade','saber'))
+sword.attach();equipBlade(actor,sword)
+const scene=new T.Scene(),renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+const sun=new T.DirectionalLight(0xfff6eb,2.25),rim=new T.DirectionalLight(0x9ed7ff,2.4)
+sun.position.set(-3,6,4);rim.position.set(1,4,-3)
+scene.add(new T.HemisphereLight(0xd8edff,0xffe6dd,1.7),sun,rim,actor.body)
+const camera=new T.OrthographicCamera(-1,1,1,-1,.1,80)
+const mode=location.search.slice(1)
+const views=[['정면',0],['측면',Math.PI/2]]
+function draw(frame,angle,w,h){
+  actor.ready={melee:{move:'attack',side:frame<27?-1:1,age:frame%27/60}}
+  actor.apply('punch',frame%27/27,1/60)
+  // 동작 확인용으로 검 끝 잔상만 숨긴다.
+  for(const child of actor.body.children[0].children)if(child.userData.gear)child.visible=false
+  const height=actor.body.scale.x*actor.rig.height
+  const x=(Math.sin(angle)*.32-Math.cos(angle)*.084)*height,y=.48*height
+  camera.position.set(x,y+(mode==='anim'?8:0),20);camera.lookAt(x,y,0)
+  camera.top=(mode==='anim'?.84:angle?.606:.758)*height;camera.bottom=-camera.top
+  camera.right=camera.top*w/h;camera.left=-camera.right
+  camera.updateProjectionMatrix()
+  actor.body.rotation.y=angle
+  renderer.setSize(w*1.5,h*1.5)
+  renderer.render(scene,camera)
+  return renderer.domElement
+}
+const stages=[['준비',7],['타격',11],['통과',15],['회수',23]]
+for(const [view,angle] of views)for(const [label,f] of stages){
+  const frame=f+(mode==='reverse'?27:0)
+  const tile=document.createElement('article'),canvas=document.createElement('canvas')
+  canvas.width=420;canvas.height=350
+  tile.innerHTML='<b>'+view+'　'+String(frame).padStart(2,0)+'F　'+label+'</b>'
+  tile.append(canvas);document.querySelector('main').append(tile)
+  canvas.getContext('2d').drawImage(draw(frame,angle,420,350),0,0,420,350)
+}
+</script>

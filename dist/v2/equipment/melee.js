@@ -19,7 +19,9 @@ function joint(p,q,at=p){
 export const sheathTime=.86,releaseTime=.65
 export const weapons={
   katana:{id:'katana',name:'카타나',label:'내려베기',impact:14/60,duration:36/60,reach:5.25,halfAngle:radians(78),damage:2,push:1.05,
-    attack:katana,draw:.30}
+    attack:katanaPose,draw:.30},
+  saber:{id:'saber',name:'빔 세이버',label:'가로베기',impact:.18,duration:.45,reach:4.95,halfAngle:radians(56),damage:2,push:.6,
+    attack:saber,alternate:true,trail:0xff8aca}
 }
 export function timing(weapon,drawing){
   const lead=drawing?weapon.draw:0
@@ -134,14 +136,66 @@ function torso(rig,m,chest,yaw,lean){
   m.head=joint(head,rotation(.18*yaw,-.32*lean),head.clone().applyMatrix4(m.head))
 }
 
+// 빔 세이버는 오른손만 쓴다. 허리와 팔꿈치가 선행하고 손목이 뒤따라 수평으로 꺾인다.
+// side는 칼이 출발하는 쪽이다. -X에서 시작한 베기의 회수는 +X 쪽 다음 준비와 일치한다.
+function saber(rig,m,state,gear){
+  const {height:H}=rig,{mode,angle,palm,blocking}=gear
+  const {move,side=-1}=state
+  const t=move==='attack'?state.age:0
+  const prepare=ease(t,0,.112),recover=ease(t,.246,.45),active=prepare-recover
+  const waist=side*(1-2*ease(t,.074,.23))
+  const sweep=side*(1-2*ease(t,.097,.247))
+  const wrist=side*(1-2*ease(t,.118,.242))
+  const extension=ease(t,.089,.18)-ease(t,.18,.261)
+  const idle=mode!=='walk'&&mode!=='kick'&&!blocking
+  if(idle){
+    stance(rig,m,{hipYaw:.08+.16*waist,drop:.052+.012*active,forward:.012+.02*extension,
+      shift:waist*.014,step:0,lift:0},.55)
+    torso(rig,m,pin(rig,'chest'),.19+waist*(.18+.17*active),.065+.085*extension)
+    const shoulder=pin(rig,'armL')
+    m.guardL=joint(shoulder,quat(m.chest),shoulder.clone().applyMatrix4(m.chest))
+    // 반대팔은 균형만 잡는다. 손잡이 쪽으로 끌어오지 않는다.
+    const elbow=pin(rig,'foreL').applyMatrix4(m.foreL)
+    const flex=joint(elbow,rotation(.18,.54-.21*waist))
+    for(const key of ['foreL','handL'])m[key].premultiply(flex)
+  }
+  const [a,b,c]=['armR','foreR','handR'].map(id=>pin(rig,id))
+  const shoulder=a.clone().applyMatrix4(m.chest)
+  const root=pin(rig,'root').applyMatrix4(m.root)
+  const across=sweep*(.131+.046*active)
+  // 팔이 짧은 사진 기체는 시작부터 손을 높여 베는 동안 높이를 유지한다.
+  const reach=a.distanceTo(b)+b.distanceTo(c)
+  const level=Math.max(.091,(a.y-rig.pins.root[1]-.43*reach)/H)
+  const grip=root.clone().addScaledVector(V(-.084+across,
+    level+.021*active,.225+.052*sweep+.116*extension),H)
+  const yaw=.066+wrist*(.97+.47*active)
+  const pitch=mix(.66+radians(angle),-.052,active)
+  const blade=rotation(yaw,pitch,.28+.83*active)
+  const hand=blade.clone().multiply(rotation(0,-Math.PI/2,Math.PI/2))
+  const center=palm('R').applyQuaternion(hand)
+  const wristTarget=grip.sub(center).sub(shoulder)
+  const radius=Math.sqrt(Math.max(0,(reach-.001*H)**2-wristTarget.y**2))
+  const factor=Math.min(1,radius/Math.max(1e-7,Math.hypot(wristTarget.x,wristTarget.z)))
+  wristTarget.x*=factor;wristTarget.z*=factor
+  const arm=solveLeg(a,b,c,shoulder,wristTarget.add(shoulder),V(-1,-.79,-.35))
+  m.armR=arm.upper;m.foreR=arm.lower
+  m.handR=joint(c,hand,arm.end)
+  m.guardR=joint(a,quat(m.chest).slerp(quat(arm.upper),.34),shoulder)
+  return {grip:arm.end.clone().add(center),blade,open:1}
+}
+
 export function meleePose(rig,m,weapon,state,gear){
+  return weapon.attack(rig,m,state,gear,weapon)
+}
+
+function katanaPose(rig,m,state,gear,weapon){
   const {sheath,offset,edgeLength,angle,gap,palm,mode,blocking}=gear,H=rig.height
   const {move,age=0}=state
   const drawing=move==='draw'&&sheath
   const stowing=move==='sheathe'||drawing&&age<weapon.draw
   const stowed=move==='stowed'||move==='sheathe'&&age>=sheathTime
   const time=drawing?age-weapon.draw:move==='attack'?age:0
-  const p=weapon.attack(Math.max(time,0))
+  const p=katana(Math.max(time,0))
   const s=drawing?Math.max(0,1-age/weapon.draw)*sheathTime:stowing?age:0
   const align=ease(s,0,.28),release=ease(s,releaseTime,sheathTime)
   const open=stowed?0:1-ease(s,.28,releaseTime)
@@ -191,6 +245,10 @@ export function meleePose(rig,m,weapon,state,gear){
 
 export function preview(weapon,mode,time,sheath){
   if(!weapon)return
+  if(weapon.alternate&&mode==='punch'){
+    const n=Math.floor(time/weapon.duration)
+    return {move:'attack',age:time-n*weapon.duration,side:n%2?1:-1}
+  }
   if(mode==='punch'||mode==='draw'||mode==='sheathe'){
     const duration=mode==='sheathe'?sheathTime:timing(weapon,mode==='draw').duration
     return {move:mode==='punch'?'attack':mode,age:Math.min(duration,time%(duration+.46))}

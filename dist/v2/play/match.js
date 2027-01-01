@@ -19,6 +19,7 @@ function constrain(p,limit){
 export class Match {
   constructor(rig,random=Math.random,{gun=false,shield=false,melee,sheath=false}={}){
     this.weapon=weapons[melee]
+    this.saberSide=-1
     this.sheath=!!(this.weapon?.draw&&sheath)
     this.stowed=this.sheath;this.returning=0;this.lastAttack=0
     this.gun=gun;this.shield=shield
@@ -154,7 +155,9 @@ export class Match {
     if(guarding){pace*=.45;if(!go)heading=aim}
     if(m.action)heading=m.yaw
     const ox=p.x,oz=p.z
+    const swinging=m.action==='melee'
     const contact=m.update(p,dt,{heading,speed:pace,melee:this.swing})
+    if(swinging&&!m.action&&this.weapon.alternate)this.saberSide*=-1
     const travel=Math.hypot(p.x-ox,p.z-oz)
     this.moving=travel/dt>.18
     this.walk=(this.walk+travel/this.stride)%1
@@ -220,6 +223,7 @@ export class Match {
   arms(){
     const melee=this.motor.action==='melee'?{move:this.drawing?'draw':'attack',age:this.motor.age}:
       this.returning?{move:'sheathe',age:this.returning}:{move:this.stowed?'stowed':'ready'}
+    if(this.weapon?.alternate)melee.side=this.saberSide
     return {melee,aim:this.aim,yaw:this.aimYaw,recoil:Math.max(0,1-(cadence-this.cool)/.16)*(this.cool>0?1:0),block:this.guard}
   }
   pose(){

@@ -83,6 +83,9 @@ export function editor(actor,{done,changed,labels}){
     mark(a.u,a.v,'white')
     if(item.kind==='katana'&&item.type==='blade')mark(a.edgeU??(a.flip?.76:.24),a.edgeV??.5,'#ffb94a')
   }
+  function sampleLabel(){
+    $('gear-sample').textContent='내장 '+(weapons[choice.value]??weapons.katana).name+' 장착'
+  }
   function sync(){
     actor.ready=null
     const item=items[slot()],adjust=item?.adjust
@@ -95,6 +98,7 @@ export function editor(actor,{done,changed,labels}){
     $('gear-edge').hidden=!blade||item?.kind!=='katana'
     $('gear-point').textContent=caseMode?'사진에서 칼집 입구의 중심을 찍으세요.':blade&&item?.kind==='katana'?'잡을 자리(흰색)와 칼날 시작점(주황색)을 각각 골라 사진에 찍으세요.':'사진에서 로봇이 잡을 자리를 누르거나 끌어 옮기세요.'
     if(blade&&item?.type==='blade')choice.value=item.kind??''
+    sampleLabel()
     $('gear-adjust').hidden=!item||item.type!==kind.value
     $('gear-input').open=$('gear-adjust').hidden
     if(adjust){
@@ -126,11 +130,11 @@ export function editor(actor,{done,changed,labels}){
     return true
   }
   choice.onchange=()=>{
-    stop()
+    stop();sampleLabel()
     const item=items.right
     if(item?.type!=='blade')return
     if(item.builtin){
-      note.textContent='선택한 종류는 새로 붙이는 사진에 적용됩니다.'
+      note.textContent='내장 장착을 누르거나 새 사진을 붙이면 선택한 종류로 바뀝니다.'
       return
     }
     item.kind=choice.value
@@ -140,10 +144,10 @@ export function editor(actor,{done,changed,labels}){
     stop()
     const version=revision
     try{
-      const key=slot(),item=sample(kind.value)
+      const key=slot(),item=sample(kind.value,choice.value||'katana')
       if(!await install(key,item,version))return
       changed({slot:key,item})
-      note.textContent=key==='sheath'?'칼집을 붙였습니다.':'카타나를 장착했습니다. 칼집은 왼쪽 허리에서 따로 붙일 수 있습니다.'
+      note.textContent=key==='sheath'?'칼집을 붙였습니다.':item.kind==='saber'?'빔 세이버를 장착했습니다. J를 누르고 있으면 좌우로 번갈아 벱니다.':'카타나를 장착했습니다. 칼집은 왼쪽 허리에서 따로 붙일 수 있습니다.'
     }catch(e){fail(e.message)}
   }
   function fail(message){stop();note.textContent=message}

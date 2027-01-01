@@ -8,7 +8,8 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const robot=createBaseRobotRig(),actor=baseUnit(robot),{rig}=actor
-const sword=await equipment(actor,sample('blade'))
+const saber=process.argv[2]==='saber',count=saber?54:36
+const sword=await equipment(actor,sample('blade',saber?'saber':'katana'))
 sword.attach();equipBlade(actor,sword)
 const M=()=>new T.Matrix4(),vec=()=>new T.Vector3()
 const frames=[]
@@ -18,14 +19,14 @@ for(const s of ['R','L'])for(const [id,p] of Object.entries({arm:'chest',fore:'a
 const bind=Object.fromEntries(ids.map(k=>[k,M().makeTranslation(...(rig.pins[k]??rig.pins['arm'+k.at(-1)]))]))
 const origin=M().makeTranslation(0,-rig.ground,0)
 let grip
-for(let f=0;f<=36;f++){
-  actor.ready={melee:{move:'attack',age:f/60}}
-  actor.apply('punch',f/36,1/60)
+for(let f=0;f<=count;f++){
+  actor.ready={melee:saber?{move:'attack',side:f<27?-1:1,age:(f<27?f:f-27)/60}:{move:'attack',age:f/60}}
+  actor.apply('punch',f/count,1/60)
   grip??=sword.mesh.matrix.clone()
   assert.ok(grip.elements.every((v,i)=>Math.abs(sword.mesh.matrix.elements[i]-v)<1e-6))
   frames.push(Object.fromEntries(ids.map(k=>[k,origin.clone().multiply(actor.mounts.get(k).matrix).multiply(bind[k])])))
 }
-const animation={name:'Katana_01',samplers:[],channels:[],extras:{fps:60,impactFrame:14,durationFrames:36}}
+const animation={name:saber?'Saber_01_02':'Katana_01',samplers:[],channels:[],extras:saber?{fps:60,impactFrames:[10.8,37.8],durationFrames:54}:{fps:60,impactFrame:14,durationFrames:36}}
 const doc={asset:{version:'2.0',generator:'IRONFRAME'},scene:0,scenes:[{nodes:[0,1]}],nodes:[{name:'Origin',children:[2]},{name:'Surveyor',mesh:0,skin:0}],bufferViews:[],accessors:[],materials:[],meshes:[{primitives:[]}],animations:[animation]}
 const blocks=[]
 let size=0
@@ -74,8 +75,8 @@ function bake(node,matrix,bone){
   for(const ch of node.children)bake(ch,world,bone)
   if(!node.geometry)return
   const mat=node.material
-  const pbr={baseColorFactor:[...mat.color.toArray(),1],metallicFactor:mat.metalness,roughnessFactor:mat.roughness}
-  const material={pbrMetallicRoughness:pbr,emissiveFactor:mat.emissive.toArray()}
+  const pbr={baseColorFactor:[...mat.color.toArray(),mat.opacity],metallicFactor:mat.metalness,roughnessFactor:mat.roughness}
+  const material={pbrMetallicRoughness:pbr,alphaMode:mat.transparent?'BLEND':undefined,emissiveFactor:mat.emissive.toArray()}
   const key=JSON.stringify(material)
   if(!groups.has(key))groups.set(key,{material,position:[],normal:[],joint:[],weights:[],index:[]})
   const g=groups.get(key),offset=g.position.length/3,geo=node.geometry.clone().applyMatrix4(world)
@@ -118,4 +119,4 @@ for(let f=0;f<frames.length;f++){
 }
 console.log({bytes:result.length,frames:frames.length,bones:ids.length,channels:clips.channels.length})
 mkdirSync(new URL('./captures/',import.meta.url),{recursive:true})
-writeFileSync(new URL('./captures/katana-36f.glb',import.meta.url),result)
+writeFileSync(new URL(saber?'./captures/saber-54f.glb':'./captures/katana-36f.glb',import.meta.url),result)

@@ -6,7 +6,7 @@ const plane=new T.Quaternion().setFromAxisAngle(V(0,1,0),-Math.PI/2)
 function coordinates(item,h){
   const {u,v,flip,turn,scale,edgeU=flip?.76:.24,edgeV=.5}=item.adjust
   const {w,h:height}=item.mesh.box,l=Math.max(w,height)
-  const size=h*scale*(item.type==='sheath'&&item.builtin?.59:item.type==='sheath'?.46:item.builtin?.78:.48)
+  const size=h*scale*(item.type==='sheath'&&item.builtin?.59:item.type==='sheath'?.46:item.builtin?(item.kind==='saber'?.65:.78):.48)
   const stretch=V(flip?-size:size,turn?-size:size,size)
   const point=(x,y)=>V((x-.5)*w/l,(.5-y)*height/l,0)
   const pin=point(u,v),edge=point(edgeU,edgeV)
@@ -40,12 +40,12 @@ function place({mesh,id},m,at,q,{pin,stretch}){
 }
 
 // 기체 좌표의 실제 끝점과 안쪽 점을 이은 얇은 띠. 정지 중에는 표본을 추가하지 않는다.
-function ribbon(socket){
+function ribbon(socket,color=0xabf5ff){
   const n=14,buffer=new T.BufferAttribute(new Float32Array(6*n),3)
   const g=new T.BufferGeometry(),indices=[]
   for(let i=2;i<2*n;i+=2)indices.push(i-2,i-1,i,i-1,i+1,i)
   g.setIndex(indices);g.setAttribute('position',buffer)
-  const material=new T.MeshBasicMaterial({color:0xabf5ff,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide})
+  const material=new T.MeshBasicMaterial({color,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide})
   const strip=new T.Mesh(g,material),samples=[]
   strip.frustumCulled=false;strip.visible=false;strip.userData.gear=true;socket.add(strip)
   return {update(t,tip,grip){
@@ -62,7 +62,7 @@ function ribbon(socket){
   },dispose(){strip.removeFromParent();material.dispose();g.dispose()}}
 }
 function endPoint(item){
-  if(item.builtin)return V(.5,.046,0)
+  if(item.builtin)return V(.5,item.kind==='saber'?0:.046,0)
   const {position}=item.mesh,sign=item.adjust.flip?-1:1
   let index=0
   for(let i=3;i<position.length;i+=3)if(sign*position[i]>sign*position[index])index=i
@@ -77,7 +77,7 @@ export function equipBlade(actor,right,scabbard){
   const {mesh,item}=right,weapon=actor.weapon=weapons[item.kind]
   const sheath=actor.sheath=!!(scabbard&&weapon?.draw)
   if(sheath)scabbard.mesh.visible=true
-  const cut=right.cut??=clip(mesh),trail=weapon?null:ribbon(actor.body.children[0])
+  const cut=right.cut??=clip(mesh),trail=weapon&&!weapon.trail?null:ribbon(actor.body.children[0],weapon?.trail)
   let tip=endPoint(item),flipped=item.adjust.flip
   cut.value.set(1,2)
   right.adjust()
@@ -97,7 +97,12 @@ export function equipBlade(actor,right,scabbard){
       {offset,edgeLength:coords.edgeLength,gap,palm,mode,tip:bladeTip,
         blocking:mode!=='punch'&&actor.ready?.block>0,angle:item.adjust.angle,sheath:sheath&&scabbard.item.adjust})
     const {open,blade,grip,mouth,caseRotation}=pose
-    place(right,m,grip,blade,coords)
+    const matrix=place(right,m,grip,blade,coords)
+    if(trail){
+      const t=state?.age
+      const cutting=state?.move==='attack'&&t>=weapon.impact-.07&&t<=weapon.impact+.12
+      trail.update(cutting?t:null,tip.clone().applyMatrix4(matrix),grip)
+    }
     if(sheath)place(scabbard,m,mouth,caseRotation,coordinates(scabbard.item,H))
     const sign=flipped?-1:1
     cut.value.set(sign,open===1?2:sign*edge.x+open*(.5-sign*edge.x))

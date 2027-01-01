@@ -66,6 +66,7 @@ const extRule=object({
   metadata:object({ext_version:text,requires_balance_version:text,notes:optional(text)}),
   physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive}),
   timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
+  boost_dash:object({min_active_sec:zeroUp}),
   chaff_step:object({distance_m:positive}),
   melee:object({sync_lunge_max_sec:zeroUp}),
   stagger:object({threshold:positive,decay_delay_sec:zeroUp,decay_per_sec:zeroUp}),
@@ -92,6 +93,8 @@ function consistency(b,e){
     inBalance.push('redline_system: 열기 구간이 올바르지 않습니다')
   if(heat.chaff_step.homing_cut_window_sec>heat.chaff_step.duration_sec)
     inBalance.push('chaff_step.homing_cut_window_sec: 스텝 시간보다 깁니다')
+  for(const key of ['can_boost','can_step','can_cancel'])
+    if(heat.overheat[key])inBalance.push('overheat.'+key+': 오버히트 중 기동은 지원하지 않습니다')
   if(guard.hit_heat_min>guard.hit_heat_max)inBalance.push('shield_guard.hit_heat_min: 최댓값보다 큽니다')
   for(const w of b.weapons){
     if(w.fcs_sync_min_m>=w.fcs_sync_max_m)inBalance.push(w.id+'.fcs_sync_min_m: 최대 거리보다 작아야 합니다')
@@ -158,7 +161,7 @@ export function createConfig(balanceText,extText){
       cooldown:tick(extra.cooldown_sec),reload:extra.reload_sec===null?null:tick(extra.reload_sec)}}
   }
   return freeze({balance,ext,frames,weapons,ticks:{
-    dashStartup:tick(heat.boost_dash.startup_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),
+    dashStartup:tick(heat.boost_dash.startup_sec),dashMinActive:tick(ext.boost_dash.min_active_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),
     inputBuffer:tick(ext.timing.input_buffer_sec),homingCut:tick(heat.chaff_step.homing_cut_window_sec),
     chaffStep:tick(heat.chaff_step.duration_sec),groundCoolDelay:tick(heat.cooling.ground_passive_cool_delay_sec),
     stagger:tick(ext.timing.stagger_duration_sec),staggerDecayDelay:tick(ext.stagger.decay_delay_sec),

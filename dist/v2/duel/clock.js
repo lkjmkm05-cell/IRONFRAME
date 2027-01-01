@@ -28,5 +28,5 @@ export function interpolate(previous,current,alpha){
   const a=previous.unit,b=current.unit
   if(a.warp!==b.warp)return current
   const turn=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
-  return {...current,unit:{...b,x:mix(a.x,b.x,alpha),z:mix(a.z,b.z,alpha),yaw:a.yaw+turn*alpha}}
+  return {...current,unit:{...b,x:mix(a.x,b.x,alpha),y:mix(a.y,b.y,alpha),z:mix(a.z,b.z,alpha),yaw:a.yaw+turn*alpha}}
 }

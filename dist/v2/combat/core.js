@@ -1,35 +1,54 @@
 // Deterministic match state. One call to tick() is one sixtieth of a second,
-// so nothing here receives elapsed time. Stage 0 has only walking.
-import {TICK_RATE} from './config.js'
+// so nothing here receives elapsed time. Stage 1 covers heat and movement.
+import {ThermalUnit} from './thermal.js'
+import {Mover} from './movement.js'
+import {InputBuffer} from './input-buffer.js'
 
-const clamp=(x,limit)=>Math.max(-limit,Math.min(limit,x))
 const axis=v=>Number.isFinite(v)?v:0
+const timed=['LandingVent','OverheatShutdown','ChaffStep']
+
+function readStick(command){
+  let x=axis(command.x),z=axis(command.z),length=Math.hypot(x,z)
+  if(length<=.09)return null
+  if(length>1){x/=length;z/=length;length=1}
+  return {x,z,length}
+}
 
 export class CombatCore {
-  constructor(config){
+  constructor(config,{frame='medium_standard'}={}){
     this.config=config
     this.pending=null
     this.time=0
-    // warp changes whenever the unit is placed instead of moved, so the view
-    // knows not to interpolate across the gap.
-    this.unit={x:0,z:0,yaw:Math.PI,warp:0}
+    this.thermal=new ThermalUnit(config,frame)
+    this.mover=new Mover()
+    this.buffer=new InputBuffer()
+    this.cuttingHoming=false
   }
   // A new config takes effect at a tick boundary, never in the middle of one.
   useConfig(config){this.pending=config}
+  // command: x and z from -1 to 1, boost and guard while held, and pressed
+  // with the 'boost' and 'step' presses made since the previous tick.
   tick(command={}){
-    if(this.pending){this.config=this.pending;this.pending=null}
+    if(this.pending){this.config=this.thermal.config=this.pending;this.pending=null}
     this.time++
-    const {balance,ext}=this.config,u=this.unit
-    let x=axis(command.x),z=axis(command.z)
-    const length=Math.hypot(x,z)
-    if(length>1){x/=length;z/=length}
-    if(length>.09){
-      const step=balance.base_movement.walk_speed_mps/TICK_RATE
-      const {width,depth}=balance.metadata.arena_size_m,radius=ext.physics.unit_radius_m
-      u.x=clamp(u.x+x*step,width/2-radius)
-      u.z=clamp(u.z+z*step,depth/2-radius)
-      u.yaw=Math.atan2(x,z)
-    }
+    const {config,thermal,mover,buffer}=this,stick=readStick(command)
+    for(const kind of command.pressed||[])
+      if(kind==='boost'||kind==='step')buffer.press(kind,config.ticks.inputBuffer)
+
+    thermal.release(command)
+    if(command.guard&&thermal.state!=='ShieldGuard')thermal.startGuard()
+    const started=buffer.consume(kind=>kind==='step'?thermal.startStep():stick?thermal.startDash():thermal.startAscent())
+    if(started)mover.aim(started,stick,config)
+
+    // A timed state still owns the tick on which it runs out.
+    const before=thermal.state
+    this.cuttingHoming=thermal.homingCutTicks>0
+    thermal.tick()
+    mover.advance(timed.includes(before)?before:thermal.state,thermal,stick,config)
   }
-  snapshot(){return {tick:this.time,unit:{...this.unit}}}
+  snapshot(){
+    const {x,y,z,yaw,warp}=this.mover,t=this.thermal
+    return {tick:this.time,unit:{x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
+      redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}}
+  }
 }

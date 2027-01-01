@@ -10,15 +10,22 @@
 <canvas id="world" aria-label="250미터 대전 시험장"></canvas>
 <div id="hud">
 <dl id="readout">
+<div><dt>기체</dt><dd><select id="frame" aria-label="기체 프레임"></select></dd></div>
+<div><dt>상태</dt><dd id="state">—</dd></div>
+<div><dt>위치</dt><dd id="position">0, 0, 0 m</dd></div>
+<div><dt>속도</dt><dd><span id="walk">—</span> / <span id="dash">—</span></dd></div>
 <div><dt>틱</dt><dd id="tick">0</dd></div>
-<div><dt>위치</dt><dd id="position">0, 0 m</dd></div>
-<div><dt>걷기</dt><dd id="walk">—</dd></div>
-<div><dt>대시</dt><dd id="dash">—</dd></div>
 <div><dt>수치</dt><dd id="version">—</dd></div>
 </dl>
+<div id="heat"><div id="heat-label"><span>열기</span><output id="heat-value">0%</output></div><div id="heat-bar"><div id="heat-fill"></div></div></div>
 <button id="pause" aria-label="일시 정지">Ⅱ</button>
 <div id="pad" role="group" aria-label="이동 조이스틱"><div id="thumb"></div></div>
-<p id="hint">왼쪽 스틱 또는 WASD로 이동</p>
+<div id="actions">
+<button data-control="guard">가드</button>
+<button data-control="step">스텝</button>
+<button data-control="boost">부스트</button>
+</div>
+<p id="hint">WASD 이동 · Space 부스트(멈춰서 누르면 상승) · Shift 스텝 · L 가드</p>
 </div>
 <div id="problem" role="alert" hidden><strong id="problem-title"></strong><pre id="problem-detail"></pre></div>
 <div id="paused" hidden><div><h1>일시 정지</h1><button id="resume">계속하기</button></div></div>

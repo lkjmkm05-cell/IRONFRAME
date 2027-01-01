@@ -42,6 +42,14 @@ function buildUnit(scene){
   return unit
 }
 
+function buildShadow(scene){
+  const mark=new T.Mesh(new T.RingGeometry(1.1,1.35,40),new T.MeshBasicMaterial({color:0x5ff0cf,transparent:true,opacity:.6,depthWrite:false}))
+  mark.rotation.x=-Math.PI/2;mark.position.y=.08
+  scene.add(mark)
+  return mark
+}
+const tint={OverheatShutdown:0x9a3a30,LandingVent:0xe7b36a,ShieldGuard:0x7fb4ff,ChaffStep:0xa8fff0}
+
 export function createView(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.3,450)
@@ -49,7 +57,7 @@ export function createView(canvas){
   scene.fog=new T.FogExp2(0x0f1f2b,.0028)
   scene.add(new T.HemisphereLight(0xe8f6ff,0x53616b,2))
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
-  const unit=buildUnit(scene),quality=new Quality()
+  const unit=buildUnit(scene),shadow=buildShadow(scene),quality=new Quality()
   let ground,size='',w=0,h=0,ratio=0
   function render(state,config,elapsed){
     const {width,depth}=config.balance.metadata.arena_size_m
@@ -67,9 +75,11 @@ export function createView(canvas){
       renderer.setPixelRatio(R);renderer.setSize(W,H,false)
       camera.aspect=W/H;camera.updateProjectionMatrix()
     }
-    const {x,z,yaw}=state.unit
-    unit.position.set(x,0,z);unit.rotation.y=yaw
-    camera.position.set(x,11,z+22);camera.lookAt(x,3.5,z-8)
+    const {x,y,z,yaw,redline}=state.unit,action=state.unit.state
+    unit.position.set(x,y,z);unit.rotation.y=yaw
+    unit.children[0].material.color.setHex(tint[action]??(redline?0xffb08a:0xd7e3e8))
+    shadow.position.x=x;shadow.position.z=z
+    camera.position.set(x,11+y*.8,z+22);camera.lookAt(x,3.5+y*.8,z-8)
     renderer.render(scene,camera)
   }
   return {render}

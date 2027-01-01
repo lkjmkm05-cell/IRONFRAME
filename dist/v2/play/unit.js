@@ -47,7 +47,8 @@ export async function unit(data,pose=combatPose){
     const angles=data.angles?.sight.length===labels.length?await openAngles(data.angles).catch(()=>null):null
     const paint=painted(img,true,angles)
     const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual,angles?.sight)
-    return {...articulatedUnit(rig,pieces.concat(extras),pose),haste:angles?.haste}
+    // 복사하면 나중에 붙인 베기 동작이 apply에 전해지지 않는다.
+    return Object.assign(articulatedUnit(rig,pieces.concat(extras),pose),{haste:angles?.haste})
   }
   // 저장 기체는 작성자가 정한 삼각형과 전용 무릎 덮개를 그대로 사용한다.
   const parts=partition(packed,labels,rig.keys)
@@ -75,10 +76,12 @@ export async function unit(data,pose=combatPose){
 function articulatedUnit(rig,pieces,pose){
   const body=new T.Group(),socket=new T.Group()
   body.add(socket);body.scale.setScalar(bodyHeight/rig.height);socket.position.y=-rig.ground
+  const mounts=new Map()
   let triangles=0
-  for(const {mesh} of pieces){
+  for(const {id,mesh} of pieces){
     mesh.matrixAutoUpdate=false
     socket.add(mesh)
+    if(!mounts.has(id))mounts.set(id,mesh)
     mesh.traverse(child=>{
       if(!child.isMesh)return
       const g=child.geometry
@@ -91,6 +94,7 @@ function articulatedUnit(rig,pieces,pose){
   let lastMode='',fade=0
   function apply(mode,t,dt=1){
     const {matrices}=pose(rig,mode,t)
+    if(mode==='punch')actor.slash?.(rig,t,matrices)
     if(lastMode&&lastMode!==mode){
       fade=1
       for(const {id,mesh} of pieces)prev[id]=mesh.matrix.clone()
@@ -110,7 +114,8 @@ function articulatedUnit(rig,pieces,pose){
       mesh.matrixWorldNeedsUpdate=true
     }
   }
-  return {body,apply,triangles,rig}
+  const actor={body,apply,triangles,rig,mounts}
+  return actor
 }
 
 export function baseUnit({rig,parts}){

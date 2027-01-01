@@ -90,7 +90,7 @@ export function resample(map,low,scale,width,height,size=side){
 
 // 사진마다 전경 마스크를 구한다. engine()은 결과 화면에 보일 실행 방식이다.
 // keep이면 다시 묻는 ask와 다 쓴 뒤 닫는 close를 함께 돌려준다.
-export async function segment(images,progress,keep=false){
+export async function segment(images,progress,keep=false,{inspectHoles=true}={}){
   const model=await openModel(x=>progress?.('모델',x))
   // 그래픽 가속이 끊기면 끝낸 일은 그대로 두고 나머지만 CPU로 한다.
   const providers=model.gpu?['webgpu','wasm']:['wasm']
@@ -121,7 +121,7 @@ export async function segment(images,progress,keep=false){
       masks.push(await steady(tool=>infer(tool,image)))
       progress?.('누끼',.9*masks.length/images.length)
     }
-    for(const [i,image] of images.entries()){
+    if(inspectHoles)for(const [i,image] of images.entries()){
       const {width,height,rgba}=image
       // 확대해 보지 못하면 처음 분리한 결과를 그대로 쓴다.
       try{masks[i]=await mend({width,height,rgba,mask:masks[i]},(area,flip)=>ask(image,area,flip))}

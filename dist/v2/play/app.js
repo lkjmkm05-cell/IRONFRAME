@@ -14,6 +14,7 @@ import {hosted,receive,send} from '../auto/frame.js'
 const $=id=>document.getElementById(id)
 const world=$('world'),effects=$('effects'),ctx=effects.getContext('2d')
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+let gearEditor
 let page='loading',game,actor,graphics,last,miss=0
 let mode='idle',time=0,angle=-.52,scale=1,speed=1,frozen=false,drag
 const pad=controls({fight:()=>game,active:()=>page==='hud',pause:togglePause})
@@ -22,7 +23,7 @@ function show(next){
   pad.clear()
   page=next
   document.body.dataset.page=next
-  for(const id of ['home','studio','hud','overlay','loading','photos','fitting','review'])$(id).hidden=id!==next
+  for(const id of ['home','studio','hud','overlay','loading','photos','fitting','review','gear'])$(id).hidden=id!==next
   effects.hidden=next!=='hud'
   $('edge').style.boxShadow=''
   drag=null
@@ -81,7 +82,7 @@ $('freeze').onclick=()=>{
 $('plus').onclick=()=>{scale=Math.min(2,scale+.18)}
 $('minus').onclick=()=>{scale=Math.max(.64,scale-.18)}
 world.onpointerdown=e=>{
-  if(page!=='studio'&&page!=='home'&&page!=='review')return
+  if(page!=='studio'&&page!=='home'&&page!=='review'&&page!=='gear')return
   world.setPointerCapture(e.pointerId)
   drag={x:e.clientX,angle,id:e.pointerId}
 }
@@ -141,6 +142,8 @@ function frame(now){
   }else if(page==='home'||page==='review'){
     time+=dt
     graphics.hangar('idle',time/modes.idle.period,angle+.12*Math.sin(time*.61),dt,false,1,page==='review')
+  }else if(page==='gear'){
+    graphics.hangar('idle',0,angle,dt,false,1,false,true)
   }else if(page==='studio'){
     if(!frozen)time+=speed*dt
     graphics.hangar(mode,time/modes[mode].period,angle,dt,true,scale)
@@ -201,6 +204,27 @@ $('file').onchange=async e=>{
     return unit(parse(html.match(/<script type="application\/json" id="rig-data">([^<]+)<\/script>/)?.[1]))
   })
 }
+async function openGear(saved={},open=true){
+  try{
+    if(!gearEditor){
+      const {editor}=await import('../equipment/editor.js')
+      const css=document.createElement('link')
+      css.rel='stylesheet';css.href=new URL('../equipment/editor.css',import.meta.url)
+      document.head.append(css)
+      gearEditor=editor(actor,{done:()=>show('home'),changed:data=>send('equipment',data),labels:blade=>{
+        const label=blade?'베기':'주먹'
+        $('strike-name').textContent=$('strike-key').textContent=label
+        moves.find(b=>b.dataset.move==='punch').textContent=label
+      }})
+      await gearEditor.restore(saved)
+    }
+    if(open){angle=-.78;gearEditor.open();show('gear')}
+  }catch{
+    $('gear-open').textContent='무기 다시 열기'
+    show('home')
+  }
+}
+$('gear-open').onclick=()=>openGear()
 async function startBase(){
   $('origin').textContent='기본 기체'
   await load(()=>baseUnit(createBaseRobotRig()))
@@ -216,7 +240,7 @@ if(embedded){
   $('rework').hidden=false
   $('rework').textContent=$('return').textContent='‹ 복원 결과'
   $('rework').onclick=$('return').onclick=()=>send('back')
-  receive(()=>window.parent,(type,data)=>{
+  receive(()=>window.parent,async(type,data)=>{
     if(type!=='battle')return
     if(data.base){
       $('rework').textContent=$('return').textContent='‹ 사진으로 돌아가기'
@@ -230,7 +254,11 @@ if(embedded){
       note.textContent=data.notice
       $('home').append(note)
     }
-    load(()=>unit(data,reviewPose))
+    await load(()=>unit(data,reviewPose))
+    if(page==='home'){
+      $('gear-open').hidden=false
+      if(data.editEquipment||Object.keys(data.equipment??{}).length)await openGear(data.equipment,data.editEquipment)
+    }
   })
   send('ready')
 }else{

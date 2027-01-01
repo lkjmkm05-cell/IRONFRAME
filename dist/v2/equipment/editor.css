@@ -1,0 +1,14 @@
+#gear{position:absolute;inset:0;pointer-events:none}
+.gear-panel{position:absolute;right:var(--xr);top:var(--top);bottom:var(--bot);width:min(330px,43%);background:#10212bf5;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;pointer-events:auto}
+.gear-bar,.gear-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gear-bar{padding:8px 12px;border-bottom:1px solid var(--line)}
+.gear-panel button{padding:7px 12px;font-size:14px}
+.gear-scroll{overflow:auto;overscroll-behavior:contain;padding:10px 12px}
+.gear-scroll,.gear-scroll *{touch-action:pan-y}
+.gear-scroll label{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0;min-height:34px}
+.gear-scroll select,.gear-scroll input{max-width:65%;font:inherit;font-size:14px}
+.gear-scroll input[type=range]{touch-action:none;width:70%}
+.gear-scroll p{font-size:13px;margin:6px 0;color:#c7d9e1}
+.gear-scroll summary{padding:8px 0;cursor:pointer;color:var(--mint)}
+#grip-pad{position:static;display:block;max-height:110px;max-width:100%;width:auto;height:auto;margin:5px auto;touch-action:none;cursor:crosshair}
+@media(max-aspect-ratio:1/1){.gear-panel{top:auto;bottom:6px;left:8px;right:8px;width:auto;max-height:49%}.gear-bar{padding:4px 10px}}

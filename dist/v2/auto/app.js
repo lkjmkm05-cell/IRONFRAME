@@ -1,3 +1,4 @@
+import {loadout} from '../equipment/state.js'
 import {inspections,originals,baseBattle} from './session.js'
 import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
@@ -12,7 +13,7 @@ const labels={'빠진 부품':'지워진 부품 확인 중','순서 검사':'사
   '윤곽 교차':'입체 형상 만드는 중','메시':'표면 다듬는 중','색상 투영':'사진 색 입히는 중'}
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 let worker,result,progress=0,battleData,rigged
-const frames={},checks=inspections()
+const frames={},checks=inspections(),equipment=loadout()
 let entries=[],inspector,unavailable=false,diagnosis=[],returnTo
 
 function step(name){
@@ -101,6 +102,7 @@ function refresh(){
 }
 function setPhotos(next,note=''){
   stop()
+  equipment.reset()
   result=rigged=null
   close('review')
   diagnosis=[]
@@ -184,7 +186,7 @@ function start(){
   $('progress').value=0
   text('stage','사진 읽는 중')
   restorePanel('running')
-  $('toBattle').hidden=true
+  $('toGear').hidden=$('toBattle').hidden=true
   const files=photos.slice()
   let skip
   try{skip=exclusions(inspectSet(entries.map(e=>e?.info)))}
@@ -237,16 +239,16 @@ function prepareBattle(){
     if(missing.length||stride)return giveUp('관절을 자동으로 정하지 못했습니다. 관절 검토에서 고쳐 주세요.')
     stop()
     rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture,angles:data.angles}
-    $('toBattle').hidden=false
+    $('toGear').hidden=$('toBattle').hidden=false
     text('battleNote','')
     restorePanel('done')
     fight(rigged)
   }
   try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
 }
-function fight(data){
+function fight(data,editEquipment=false){
   returnTo=data.back
-  battleData=data.base?data:{...data,notice:$('outcome').textContent}
+  battleData=data.base?data:{...data,notice:$('outcome').textContent,equipment:equipment.snapshot(),editEquipment}
   open('battle','../play/index.html?flow&v=2','드론 요격전')
 }
 for(const button of document.querySelectorAll('[data-base]'))button.onclick=()=>{
@@ -296,6 +298,7 @@ $('start').onclick=start
 $('cancel').onclick=()=>{stop();step('photos')}
 $('fix').onclick=$('retake').onclick=()=>step('photos')
 $('previous').onclick=()=>restorePanel('done')
+$('toGear').onclick=()=>fight(rigged,true)
 $('toBattle').onclick=()=>fight(rigged)
 $('toReview').onclick=()=>{
   if(frames.review)step('review')
@@ -308,7 +311,8 @@ receive(()=>frames.review?.contentWindow,(type,data)=>{
   if(type==='back')step('restore')
   if(type==='battle')fight(data)
 })
-receive(()=>frames.battle?.contentWindow,type=>{
+receive(()=>frames.battle?.contentWindow,(type,data)=>{
+  if(type==='equipment'&&result)equipment.update(data)
   if(type==='ready'){
     frames.battle.contentWindow.postMessage({flow:'battle',data:battleData},location.origin)
     battleData=null

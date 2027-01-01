@@ -42,7 +42,7 @@ export function disposeBody(body){
   body.traverse(mesh=>{
     if(!mesh.isMesh)return
     mesh.geometry.dispose()
-    materials.add(mesh.material)
+    for(const material of [].concat(mesh.material))materials.add(material)
   })
   for(const material of materials){material.map?.dispose();material.dispose()}
 }
@@ -178,7 +178,7 @@ export function field(canvas,actor){
     renderer.render(scene,camera)
     return {target,range,mode,project}
   }
-  function hangar(mode,t,angle,dt,inspect,scale,review=false){
+  function hangar(mode,t,angle,dt,inspect,scale,review=false,editing=false){
     resize(dt*1000)
     stamp+=dt;base.visible=true;halo.visible=nose.visible=slash.visible=false
     for(const o of obstacles)o.object.visible=false
@@ -188,15 +188,15 @@ export function field(canvas,actor){
     actor.body.position.y=0;hero.position.set(0,0,0);hero.rotation.y=angle
     actor.apply(mode,t,dt)
     const portrait=w/h<=1
-    const focus=inspect?(portrait?.042:0):(portrait?0:-.208)
+    const focus=editing?(portrait?0:.21):inspect?(portrait?.042:0):(portrait?0:-.208)
     // Reserve room for the kicking foot, the wings and the right-hand controls.
     const fit=Math.min(.715,Math.max(.49,1-125/h),(mode==='kick'?.84:mode==='punch'?1.02:1.21)*camera.aspect)
     const {width,height}=actor.rig
     const widthFit=portrait&&width ? .83*camera.aspect*height/width : Infinity
     const reviewFit=portrait?.31:Math.min(.60,.45*camera.aspect)
-    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit,review?reviewFit:Infinity)*scale
+    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit,review||editing?reviewFit:Infinity)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
-    const center=bodyHeight*(review&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)
+    const center=bodyHeight*((review||editing)&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)
     const x=focus*distance*2*camera.aspect*Math.tan(19*Math.PI/180)
     const y=portrait&&!inspect?center-bodyHeight*.05:center
     camera.position.set(x,y+distance*.144,distance)

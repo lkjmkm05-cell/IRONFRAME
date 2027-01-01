@@ -1,0 +1,78 @@
+import * as T from '../../t.js'
+
+// 사진 좌표에서 잡을 점을 고른다. u는 오른쪽, v는 아래쪽으로 증가한다.
+export function settings(type){
+  return {u:type==='blade'?.14:type==='gun'?.25:.5,v:type==='gun'?.73:.5,scale:1,angle:0,flip:false}
+}
+const lengths={blade:.48,gun:.31,shield:.30}
+// 무기는 손 관절에, 방패는 아래팔 한가운데의 바깥면에 붙는다.
+export function anchor(item,rig,id){
+  const at=new T.Vector3(...rig.pins[id])
+  if(item.type!=='shield')return at
+  if(id==='foreL')at.lerp(new T.Vector3(...rig.pins.handL),.5)
+  // 관절 덮개의 반지름은 팔 반폭의 약 0.7배다.
+  at.x+=(rig.covers[id]?.[0]??.03*rig.height)*1.45+item.mesh.depth*.5*lengths.shield*rig.height*item.adjust.scale
+  return at
+}
+export function mountTransform(item,rig,id){
+  const {u,v,scale,angle,flip}=item.adjust,b=item.mesh.box,l=Math.max(b.w,b.h)
+  const shield=item.type==='shield'
+  const length=rig.height*lengths[item.type]*scale
+  const size=new T.Matrix4().makeScale(flip?-length:length,length,length)
+  const grip=new T.Matrix4().makeTranslation(-((u-.5)*b.w/l),-(.5-v)*b.h/l,0)
+  const turn=new T.Matrix4().makeRotationZ((angle+(shield?0:item.type==='blade'?18:0))*Math.PI/180)
+  const plane=new T.Matrix4().makeRotationY(shield?Math.PI/2:-Math.PI/2)
+  return new T.Matrix4().setPosition(anchor(item,rig,id)).multiply(plane).multiply(turn).multiply(size).multiply(grip)
+}
+function sweep(t,a,b){
+  const u=Math.max(0,Math.min(1,(t-a)/(b-a)))
+  return u*u*(3-2*u)
+}
+// 주먹 동작 위에 얹는다. 팔은 바깥에서 안으로 휘두르고, 손목은 날을 뒤로 젖혔다가 앞으로 내려친다.
+// 타격 시점(주먹의 최대 신전)에 날이 앞을 향한다.
+export function slash(rig,phase,m){
+  const t=phase-Math.floor(phase)
+  const wind=sweep(t,.02,.24),hit=sweep(t,.24,.49),end=sweep(t,.5,.95)
+  const yaw=-.82*wind+1.22*hit-.4*end
+  if(!yaw)return
+  const a=new T.Vector3(...rig.pins.armR).applyMatrix4(m.armR)
+  const rotation=new T.Matrix4().makeRotationY(yaw)
+  rotation.setPosition(a.clone().sub(a.clone().applyMatrix4(rotation)))
+  for(const key of ['armR','foreR','handR','guardR'])m[key].premultiply(rotation)
+  const wrist=new T.Vector3(...rig.pins.handR).applyMatrix4(m.handR)
+  const swing=new T.Matrix4().makeRotationX(-.6*wind+2*hit-1.4*end)
+  swing.setPosition(wrist.clone().sub(wrist.clone().applyMatrix4(swing)))
+  m.handR.premultiply(swing)
+}
+async function image(blob){
+  const img=new Image(),url=URL.createObjectURL(blob)
+  try{img.src=url;await img.decode();return img}finally{URL.revokeObjectURL(url)}
+}
+function material(photo,reverse=false){
+  const tex=new T.Texture(photo)
+  tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true
+  if(reverse){tex.repeat.x=-1;tex.offset.x=1}
+  return new T.MeshBasicMaterial({map:tex})
+}
+export async function equipment(actor,item){
+  const keys=item.type==='shield'?['foreL','armL','handL']:['handR','foreR','armR']
+  const id=keys.find(k=>actor.mounts.has(k))
+  if(!id)throw Error('붙일 팔을 찾지 못했습니다. 관절 고치기에서 팔을 확인하세요.')
+  const [front,back]=await Promise.all([image(item.side),item.back?image(item.back):null])
+  const {position,uv,indices,cap}=item.mesh,geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.BufferAttribute(position,3))
+  geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
+  geometry.setIndex(new T.BufferAttribute(indices,1))
+  geometry.addGroup(0,cap,0);geometry.addGroup(cap,cap,back?1:0)
+  geometry.addGroup(cap*2,indices.length-cap*2,0)
+  const materials=[material(front)]
+  if(back)materials.push(material(back,true))
+  const mesh=new T.Mesh(geometry,materials)
+  mesh.matrixAutoUpdate=false
+  function adjust(){mesh.matrix.copy(mountTransform(item,actor.rig,id));mesh.matrixWorldNeedsUpdate=true}
+  adjust()
+  return {front,mesh,adjust,attach(){actor.mounts.get(id).add(mesh)},dispose(){
+    mesh.removeFromParent();geometry.dispose()
+    for(const m of materials){m.map.dispose();m.dispose()}
+  }}
+}

@@ -5,6 +5,7 @@ import {finishKnees} from './knees.js'
 import {pose as combatPose} from './pose.js'
 import {bodyHeight} from './match.js'
 import {openAngles,applyAngles} from '../artic/gaze.js'
+import {withBack} from '../back/turn.js'
 
 function decode(bytes){
   const raw=atob(bytes),arr=new Uint8Array(raw.length)
@@ -46,6 +47,10 @@ export async function unit(data,pose=combatPose){
     // 방향별 사진을 열지 못해도 구운 색으로 전투한다.
     const angles=data.angles?.sight.length===labels.length?await openAngles(data.angles).catch(()=>null):null
     const paint=painted(img,true,angles)
+    // 뒤쪽 사진으로 만든 머리가 몸과 맞지 않으면 몸 사진의 머리로 전투한다.
+    if(data.rear)try{
+      return Object.assign(withBack(data,img,paint,angles?.sight,pieces=>articulatedUnit(rig,pieces,pose)),{haste:angles?.haste})
+    }catch(error){console.warn('뒷머리를 붙이지 못했습니다.',error)}
     const {pieces,extras}=jointMeshes(packed,labels,rig,img,paint,data.manual,angles?.sight)
     // 복사하면 나중에 붙인 베기 동작이 apply에 전해지지 않는다.
     return Object.assign(articulatedUnit(rig,pieces.concat(extras),pose),{haste:angles?.haste})

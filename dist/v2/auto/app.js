@@ -3,6 +3,8 @@ import {inspections,originals,baseBattle} from './session.js'
 import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
+import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
+import {rebuildHead} from '../back/run.js'
 import {receive} from './frame.js'
 import {hangar,settle} from './hangar.js'
 
@@ -15,6 +17,8 @@ const labels={'빠진 부품':'지워진 부품 확인 중','순서 검사':'사
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 // 얼굴을 가까이서 찍은 사진. 없어도 된다.
 let face=null,faceUrl=''
+// 머리를 뒤쪽에서 가까이 찍은 사진 네 장. 모두 있을 때만 쓴다.
+let rear=Array(4).fill(null),rearUrls=[],rearAt=-1,rearRun=null
 let worker,result,progress=0,battleData,rigged
 const frames={},checks=inspections(),equipment=loadout()
 const garage=hangar()
@@ -105,7 +109,7 @@ function refresh(){
   text('ready',count+' / 9장')
   $('start').disabled=count<8||pending()
   $('reverse').disabled=count<8
-  $('clear').disabled=!count&&!face
+  $('clear').disabled=!count&&!face&&!rear.some(Boolean)
 }
 function setPhotos(next,note=''){
   stop()
@@ -157,7 +161,7 @@ function add(input,at){
 $('batch').onchange=e=>add(e.target,-1)
 $('single').onchange=e=>add(e.target,target)
 $('reverse').onclick=()=>setPhotos(reverse(photos),'2번부터 8번까지 순서를 뒤집었습니다.')
-$('clear').onclick=()=>{setFace(null);setPhotos(Array(9).fill(null))}
+$('clear').onclick=()=>{setFace(null);setRear(Array(4).fill(null));setPhotos(Array(9).fill(null))}
 // 얼굴 사진을 바꾸면 만들어 둔 결과는 옛 얼굴이므로 다른 사진을 바꿀 때처럼 비운다.
 function setFace(file){
   if(faceUrl)URL.revokeObjectURL(faceUrl)
@@ -179,6 +183,39 @@ $('face').onchange=e=>{
 }
 $('faceClear').onclick=()=>{setFace(null);setPhotos(photos)}
 
+const rearButtons=rearSlots.map((name,i)=>{
+  const button=document.createElement('button')
+  button.onclick=()=>{rearAt=i;$('rearSingle').click()}
+  $('rearSlots').append(button)
+  return button
+})
+function setRear(next){
+  for(const url of rearUrls)if(url)URL.revokeObjectURL(url)
+  rear=next
+  rearUrls=rear.map(file=>file?URL.createObjectURL(file):'')
+  rearButtons.forEach((button,i)=>{
+    const caption=document.createElement('span')
+    caption.textContent=rearSlots[i]
+    button.replaceChildren(caption)
+    button.classList.toggle('filled',!!rear[i])
+    button.setAttribute('aria-label','머리 뒤쪽 '+rearSlots[i]+(rear[i]?' 사진 바꾸기':' 사진 넣기'))
+    if(!rear[i])return
+    const image=new Image()
+    image.alt='';image.src=rearUrls[i]
+    button.prepend(image)
+  })
+  const count=rear.filter(Boolean).length
+  $('rearClear').hidden=!count
+  text('rearNote',count&&count<4?(4-count)+'장을 더 넣어야 씁니다. 네 장이 아니면 뒤쪽 사진 없이 만듭니다.':'')
+}
+for(const [id,at] of [['rearBatch',()=>-1],['rearSingle',()=>rearAt]])$(id).onchange=e=>{
+  const files=[...e.target.files]
+  e.target.value=''
+  if(files.length){setRear(placeRear(rear,files,at()));setPhotos(photos)}
+}
+$('rearClear').onclick=()=>{setRear(Array(4).fill(null));setPhotos(photos)}
+setRear(rear)
+
 function restorePanel(name){
   for(const id of ['running','failed','done'])$(id).hidden=id!==name
   step('restore')
@@ -186,6 +223,9 @@ function restorePanel(name){
 function stop(){
   worker?.terminate()
   worker=null
+  rearRun?.stop()
+  rearRun=null
+  $('rearSkip').hidden=true
 }
 function fail(message,images,issues=[],numbers=[]){
   diagnosis=issues.length?issues:numbers.map(i=>problem(i+1,'alignment'))
@@ -240,7 +280,7 @@ function start(){
     if(correction)setPhotos(reorder(files,order),correction)
     diagnosis=issue?[issue]:[]
     refresh()
-    result={...rest,photos:originals(photos,images),face}
+    result={...rest,photos:originals(photos,images),face,rear:rear.every(Boolean)?rear.slice():null}
     showResult(images)
     prepareBattle(portrait(images[0]))
   }
@@ -274,12 +314,51 @@ function prepareBattle(thumb){
     if(source.face&&!(data.face>0))text('outcome',[$('outcome').textContent,unmatched].filter(Boolean).join(' '))
     await keep(thumb)
     if(result!==source)return
+    if(source.rear)await addRear(source)
+    if(result!==source)return
     restorePanel('done')
     // 의심스러운 관절이 있을 때만 몇 곳을 묻고, 없으면 바로 전투로 간다.
     if(data.doubts.length)correct({data:rigged,questions:true})
     else fight(rigged)
   }
   try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
+}
+// 로봇을 먼저 저장한 뒤에 뒷머리를 만든다. 도중에 멈추거나 화면이 닫혀도 로봇은 남는다.
+async function addRear(source){
+  const body=rigged
+  progress=0
+  $('progress').value=0
+  const show=f=>{$('progress').value=progress=f;text('stage','뒷머리 만드는 중 · '+Math.round(f*100)+'%')}
+  show(0)
+  restorePanel('running')
+  let note='',run
+  try{
+    const input=rearInput(body,source,source.rear)
+    run=rearRun=rebuildHead(input,(stage,f)=>{if(rearRun===run)show(rearOverall(progress,stage,f))})
+    const skipped=new Promise(ok=>{$('rearSkip').onclick=()=>ok(null)})
+    $('rearSkip').hidden=false
+    const done=await Promise.race([run.done,skipped])
+    if(result!==source||rearRun!==run)return
+    if(done){
+      rigged={...body,rear:done.made}
+      if(made)store(garage.body(made,rigged))
+    }
+  }catch(error){
+    console.warn('뒷머리를 만들지 못했습니다.',error.code??error.message)
+    note=error.unfit?rearTrouble[error.code]??rearTrouble.score:'뒷머리를 만들다가 멈춰 몸 사진의 머리를 그대로 썼습니다.'
+  }finally{
+    if(rearRun===run){run?.stop();rearRun=null;$('rearSkip').hidden=true}
+  }
+  if(note&&result===source)text('outcome',[$('outcome').textContent,note].filter(Boolean).join(' '))
+}
+const rearTrouble={
+  open:'뒤쪽 사진 가운데 열 수 없는 것이 있어 쓰지 않았습니다.',
+  aspect:'뒤쪽 사진 네 장의 화면 비율이 서로 달라 쓰지 않았습니다.',
+  small:'뒤쪽 사진이 너무 작아 쓰지 않았습니다.',
+  link:'뒤쪽 사진 네 장이 서로 이어지지 않아 쓰지 않았습니다. 각도를 조금씩만 바꿔 다시 찍어 보세요.',
+  angles:'뒤쪽 사진 네 장의 각도가 맞지 않아 쓰지 않았습니다. 촬영 방법을 보고 다시 찍어 보세요.',
+  body:'몸의 뒤쪽 사진이 모자라 뒷머리를 붙이지 못했습니다.',
+  score:'뒤쪽 사진으로 만든 머리가 로봇과 맞지 않아 쓰지 않았습니다. 9장을 찍은 자세 그대로 다시 찍어 보세요.'
 }
 const unmatched='얼굴 사진이 1번 사진과 맞지 않아 쓰지 않았습니다. 같은 자세와 같은 방향에서 다시 찍어 보세요.'
 // 저장이 안 되거나 오래 걸려도 전투는 시작한다.
@@ -437,7 +516,7 @@ function fight(data,editEquipment=false){
   arena()
 }
 for(const button of document.querySelectorAll('[data-base]'))button.onclick=()=>{
-  const running=!!worker
+  const running=!!worker||!!rearRun
   stop()
   if(running&&result)restorePanel('done')
   fight(baseBattle(running&&!result?'photos':document.body.dataset.step))
@@ -538,7 +617,7 @@ receive(()=>frames.battle?.contentWindow,(type,data)=>{
   }
 })
 window.addEventListener('beforeunload',e=>{
-  if(worker||result&&!made)e.preventDefault()
+  if(worker||rearRun||result&&!made)e.preventDefault()
 })
 // 휴대폰은 앱을 닫기 전에 화면이 가려졌다고만 알리기도 한다.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gear.flush()})

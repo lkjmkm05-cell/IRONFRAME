@@ -196,6 +196,7 @@ export function field(canvas,actor){
     camera.lookAt(p.x,1.35,p.z);camera.updateMatrixWorld()
     animate(clock)
     turned(dt)
+    actor.look?.(camera)
     renderer.render(scene,camera)
     return {target,range,mode,project}
   }
@@ -229,6 +230,7 @@ export function field(canvas,actor){
     camera.lookAt(x,y,0)
     animate(stamp)
     turned(dt)
+    actor.look?.(camera)
     renderer.render(scene,camera)
   }
   function replace(next){

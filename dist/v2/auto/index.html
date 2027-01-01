@@ -41,6 +41,24 @@
       <button id="faceClear" hidden>얼굴 사진 빼기</button>
     </div>
   </section>
+  <section id="rear" aria-labelledby="rear-title">
+    <h2 id="rear-title">머리 뒤쪽 가까이 4장 <small>넣지 않아도 됩니다</small></h2>
+    <p>전투에서는 로봇의 뒤통수가 가장 많이 보입니다. 네 장을 넣으면 뒷머리를 따로 입체로 만들어 또렷해집니다. 컴퓨터에서 4~5분이 더 걸립니다.</p>
+    <div id="rearSlots"></div>
+    <div class="row"><label class="button">4장 한 번에 넣기<input type="file" id="rearBatch" accept="image/*" multiple></label><button id="rearClear" hidden>뒤쪽 사진 빼기</button></div>
+    <p id="rearNote" role="status"></p>
+    <details>
+      <summary>뒤쪽 사진 찍는 방법</summary>
+      <ul>
+        <li>9장을 찍은 자세 그대로 두고, 머리를 몸에서 떼지 마세요.</li>
+        <li>로봇의 뒤에서 머리보다 조금 높이 들고 비스듬히 내려다보세요. 머리가 화면 너비의 3분의 1쯤 차고 목과 어깨가 함께 보이면 됩니다.</li>
+        <li>첫 장은 바로 뒤, 다음은 로봇의 오른팔 쪽으로 조금, 그다음은 왼팔 쪽으로 조금 돌아서 찍으세요. 한 번에 30°쯤이면 충분합니다.</li>
+        <li>마지막 장은 바로 뒤에서 카메라를 더 높이 들어 찍으세요.</li>
+        <li>확대 배율과 화면 비율을 바꾸지 말고, 머리에 초점을 맞추세요.</li>
+      </ul>
+    </details>
+  </section>
+  <input type="file" id="rearSingle" accept="image/*" hidden>
   <input type="file" id="single" accept="image/*" hidden>
   <details>
     <summary>촬영 방법</summary>
@@ -61,7 +79,7 @@
     <p id="stage" role="status">사진 읽는 중</p>
     <progress id="progress" max="1" value="0"></progress>
     <p>기기에 따라 몇 분이 걸릴 수 있습니다. 화면을 켜 두세요.</p>
-    <div class="row"><button id="cancel">사진 바꾸기</button><button data-base>기본 기체로 전투</button></div>
+    <div class="row"><button id="rearSkip" hidden>뒷머리 없이 전투하기</button><button id="cancel">사진 바꾸기</button><button data-base>기본 기체로 전투</button></div>
   </div>
   <div id="failed" hidden>
     <h1>복원하지 못했습니다</h1>

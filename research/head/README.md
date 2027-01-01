@@ -47,3 +47,15 @@
 4. `node judge.mjs`, `node agree.mjs` — 손으로 읽은 점으로 채점, 되풀이끼리 비교(씨앗 1~5가 모두 있어야 한다)
 
 손으로 맞춘 자리는 채점에만 쓴다. `asm13.mjs`는 환경 변수 `PLACE`로 놓을 자리를, `OUT`으로 결과 이름을 받는다.
+
+## 조각·구멍 정리와 가볍게 만들기 (back/)
+
+`asm13.mjs`로 얹은 결과(아래에서는 `ga`)에 차례로 돌린다. 몸 자료 폴더는 환경 변수 `ARM`(끝에 / 를 붙인다)으로 준다.
+
+1. `node mirror.mjs ga gm` — 온전한 뿔을 뒤집어 빠진 쪽에 세운다
+2. `node --stack-size=8000 solid.mjs` — 사진 열세 장이 허락하는 덩어리
+3. `node --stack-size=8000 shell.mjs gm gs` — 뜬 면을 지우고 겉면으로 메운다. `gs`는 뒤에서, `gsf`는 앞에서 볼 때의 묶음
+4. `node lean.mjs gs 60000 gl` — 면을 줄인다
+5. `node hole.mjs gl` — 사진에 다시 비추어 뜬 조각과 구멍을 잰다
+
+그릴 때는 `back.js`의 `light`(몸의 면 되돌리기), `oneSided`, `lined`를 쓴다.

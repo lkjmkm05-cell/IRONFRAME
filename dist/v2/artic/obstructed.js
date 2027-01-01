@@ -1,0 +1,64 @@
+// 등짐이 팔 뒤에 붙거나 막대가 팔과 몸을 가로지르면 좌우 빈틈만으로는 팔을 끝까지 따라갈 수 없다.
+// 깊이까지 나눈 단면으로 팔만 골라 손끝까지 잇고, 팔과 등짐 사이의 깊이를 함께 돌려준다.
+import {depthSpans} from './tracks.js'
+const mid=(a,b)=>(a+b)/2,median=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
+const overlap=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)
+
+export function followArm({rows,arms,side,height,step}){
+  const sign=side==='R'?-1:1,j=side==='R'?0:1,found=new Map()
+  const pieces=(r,gap)=>depthSpans(r.lines,step*.3).filter(b=>b.w>step&&sign*(b.x-gap)>0)
+  const largest=list=>list.reduce((a,b)=>!a||b.area>a.area?b:a,null)
+  for(const r of arms){
+    const box=largest(pieces(r,r.split.gap[j]).filter(b=>sign<0?b.left<r.split.R.right:b.right>r.split.L.left))
+    if(box)found.set(r.i,{box,gap:r.split.gap[j]})
+  }
+  if(found.size<8)return null
+  const usual=median([...found.values()].map(f=>f.box.back)),width=median([...found.values()].map(f=>f.box.w))
+  // 팔보다 눈에 띄게 뒤로 나온 단면은 등짐과 붙은 것이다.
+  const fused=box=>box.back<usual-.04*height
+  const first=arms[0].i
+  let last=[...found].filter(([,f])=>!fused(f.box)).sort(([a],[b])=>a-b)[0]?.[1].box
+  if(!last)return null
+  let crossed=0,miss=0,end=rows[first].y,skipped=false
+  for(let i=first-1;i>=0;i--){
+    const core=rows[i].spans.find(b=>b.left<arms[0].split.core.right&&b.right>arms[0].split.core.left)
+    const edge=core&&(sign<0?core.left:core.right)
+    const list=core?pieces(rows[i],edge).filter(b=>sign*((sign<0?b.right:b.left)-edge)>0&&overlap(b,last)&&b.w<1.7*width):[]
+    const box=largest(list)
+    if(box){
+      if(miss){skipped=true;miss=0}
+      found.set(i,{box,gap:mid(edge,sign<0?box.right:box.left)});end=rows[i].y
+      if(!fused(box))last=box
+      continue
+    }
+    // 팔이 있던 자리가 비었으면 손끝이고, 메워져 있으면 막대가 지나가는 높이다.
+    if(!rows[i].spans.some(b=>b.left<last.x&&b.right>last.x)||++miss>.05*rows.length)break
+    crossed++
+  }
+  // 팔꿈치와 손목 덮개도 조금은 뒤로 나온다. 그보다 깊을 때만 등짐으로 본다.
+  const blocked=[...found.values()].filter(f=>f.box.back<usual-.055*height).length
+  if(!skipped&&blocked<3)return null
+  const clean=[...found].filter(([,f])=>!fused(f.box)).map(([i,f])=>({i,...f})).sort((a,b)=>a.i-b.i)
+  const low=Math.min(...found.keys())
+  // 붙은 높이의 팔은 위아래의 깨끗한 단면 사이를 잇는다.
+  const at=i=>{
+    const b=clean.find(f=>f.i>=i)??clean.at(-1),a=clean.findLast(f=>f.i<=i)??clean[0]
+    const t=a===b||a.i===b.i?0:(i-a.i)/(b.i-a.i),mix=k=>a.box[k]+(b.box[k]-a.box[k])*t
+    const box={left:mix('left'),right:mix('right'),back:mix('back'),front:mix('front')}
+    return {...box,x:mid(box.left,box.right),z:mid(box.back,box.front),w:box.right-box.left,d:box.front-box.back,
+      gap:found.get(i)?.gap??a.gap+(b.gap-a.gap)*t}
+  }
+  const track=rows.map(r=>r.i<low||r.i>arms.at(-1).i?null:at(r.i))
+  // 등짐이 붙은 높이와 그 바로 위아래에서만 팔 뒤를 자른다.
+  const rear=rows.map(r=>{
+    const box=track[r.i]
+    if(!box)return null
+    const near=[-2,-1,0,1,2].some(d=>{
+      const row=rows[r.i+d],f=found.get(r.i+d),t=row&&track[row.i]
+      return t&&(!f||fused(f.box)||pieces(row,t.gap).some(b=>b!==f.box&&b.front<t.back&&b.area>.15*f.box.area))
+    })
+    // 팔보다 바깥으로 나온 것은 팔의 앞쪽 절반에서만 팔로 본다.
+    return near?[box.back-.006*height,sign*(sign<0?box.left:box.right)+.006*height,box.z]:[box.back-.07*height,sign*box.x+height,box.z]
+  })
+  return {end,track,rear,crossed}
+}

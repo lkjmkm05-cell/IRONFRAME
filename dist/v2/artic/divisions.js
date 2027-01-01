@@ -25,12 +25,20 @@ export function divisions(rig){
     above(p.chest[1],'chest',lower))
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
     if(a.joinedArms)continue
+    const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}
+    const plane=a.armRear?.[s]
+    // 팔 뒤에 바짝 붙은 등짐은 깊이로 갈라 등짐을 따라가게 한다.
+    const limb=plane?split((x,y,z)=>{
+      const [i,t]=place(y),lo=plane[i]??plane[i+1],hi=plane[i+1]??lo
+      if(!lo)return height
+      const [back,edge,middle]=lo.map((v,k)=>v+(hi[k]-v)*t)
+      return Math.min(z-back,Math.max(edge-sign*x,z-middle))
+    },arm(s,p),'wing'+s):arm(s,p)
     tree=split((x,y)=>{
-      const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5))
-      const i=Math.floor(t),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
-      const gap=lo[j]+(hi[j]-lo[j])*(t-i)
+      const [i,t]=place(y),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
+      const gap=lo[j]+(hi[j]-lo[j])*t
       return Math.min(y-cuts[s].end,sign*(x-gap))
-    },arm(s,p),tree)
+    },limb,tree)
   }
   const r=a.rear
   if(!r)return tree

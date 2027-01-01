@@ -1,6 +1,6 @@
 // 발에서 올라오는 두 단면이 각각 이어지는 동안만 따라간다.
 // 두 다리가 하나로 합쳐진 줄에서 멈추므로 가운데 별도로 매달린 치마와 바깥 손은 제외된다.
-function depthSpans(lines,step){
+export function depthSpans(lines,step){
   const spans=[]
   for(const line of lines){
     const box={...line}

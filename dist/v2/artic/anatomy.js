@@ -2,6 +2,7 @@
 // 등 장비를 깊이로 먼저 떼고, 높이별 단면에서 팔과 다리의 빈틈을 따라간다.
 // 빈틈이 보이지 않는 곳은 신장 비례로 정한다. 관절 검토 화면에서 고칠 수 있으므로 중단하지 않는다.
 import {legTracks} from './tracks.js'
+import {followArm} from './obstructed.js'
 const sides=['R','L'],mid=(a,b)=>(a+b)/2
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const median=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
@@ -126,6 +127,11 @@ export function anatomy(packed,sections){
     }
     ends[s]=end
   }
+  const hidden={}
+  if(found)for(const s of sides){
+    hidden[s]=followArm({rows,arms,side:s,height,step})
+    if(hidden[s])ends[s]=Math.min(ends[s],hidden[s].end)
+  }
   const armWidth=found?median(arms.map(r=>mid(r.split.R.right-r.split.R.left,r.split.L.right-r.split.L.left))):.55*half
   const shoulderY=Math.min(high+.55*armWidth,top-.12*height)
   const waistRow=found?arms.reduce((a,b)=>b.split.core.right-b.split.core.left<a.split.core.right-a.split.core.left?b:a):rows[at(crotch+.4*(shoulderY-crotch))]
@@ -162,7 +168,11 @@ export function anatomy(packed,sections){
     const i=row.i
     const near=arms.filter(r=>Math.abs(r.i-i)<=5)
     gaps[i]=!found||row.y>high?defaultGap:near.length?
-      [0,1].map(j=>median(near.map(r=>r.split.gap[j]))):arms[0].split.gap
+      [0,1].map(j=>median(near.map(r=>r.split.gap[j]))):arms[0].split.gap.slice()
+    if(row.y<low)sides.forEach((s,j)=>{
+      const track=hidden[s]?.track
+      if(track)gaps[i][j]=(track[i]??track.find(Boolean)).gap
+    })
   }
   for(const s of sides){
     const sign=s==='R'?-1:1,j=s==='R'?0:1
@@ -181,7 +191,8 @@ export function anatomy(packed,sections){
     covers['foot'+s]=[ankle.w*.36,ankle.w*.3,ankle.d*.3]
     // 팔은 어깨에서 손끝까지의 길이로 팔꿈치와 손목을 나눈다.
     const end=ends[s]??low,reach=shoulderY-end,elbowY=shoulderY-.43*reach,wristY=end+.22*reach
-    const arm=y=>{const r=found?arms.reduce((a,b)=>Math.abs(b.y-y)<Math.abs(a.y-y)?b:a).split[s]:null
+    const arm=y=>{const t=hidden[s]?.track[at(y)];if(t)return t
+      const r=found?arms.reduce((a,b)=>Math.abs(b.y-y)<Math.abs(a.y-y)?b:a).split[s]:null
       return r?{x:mid(r.left,r.right),z:mid(r.back,r.front),w:r.right-r.left,d:r.front-r.back}:{x:middle+sign*(half-armWidth/2),z:bodyZ,w:armWidth,d:armWidth}}
     const a=arm(high),e=arm(elbowY),w=arm(wristY)
     // 팔이 바깥으로 기울면 견갑 바깥의 중심보다 몸통 쪽 경첩에 가깝다.
@@ -202,5 +213,5 @@ export function anatomy(packed,sections){
   const stride=Math.max(.05,(hipY-Math.max(pins.footL[1],pins.footR[1]))*.7/height)
   const dividers=Array(count).fill(null)
   return {rig:{pins,keys,soles,covers,ground:floor,height,stride,cuts,dividers,
-    anatomy:{joinedArms:!found,gaps,defaultGap,rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
+    anatomy:{joinedArms:!found,gaps,defaultGap,armRear:{R:hidden.R?.rear??null,L:hidden.L?.rear??null},rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
 }

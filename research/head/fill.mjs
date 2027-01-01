@@ -2,7 +2,7 @@ import fs from 'fs';import {W,N,world,proj,cut,cl} from './mvs.mjs';import {rgb}
 export const load=f=>{const {cams,use}=JSON.parse(fs.readFileSync(f+'.json')),b=fs.readFileSync(f),a=new Float32Array(b.buffer,b.byteOffset,b.length/4);return {cams,use,dep:i=>a.subarray(2*use.indexOf(i)*N,(2*use.indexOf(i)+1)*N),ok:i=>a.subarray((2*use.indexOf(i)+1)*N,(2*use.indexOf(i)+2)*N)}}
 const pics={};export const pic=(i,cams)=>pics[i]??=(()=>{const {d,w,h}=rgb(i+1);return cut(d,w,h,cams[i],3)})()
 // 기준 사진에서 믿는 깊이를 뼈대로 두고, 색이 이어지는 쪽으로만 번지게 해 빈 곳을 채운다.
-export function fill(L,ref,smooth=.25){const c=L.cams[ref],own=L.dep(ref),ok=L.ok(ref),pts=Array.from({length:N},()=>null),I=pic(ref,L.cams)
+export function fill(L,ref,smooth=+(process.env.SM??.25)){const c=L.cams[ref],own=L.dep(ref),ok=L.ok(ref),pts=Array.from({length:N},()=>null),I=pic(ref,L.cams)
  for(const i of L.use){const D=L.dep(i),O=L.ok(i),z=L.cams[i].R[6]*c.R[6]+L.cams[i].R[7]*c.R[7]+L.cams[i].R[8]*c.R[8];if(z<.75)continue;for(let y=3,q;y<W-3;y++)for(let x=3;x<W-3;x++){q=y*W+x;if(O[q]<(i===ref?2:3))continue;const [u,v,d]=proj(c,world(L.cams[i],x,y,D[q])),U=Math.round(u),V=Math.round(v);if(U<0||V<0||U>=W||V>=W)continue;(pts[V*W+U]??=[]).push(d)}}
  const val=new Float32Array(N),wt=new Float32Array(N);for(let q=0;q<N;q++){let p=pts[q];if(!p)continue;p.sort((a,b)=>a-b);const f=ok[q]>=2?own[q]:p[0];p=p.filter(d=>Math.abs(d-f)<.005);if(p.length<2)continue;val[q]=p[p.length>>1];wt[q]=Math.min(1,p.length/5)}
  // 둘레와 동떨어진 점은 버린다.
@@ -10,7 +10,7 @@ export function fill(L,ref,smooth=.25){const c=L.cams[ref],own=L.dep(ref),ok=L.o
  const wx=new Float32Array(N),wy=new Float32Array(N),G=(p,q)=>{let s=0;for(let k=0;k<3;k++)s=Math.max(s,Math.abs(I[3*p+k]-I[3*q+k]));return Math.exp(-s/5)+.004};for(let q=0;q<N-W;q++){wx[q]=G(q,q+1);wy[q]=G(q,q+W)}
  let s=0,n=0;for(let q=0;q<N;q++)if(wt[q]){s+=val[q];n++}const d=new Float32Array(N).fill(s/n),rob=Float32Array.from(wt)
  // 거친 칸부터 채워 멀리까지 이어지게 한다.
- for(let st=32;st>=1;st>>=1){for(let it=0;it<(st>1?60:400);it++)for(let y=0;y<W;y++)for(let x=(y+it)&1;x<W;x+=1){const q=y*W+x;let a=rob[q]*.6/smooth*(st>1?.3:1),b=a*val[q];for(const [o,ok,w] of [[q-1,x>0,wx[q-1]],[q+1,x<W-1,wx[q]],[q-W,y>0,wy[q-W]],[q+W,y<W-1,wy[q]]])if(ok){a+=w;b+=w*d[o]}d[q]+=(st>1?1.0:1.8)*(b/a-d[q])}
+ for(let st=32;st>=1;st>>=1){for(let it=0;it<(st>1?60:400);it++)for(let y=0;y<W;y++)for(let x=(y+it)&1;x<W;x+=1){const q=y*W+x;let a=rob[q]*.6/smooth*(st>1?.3:1),b=a*val[q];if(x>0){const w=wx[q-1];a+=w;b+=w*d[q-1]}if(x<W-1){const w=wx[q];a+=w;b+=w*d[q+1]}if(y>0){const w=wy[q-W];a+=w;b+=w*d[q-W]}if(y<W-1){const w=wy[q];a+=w;b+=w*d[q+W]}d[q]+=(st>1?1.0:1.8)*(b/a-d[q])}
   for(let q=0;q<N;q++)rob[q]=wt[q]/(1+((d[q]-val[q])/.006)**2)}
  return {d,wt,val}}
 // 기준 사진의 색을 입힌 면을 다른 카메라에서 그린다.

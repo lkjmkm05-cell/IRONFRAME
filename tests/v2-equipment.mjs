@@ -4,7 +4,9 @@ import {Box3,Vector3} from '../dist/t.js'
 import {props,propMask} from './equipment/props.js'
 import {shapeMetrics,tracking} from './equipment/weapon-metrics.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
-import {inward,outline} from '../dist/v2/equipment/outline.js'
+import {bounds,inward,outline} from '../dist/v2/equipment/outline.js'
+import {tilt,turnMask,facing,thickness} from '../dist/v2/equipment/align.js'
+import {turned} from '../dist/v2/equipment/guide.js'
 import {anchor,mountTransform,settings,slash} from '../dist/v2/equipment/mount.js'
 import {pose} from '../dist/v2/artic/motion.js'
 import {loadout} from '../dist/v2/equipment/state.js'
@@ -71,4 +73,40 @@ test('격리된 전투 화면에서 여는 워커 폴더에는 모두 격리 헤
   const rule=headers.find(h=>h.headers.some(v=>v.key==='Cross-Origin-Embedder-Policy'))
   const match=new RegExp('^'+rule.source+'$')
   for(const path of ['play/index.html','auto9/worker.js','artic/worker.js','equipment/worker.js'])assert.ok(match.test('/v2/'+path),path)
+})
+test('비스듬하거나 세로로 찍은 칼을 가로로, 눕혀 찍은 방패를 세로로 놓는다',()=>{
+  const blade=propMask(0),shield=propMask(5)
+  for(const degrees of [0,12,-35,70,90]){
+    const t=turnMask(blade,480,240,degrees*Math.PI/180),angle=tilt(t.mask,t.width,t.height,'blade')
+    const fixed=turnMask(t.mask,t.width,t.height,angle),box=bounds(fixed.mask,fixed.width,fixed.height),want=bounds(blade,480,240)
+    assert.ok(Math.abs(box.w/want.w-1)<.03&&Math.abs(box.h/want.h-1)<.12,degrees+' '+box.w+'x'+box.h)
+  }
+  const long=new Uint8Array(300*300)
+  for(let y=130;y<170;y++)for(let x=40;x<260;x++)long[y*300+x]=1
+  assert.ok(Math.abs(Math.abs(tilt(long,300,300,'shield'))-Math.PI/2)<.01)
+  assert.equal(tilt(long,300,300,'blade'),0)
+  assert.equal(tilt(shield,480,240,'gun')%(Math.PI/2),0)
+})
+test('반대쪽 사진은 좌우로 뒤집었는지 위아래로 뒤집었는지 알아낸다',()=>{
+  const w=480,h=240,mask=propMask(1),front={mask,width:w,height:h}
+  const mirror=(mx,my)=>({width:w,height:h,mask:mask.map((_,i)=>{const x=i%w,y=Math.floor(i/w);return mask[(my?h-1-y:y)*w+(mx?w-1-x:x)]})})
+  const over=facing(front,mirror(false,true)),across=facing(front,mirror(true,false))
+  assert.ok(over.my&&!over.mx&&over.score>.95)
+  assert.ok(across.mx&&!across.my&&across.score>.95)
+})
+test('두께는 손잡이처럼 튀어나온 곳을 빼고 읽는다',()=>{
+  const mask=new Uint8Array(400*200)
+  for(let y=90;y<110;y++)for(let x=50;x<350;x++)mask[y*400+x]=1
+  for(let y=110;y<160;y++)for(let x=120;x<240;x++)mask[y*400+x]=1
+  assert.ok(Math.abs(thickness(mask,400,200,'shield')-20/300)<.01)
+})
+test('끝을 반대로 찍은 무기도 단추 한 번으로 앞을 향하고 손잡이를 잡는다',()=>{
+  const {rig}=createBaseRobotRig(),mesh=outline(propMask(0),480,240,'blade')
+  const end=(adjust,x)=>new Vector3(x,0,0).applyMatrix4(mountTransform({type:'blade',mesh,adjust},rig,'handR')).z-rig.pins.handR[2]
+  const base=settings('blade'),fixed={...base,...turned('blade',base,'tip')}
+  // 칼끝이 왼쪽(-.5)인 사진: 고치면 그 끝이 손보다 훨씬 앞에 있고 손잡이 끝은 손 가까이에 있다.
+  assert.ok(end(fixed,-.5)>.3*rig.height&&Math.abs(end(fixed,.5))<.1*rig.height)
+  assert.equal(turned('blade',{...base,u:.8,held:true},'tip').u,undefined,'직접 고른 자리는 그대로 둔다')
+  const shield=settings('shield'),half=turned('shield',shield,'over')
+  assert.ok(half.flip&&half.turn,'방패는 거울상이 아니라 반 바퀴 돌린다')
 })

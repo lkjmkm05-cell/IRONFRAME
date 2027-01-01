@@ -109,7 +109,7 @@ export function outline(mask,w,h,type,thin){
   const box=bounds(mask,w,h),loops=contours(mask,w,h),outer=loops[0]
   const holes=loops.slice(1).filter(r=>ShapeUtils.area(r)<0&&inside(r[0],outer))
   const length=Math.max(box.w,box.h)
-  const depth=thin??({blade:.045,gun:.12,shield:.09})[type]
+  const depth=thin??({blade:.045,gun:.12,shield:.06})[type]
   if(!(depth>0&&depth<=1))throw Error('얇은 쪽 사진에서 두께를 읽지 못했습니다.')
   for(let tolerance=.6;tolerance<8;tolerance*=1.5){
     const rings=[outer,...holes].map(r=>{

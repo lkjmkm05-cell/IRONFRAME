@@ -1,4 +1,7 @@
 import {equipment,settings,slash} from './mount.js'
+import {guides,turned} from './guide.js'
+
+const views=['side','back','top']
 
 const markup=`
 <section class="gear-panel" aria-label="무기와 방패 조절">
@@ -6,21 +9,21 @@ const markup=`
   <div class="gear-scroll">
     <label>붙일 곳 <select id="gear-type"><option value="blade">오른손 · 칼이나 창</option><option value="gun">오른손 · 총</option><option value="shield">왼팔 · 방패</option></select></label>
     <details id="gear-input"><summary>부품 사진 선택</summary>
-      <p>로봇에서 뺀 부품만 단색 배경에 놓으세요. 칼끝과 총구는 오른쪽, 방패의 위는 사진 위로 향하게 찍으세요.</p>
-      <label>옆면 (필수)<input id="gear-side" type="file" accept="image/*"></label>
-      <label>반대쪽 (선택)<input id="gear-back" type="file" accept="image/*"></label>
-      <label>얇은 쪽 (선택)<input id="gear-top" type="file" accept="image/*"></label>
-      <p>반대쪽은 뒤집어서, 얇은 쪽은 긴 변을 가로로 놓고 찍으세요.</p>
+      <p id="gear-lead"></p>
+      <div class="gear-shots">${views.map(k=>`<label class="gear-shot" id="shot-${k}"><span class="gear-pic"></span><b></b><small></small><input id="gear-${k}" type="file" accept="image/*"></label>`).join('')}</div>
+      <p>그림처럼 놓고 찍으세요. 조금 기울어도 반듯하게 맞춥니다. 첫 사진만 있어도 됩니다.</p>
       <button id="gear-build">사진으로 붙이기</button>
     </details>
     <p role="status" id="gear-note"></p>
     <button id="gear-cancel" hidden>만들기 취소</button>
     <div id="gear-adjust" hidden>
-      <p>사진에서 손으로 잡을 자리를 누르거나 끌어 옮기세요.</p>
+      <p id="gear-check"></p>
+      <div class="gear-row"><button id="gear-tip"></button><button id="gear-over"></button></div>
+      <p>사진에서 로봇이 잡을 자리를 누르거나 끌어 옮기세요.</p>
       <canvas id="grip-pad" aria-label="사진에서 잡을 위치"></canvas>
       <label>크기 <input id="gear-size" type="range" min="0.45" max="1.6" step=".01"></label>
       <label>각도 <input id="gear-angle" type="range" min="-180" max="180" step="1"></label>
-      <div class="gear-row"><button id="gear-flip" aria-pressed="false">좌우 뒤집기</button><button id="gear-remove">떼기</button></div>
+      <div class="gear-row"><span></span><button id="gear-remove">떼기</button></div>
     </div>
   </div>
 </section>`
@@ -31,6 +34,22 @@ export function editor(actor,{done,changed,labels}){
   const $=id=>panel.querySelector('#'+id),kind=$('gear-type'),note=$('gear-note'),canvas=$('grip-pad')
   const slot=()=>kind.value==='shield'?'left':'right'
   let job,revision=0
+  // 고른 사진을 안내 그림 자리에 보여 줘, 그림과 같은 방향인지 바로 견줄 수 있게 한다.
+  function shots(){
+    const guide=guides[kind.value]
+    $('gear-lead').textContent='로봇에서 뺀 '+guide.lead
+    for(const k of views){
+      const box=$('shot-'+k),file=$('gear-'+k).files[0],[name,how,picture]=guide[k],pic=box.querySelector('.gear-pic')
+      box.querySelector('b').textContent=name+(k==='side'?' (필수)':'')
+      box.querySelector('small').textContent=file?'다시 고르기':how
+      box.classList.toggle('filled',!!file)
+      pic.innerHTML=picture
+      if(!file)continue
+      const img=new Image(),url=URL.createObjectURL(file)
+      img.alt=name+' 사진';img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url
+      pic.append(img)
+    }
+  }
   function stop(){
     revision++;job?.terminate();job=null
     $('gear-cancel').hidden=true;$('gear-build').disabled=false
@@ -51,13 +70,17 @@ export function editor(actor,{done,changed,labels}){
     $('gear-input').open=!item
     if(adjust){
       $('gear-size').value=adjust.scale;$('gear-angle').value=adjust.angle
-      $('gear-flip').setAttribute('aria-pressed',adjust.flip)
+      const guide=guides[item.type]
+      $('gear-check').textContent=guide.check
+      $('gear-tip').hidden=!guide.tip;$('gear-tip').textContent=guide.tip??''
+      $('gear-over').textContent=guide.over
       draw()
     }
     actor.slash=items.right?.type==='blade'?slash:null
     labels(!!actor.slash)
   }
-  function clearFiles(){for(const k of ['side','back','top'])$('gear-'+k).value=''}
+  function clearFiles(){for(const k of views)$('gear-'+k).value='';shots()}
+  for(const k of views)$('gear-'+k).onchange=shots
   kind.onchange=()=>{stop();clearFiles();note.textContent='';sync()}
   async function install(key,item,version){
     const next=await equipment(actor,item)
@@ -69,12 +92,12 @@ export function editor(actor,{done,changed,labels}){
   }
   function fail(message){stop();note.textContent=message}
   $('gear-build').onclick=()=>{
-    const files=Object.fromEntries(['side','back','top'].map(k=>[k,$('gear-'+k).files[0]]))
-    if(!files.side){note.textContent='옆면 사진을 먼저 넣어 주세요.';return}
+    const files=Object.fromEntries(views.map(k=>[k,$('gear-'+k).files[0]]))
+    if(!files.side){note.textContent=guides[kind.value].side[0]+' 사진을 먼저 넣어 주세요.';return}
     stop()
     const version=revision,key=slot(),type=kind.value
     try{
-      job=new Worker(new URL('./worker.js?v=2',import.meta.url),{type:'module'})
+      job=new Worker(new URL('./worker.js?v=3',import.meta.url),{type:'module'})
       $('gear-cancel').hidden=false;$('gear-build').disabled=true
       note.textContent='사진 읽는 중'
       job.onerror=job.onmessageerror=()=>{if(version===revision)fail('무기 작업이 중단되었습니다. 격납고로 돌아가거나 다시 시도하세요.')}
@@ -83,10 +106,10 @@ export function editor(actor,{done,changed,labels}){
         if(data.progress){note.textContent=data.progress;return}
         if(data.error)return fail(data.error)
         try{
-          const item={...data.result,adjust:settings(type)}
+          const {note:remark,...result}=data.result,item={...result,adjust:settings(type)}
           if(!await install(key,item,version))return
           changed({slot:key,item})
-          clearFiles();note.textContent=key==='left'?'왼팔에 붙였습니다.':'오른손에 붙였습니다.'
+          clearFiles();note.textContent=(key==='left'?'왼팔에 붙였습니다.':'오른손에 붙였습니다.')+(remark?' '+remark:'')
           stop()
         }catch(e){if(version===revision)fail(e.message)}
       }
@@ -98,18 +121,17 @@ export function editor(actor,{done,changed,labels}){
     if(!item)return
     Object.assign(item.adjust,values)
     mounted[key].adjust();draw()
-    $('gear-flip').setAttribute('aria-pressed',item.adjust.flip)
     changed({slot:key,adjust:{...item.adjust}})
   }
   function grip(e){
     const b=canvas.getBoundingClientRect(),unit=v=>Math.max(0,Math.min(1,v))
-    adjust({u:unit((e.clientX-b.left)/b.width),v:unit((e.clientY-b.top)/b.height)})
+    adjust({held:true,u:unit((e.clientX-b.left)/b.width),v:unit((e.clientY-b.top)/b.height)})
   }
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);grip(e)}
   canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))grip(e)}
   $('gear-size').oninput=e=>adjust({scale:Number(e.target.value)})
   $('gear-angle').oninput=e=>adjust({angle:Number(e.target.value)})
-  $('gear-flip').onclick=()=>adjust({flip:!items[slot()].adjust.flip})
+  for(const which of ['tip','over'])$('gear-'+which).onclick=()=>{const item=items[slot()];adjust(turned(item.type,item.adjust,which))}
   $('gear-remove').onclick=()=>{
     stop()
     const key=slot()
@@ -118,7 +140,8 @@ export function editor(actor,{done,changed,labels}){
   }
   $('gear-cancel').onclick=()=>{stop();note.textContent='무기 만들기를 취소했습니다.'}
   $('gear-done').onclick=()=>{stop();done()}
-  return {open(){kind.value=items[slot()]?.type??kind.value;sync()},async restore(saved){
+  shots()
+  return {open(){kind.value=items[slot()]?.type??kind.value;shots();sync()},async restore(saved){
     for(const [key,item] of Object.entries(saved))try{await install(key,item,revision)}
     catch(e){note.textContent=e.message}
   }}

@@ -7,7 +7,8 @@ const same = (a,b) => a.every((x,i) => x === b[i])
 
 // Call move or paint once at pointer-up. Undo records only the affected pin
 // or faces, independent of the number of pointer samples in the gesture.
-export function journal(initialPins) {
+// painted는 저장한 로봇에 이미 칠해 둔 면이다. 모두 되돌려도 남는다.
+export function journal(initialPins,painted=[]) {
   const base = Object.fromEntries(Object.entries(initialPins).map(([k,p]) => [k,point(p)]))
   const pins = {}, overrides = new Map(), owners = new Map(), history = []
   function reset() {
@@ -15,6 +16,7 @@ export function journal(initialPins) {
     overrides.clear()
     owners.clear()
     history.length = 0
+    for (const [id,label] of painted) { overrides.set(id,label); owners.set(id,painted) }
   }
   reset()
 

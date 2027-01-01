@@ -12,7 +12,7 @@ test('배포 설정이 여러 코어 사용에 필요한 격리 헤더를 사진
 })
 
 test('격리된 페이지가 여는 워커와 화면은 옛 헤더로 저장된 주소를 쓰지 않는다',async()=>{
-  for(const [file,count] of [['auto/app.js',4],['artic/review.js',1],['play/fit.js',1],['auto9/isnet.js',1]]){
+  for(const [file,count] of [['auto/app.js',5],['artic/review.js',1],['play/fit.js',1],['auto9/isnet.js',1]]){
     const source=await readFile(new URL('../dist/v2/'+file,import.meta.url),'utf8')
     assert.equal(source.match(/(worker\.js\?|\?flow&|'mjs\?)v=2'/g)?.length,count,file)
     assert.doesNotMatch(source,/worker\.js'|\?flow'/,file)

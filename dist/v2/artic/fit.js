@@ -56,6 +56,17 @@ function sections(p,n){
   }
   return {rows,height,step,floor}
 }
+// 등 장비를 뺀 몸과 팔다리의 단면. 관절을 정한 뒤 다시 살필 때 쓴다.
+export function bodySections(packed,rig){
+  const p=packed.subarray(0,packed.length/24*9),r=rig.anatomy?.rear
+  if(!r)return sections(p,160)
+  const kept=[]
+  for(let f=0;f<p.length;f+=9){
+    const y=(p[f+1]+p[f+4]+p[f+7])/3,z=(p[f+2]+p[f+5]+p[f+8])/3
+    if(!(y>r.y?z<r.z:y>r.low&&z<r.deep))for(let k=0;k<9;k++)kept.push(p[f+k])
+  }
+  return sections(Float32Array.from(kept),160)
+}
 function longest(rows,ok){
   let best=[],run=[]
   for(const row of rows){

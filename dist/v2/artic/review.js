@@ -1,12 +1,12 @@
 import * as T from '../../t.js'
 import {classify} from './fit.js'
 import {journal} from './edits.js'
-import {walkable} from './stride.js'
+import {mend} from './mend.js'
 import {surfaceBrush,specks} from './brush.js'
 import {weld} from './bake.js'
 import {body} from './body.js'
 import {modes} from '../rig-trial/motion.js'
-import {blockers,compact} from '../auto/session.js'
+import {blockers,compact,complete} from '../auto/session.js'
 import {hosted,receive,send} from '../auto/frame.js'
 
 const $=id=>document.getElementById(id)
@@ -27,7 +27,18 @@ function blob(b64,type){
   for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j)
   return new Blob([bytes],{type})
 }
+async function picture(file){
+  const image=new Image(),url=URL.createObjectURL(file)
+  image.src=url
+  try{await image.decode()}finally{URL.revokeObjectURL(url)}
+  return image
+}
 async function load(data){
+  // 이미 만든 로봇은 사진 없이 저장한 모양과 관절을 그대로 연다.
+  if(data.packed){
+    const {rig,labels}=complete(data.rig,data.labels)
+    return {...data,rig,labels,image:await picture(data.texture)}
+  }
   const source=$('rig-worker')
   const workerURL=source?URL.createObjectURL(new Blob([source.textContent],{type:'text/javascript'})):new URL('worker.js?v=2',import.meta.url)
   const worker=new Worker(workerURL,{type:source?'classic':'module'})
@@ -38,11 +49,7 @@ async function load(data){
       if(data.mesh)worker.postMessage({mesh:blob(data.mesh,'application/gzip')})
       else worker.postMessage(data)
     })
-    const image=new Image()
-    const url=URL.createObjectURL(result.texture||blob(data.atlas,'image/webp'))
-    image.src=url
-    try{await image.decode()}finally{URL.revokeObjectURL(url)}
-    return {...result,image}
+    return {...result,image:await picture(result.texture||blob(data.atlas,'image/webp'))}
   }finally{
     worker.terminate()
     if(source)URL.revokeObjectURL(workerURL)
@@ -63,7 +70,8 @@ export async function review(data){
     text('metric','기존 경계 '+s.edges.toLocaleString()+'곳의 평균 RGB 차이  '+s.before.toFixed(2)+' → '+s.after.toFixed(2)+'  (0–255)')
   }else document.querySelector('[data-tab=photo]').hidden=true
   const {packed,rig,labels,image,texture,angles}=await load(data)
-  const edits=journal(rig.pins),keys=rig.keys,height=rig.height
+  const base={...rig,pins:Object.fromEntries(Object.entries(rig.pins).map(([k,p])=>[k,[...p]]))}
+  const edits=journal(rig.pins,[...data.manual??[]].map(i=>[i,labels[i]])),keys=rig.keys,height=rig.height
   const overlay=$('overlay'),ctx=overlay.getContext('2d')
   const renderer=new T.WebGLRenderer({canvas:$('webgl'),alpha:true,antialias:true})
   const scene=new T.Scene(),camera=new T.OrthographicCamera()
@@ -78,6 +86,7 @@ export async function review(data){
   grid.material.transparent=true;grid.material.opacity=.46
   grid.position.y=rig.ground-height*.004
   scene.add(grid)
+  if(data.saved)text('deploy','저장')
   let tab='motion',mode='walk',phase=0,paused=false,speed=1,az=-38,el=6,zoom=1
   let showParts=false,caps=true,pick=false,drag=null,W,H,ratio,dirty=true
   let near,auto=labels,current=labels.slice(),triangles,aim=center
@@ -97,7 +106,8 @@ export async function review(data){
   }
   function refresh(rebind=true){
     if(rebind){
-      rig.pins=edits.pins
+      // 옮긴 핀에 맞춰 팔 영역과 걸음도 다시 정한다.
+      Object.assign(rig,mend(packed,base,edits.pins))
       auto=classify(packed,rig)
       current=auto.slice()
       for(const [id,group] of edits.overrides)current[id]=group
@@ -106,10 +116,6 @@ export async function review(data){
       text('count','관절 '+count.pins+'개 · 파츠 '+count.parts+'개')
       text('details','브러시 '+count.strokes+'회 · 수정한 면 '+count.faces.toLocaleString()+'개')
       $('undo').disabled=$('reset').disabled=!count.canUndo
-      if(count.pins){
-        rig.stride=.82*Math.min(...['L','R'].map(s=>rig.pins['thigh'+s][1]-rig.pins['foot'+s][1]))/height
-        Object.assign(rig,walkable(rig))
-      }else Object.assign(rig,initialWalk)
     }
     const moving=tab==='motion'
     $('motion').hidden=!moving
@@ -132,10 +138,9 @@ export async function review(data){
       $('deploy').disabled=!!missing.length||stride
     }
     text('help',moving?'관절 덮개를 끄면 원래 절단면이 드러납니다. 어깨와 골반의 겹침을 확인하세요.':
-      '좌우는 기체 기준입니다. 수정은 이 화면에서만 유지되며 새로 열면 자동값으로 돌아갑니다.')
+      '좌우는 기체 기준입니다. '+(data.packed?'아래 단추를 눌러야 고친 내용이 저장됩니다.':'수정은 이 화면에서만 유지되며 새로 열면 자동값으로 돌아갑니다.'))
     dirty=true
   }
-  const initialWalk={stride:rig.stride,sink:rig.sink}
   function resize(){
     W=overlay.clientWidth;H=overlay.clientHeight
     if(!W||!H)return

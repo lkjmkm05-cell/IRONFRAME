@@ -17,18 +17,19 @@ let worker,result,progress=0,battleData,rigged
 const frames={},checks=inspections(),equipment=loadout()
 const garage=hangar()
 // made는 지금 사진으로 만든 로봇, active는 전투 화면에 나온 로봇의 저장 번호와 무장이다.
-let made=null,active=null
+// subject는 관절을 고치는 로봇이다. card가 있으면 내 로봇에서 연 저장본이다.
+let made=null,active=null,subject=null
 let entries=[],inspector,unavailable=false,diagnosis=[],returnTo
 
 function step(name){
   document.body.dataset.step=name
   for(const id of ['photos','restore'])$(id).hidden=id!==name
   $('previous').hidden=!result
-  $('stageHost').hidden=name!=='review'&&name!=='battle'
+  $('stageHost').hidden=!['ask','review','battle'].includes(name)
   // A hidden frame stops animating, which keeps joint edits alive during combat.
   for(const [key,frame] of Object.entries(frames))frame.hidden=key!==name
   for(const li of $('steps').children){
-    if(li.dataset.for===name)li.setAttribute('aria-current','step')
+    if(li.dataset.for===(name==='ask'?'review':name))li.setAttribute('aria-current','step')
     else li.removeAttribute('aria-current')
   }
   scrollTo(0,0)
@@ -109,7 +110,7 @@ function setPhotos(next,note=''){
   equipment.reset()
   result=rigged=made=null
   text('kept','')
-  close('review')
+  close('review');close('ask')
   diagnosis=[]
   urls.forEach(url=>{if(url)URL.revokeObjectURL(url)})
   urls.fill('')
@@ -183,7 +184,7 @@ function fail(message,images,issues=[],numbers=[]){
 }
 function start(){
   stop()
-  close('review');close('battle')
+  close('review');close('ask');close('battle')
   result=battleData=rigged=made=null
   text('kept','')
   diagnosis=[]
@@ -250,7 +251,9 @@ function prepareBattle(thumb){
     await keep(thumb)
     if(result!==source)return
     restorePanel('done')
-    fight(rigged)
+    // 의심스러운 관절이 있을 때만 몇 곳을 묻고, 없으면 바로 전투로 간다.
+    if(data.doubts.length)correct({data:rigged,questions:true})
+    else fight(rigged)
   }
   try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
 }
@@ -331,7 +334,7 @@ function robot(card){
   go.className='main'
   const row=document.createElement('div')
   row.className='row'
-  row.append(go,button('무기',()=>launch(card,true)),button('지우기',b=>{
+  row.append(go,button('무기',()=>launch(card,true)),button('관절',()=>mend(card)),button('지우기',b=>{
     if(b.dataset.sure)return erase(card)
     b.dataset.sure='1';b.textContent='정말 지우기'
     b.setAttribute('aria-label',card.name+' 정말 지우기. 되돌릴 수 없습니다')
@@ -349,22 +352,58 @@ async function erase(card){
   list()
 }
 const arena=()=>open('battle','../play/index.html?flow&v=2','드론 요격전')
-async function launch(card,editEquipment=false){
+async function load(card,use){
   text('mine-note','로봇을 불러오는 중입니다.')
   for(const b of $('robots').querySelectorAll('button'))b.disabled=true
   try{
-    const {body,slots}=await garage.open(card.id),kit=loadout()
-    for(const [slot,item] of Object.entries(slots))kit.update({slot,item})
+    const saved=await garage.open(card.id)
     text('mine-note','')
     // 불러오는 사이에 다른 단계로 넘어갔으면 열지 않는다.
-    if(document.body.dataset.step==='photos'){
-      active={id:card.id,kit}
-      returnTo='photos'
-      battleData={...body,saved:card.name,equipment:kit.snapshot(),editEquipment}
-      arena()
-    }
+    if(document.body.dataset.step==='photos')use(saved)
   }catch(e){text('mine-note',e.message||'로봇을 불러오지 못했습니다.')}
   list()
+}
+const launch=(card,editEquipment=false)=>load(card,({body,slots})=>{
+  const kit=loadout()
+  for(const [slot,item] of Object.entries(slots))kit.update({slot,item})
+  active={id:card.id,kit}
+  returnTo='photos'
+  battleData={...body,saved:card.name,equipment:kit.snapshot(),editEquipment}
+  arena()
+})
+const mend=card=>load(card,({body})=>correct({data:body,card}))
+// 점을 눌러 고치는 간단한 화면이다. 칠하기와 깊이까지 고치려면 그 안에서 관절 검토로 간다.
+function correct(next){
+  subject=next
+  close('review')
+  open('ask','../artic/ask.html?flow&v=2','관절 확인')
+}
+function inspect(){
+  open('review','../artic/review.html?flow&v=2','관절 검토')
+}
+// 저장한 로봇은 고친 뒤 목록으로, 방금 만든 로봇은 전투로 간다.
+async function corrected(data){
+  const {card}=subject
+  if(card){
+    close('ask');close('review')
+    subject=null
+    step('photos')
+    try{
+      const kept=await garage.body(card.id,data)
+      text('mine-note',kept?card.name+'의 관절을 고쳐 저장했습니다.':'지운 로봇이라 저장하지 않았습니다.')
+    }catch(e){text('mine-note',e?.name==='QuotaExceededError'?trouble(e):'고친 관절을 저장하지 못했습니다.')}
+    return
+  }
+  subject.data=rigged=data
+  if(made)store(garage.body(made,data))
+  $('toGear').hidden=$('toBattle').hidden=false
+  close('ask')
+  fight(data)
+}
+function leave(){
+  const saved=subject?.card
+  close('ask');close('review')
+  step(saved?'photos':'restore')
 }
 function fight(data,editEquipment=false){
   returnTo=data.back
@@ -422,20 +461,34 @@ $('previous').onclick=()=>restorePanel('done')
 $('toGear').onclick=()=>fight(rigged,true)
 $('toBattle').onclick=()=>fight(rigged)
 $('toReview').onclick=()=>{
+  if(rigged)return correct({data:rigged})
+  // 관절을 자동으로 정하지 못했으면 복원 결과에서 처음부터 고친다.
+  subject=null
   if(frames.review)step('review')
-  else open('review','../artic/review.html?flow&v=2','관절 검토')
+  else inspect()
 }
+
+receive(()=>frames.ask?.contentWindow,(type,data)=>{
+  if(type==='ready')frames.ask.contentWindow.postMessage({flow:'ask',data:{data:subject.data,saved:!!subject.card,questions:!!subject.questions}},location.origin)
+  if(type==='back')leave()
+  if(type==='done')corrected(data)
+  if(type==='detail'){
+    subject={...subject,data,questions:false}
+    close('ask')
+    inspect()
+  }
+})
 
 receive(()=>frames.review?.contentWindow,(type,data)=>{
   // Copy instead of transferring, so a failed review can be opened again.
-  if(type==='ready')frames.review.contentWindow.postMessage({flow:'review',data:result},location.origin)
-  if(type==='back')step('restore')
+  if(type==='ready')frames.review.contentWindow.postMessage({flow:'review',data:subject?{...subject.data,saved:!!subject.card}:result},location.origin)
+  if(type==='back'){
+    if(subject)leave()
+    else step('restore')
+  }
   if(type==='battle'){
-    // 고친 관절로 저장한 로봇도 바꾼다.
-    rigged=data
-    if(made)store(garage.body(made,data))
-    $('toGear').hidden=$('toBattle').hidden=false
-    fight(data)
+    subject??={}
+    corrected(data)
   }
 })
 receive(()=>frames.battle?.contentWindow,(type,data)=>{

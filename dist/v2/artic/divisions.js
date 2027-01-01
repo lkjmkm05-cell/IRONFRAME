@@ -29,7 +29,7 @@ export function divisions(rig){
   let tree=split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',
     above(p.chest[1],'chest',lower))
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
-    if(a.joinedArms)continue
+    if(a.joinedArms&&!a.freed?.includes(s))continue
     const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}
     const plane=a.armRear?.[s]
     // 팔 뒤에 바짝 붙은 등짐은 깊이로 갈라 등짐을 따라가게 한다.

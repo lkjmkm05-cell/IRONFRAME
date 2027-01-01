@@ -35,7 +35,7 @@ summary{cursor:pointer;padding:8px 0;font-weight:600}
 .bar{position:fixed;left:0;right:0;bottom:0;align-items:center;justify-content:flex-end;gap:12px;padding:12px max(16px,calc(50vw - 444px)) max(12px,env(safe-area-inset-bottom));background:#0c131bf2;border-top:1px solid var(--line)}
 progress{width:100%;height:12px;accent-color:var(--mint)}
 #stageHost iframe{display:block;width:100%;border:0}
-[data-step=review] #stageHost iframe{height:calc(100dvh - 52px)}
+[data-step=ask] #stageHost iframe,[data-step=review] #stageHost iframe{height:calc(100dvh - 52px)}
 [data-step=battle] header{display:none}
 [data-step=battle] #stageHost iframe{height:100dvh}
 @media(max-width:560px){

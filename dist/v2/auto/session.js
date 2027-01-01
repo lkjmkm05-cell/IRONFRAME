@@ -54,6 +54,12 @@ export function compact(rig,labels){
     labels:labels.map(i=>index.get(i))
   }
 }
+// 저장할 때 뺀 빈 파츠의 이름을 되살려 관절을 옮긴 뒤 다시 나눌 수 있게 한다.
+export function complete(rig,labels){
+  const keys=[...new Set([...Object.keys(rig.pins),'guardR','guardL',...rig.keys])]
+  const index=rig.keys.map(k=>keys.indexOf(k))
+  return {rig:{...rig,keys},labels:Uint8Array.from(labels,i=>index[i])}
+}
 // The same advice for several photos becomes one line with their numbers.
 export function merge(warnings){
   const groups=new Map()

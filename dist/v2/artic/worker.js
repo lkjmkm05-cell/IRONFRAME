@@ -1,5 +1,6 @@
 import {walkable} from './stride.js'
 import {fit} from './fit.js'
+import {doubts} from './doubt.js'
 import {bake} from './bake.js'
 import {openPhoto,fromAtlas} from './photos.js'
 import {edgeStats} from './seams.js'
@@ -34,6 +35,6 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos}})=>{
     }
     const {rig,labels}=fit(packed)
     Object.assign(rig,walkable(rig))
-    postMessage({packed,texture,metrics,rig,labels,angles},[packed.buffer,labels.buffer])
+    postMessage({packed,texture,metrics,rig,labels,angles,doubts:doubts(packed,rig)},[packed.buffer,labels.buffer])
   }catch(error){postMessage({error:error.message})}
 }

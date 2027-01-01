@@ -153,6 +153,7 @@ export function field(canvas,actor){
     for(const e of events){
       if(e.type==='miss')continue
       if(e.type==='shoot'){launch(e.bullet);continue}
+      if(e.kind==='katana')continue
       sparks(e);lurch=e.type==='damage'?.12:e.type==='block'?.03:.065
     }
     for(const d of debris)if(d.life>0){
@@ -217,7 +218,7 @@ export function field(canvas,actor){
     const {width,height}=actor.rig
     const widthFit=portrait&&width ? .83*camera.aspect*height/width : Infinity
     const reviewFit=portrait?.31:Math.min(.60,.45*camera.aspect)
-    const weaponFit=inspect&&actor.weapon?Math.min(.56,.52*camera.aspect):Infinity
+    const weaponFit=inspect&&actor.weapon?Math.min(.46,.46*camera.aspect):Infinity
     const size=Math.min(weaponFit,inspect?fit:portrait?.47:.75,widthFit,review||editing?reviewFit:Infinity)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
     const center=bodyHeight*((review||editing)&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)

@@ -1,41 +1,50 @@
 <!doctype html><html lang="ko"><meta charset="utf-8">
 <style>
-body{margin:0;background:#0b1520;color:white;font:600 16px "Malgun Gothic",sans-serif}
-main{display:grid;grid-template-columns:repeat(3,480px);gap:2px}
-article{position:relative}
-b{position:absolute;bottom:12px;left:12px;color:#a4ffe8;background:#091421de;padding:6px 11px;border-radius:8px}
+body{margin:0;background:#101722;color:#f3f5f8;font:600 15px "Malgun Gothic",sans-serif}
+main{display:grid;grid-template-columns:repeat(4,420px);gap:2px}
+article{position:relative;background:#232e3e}
+b{position:absolute;bottom:12px;left:16px;font-weight:500}
 canvas{display:block}
-#world{position:absolute;left:-600px;width:480px;height:410px}
 </style>
-<canvas id="world"></canvas><main></main>
+<main></main>
 <script type="module">
+import * as T from '../../dist/t.js'
 import {createBaseRobotRig} from '../../dist/v2/base-robot-rig.js'
 import {baseUnit} from '../../dist/v2/play/unit.js'
-import {field} from '../../dist/v2/play/view.js'
 import {sample} from '../../dist/v2/equipment/models.js'
 import {equipment} from '../../dist/v2/equipment/mount.js'
 import {equipBlade} from '../../dist/v2/equipment/blade.js'
 
-const actor=baseUnit(createBaseRobotRig()),world=document.querySelector('#world'),graphics=field(world,actor)
-const sword=await equipment(actor,sample('blade')),sheath=await equipment(actor,sample('sheath'))
-sword.attach();sheath.attach();equipBlade(actor,sword,sheath)
-const sets={
-  attack:[['준비',.115],['타격',.2],['회수',.405]],
-  draw:[['손잡이 접촉',.09],['발도 타격',.2],['회수',.405]],
-  sheathe:[['칼끝 정렬',.28],['납도',.55],['납도 완료',.86]]
+const actor=baseUnit(createBaseRobotRig()),sword=await equipment(actor,sample('blade'))
+sword.attach();equipBlade(actor,sword)
+const scene=new T.Scene(),renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+const sun=new T.DirectionalLight(0xfff6eb,2.25),rim=new T.DirectionalLight(0x9ed7ff,2.4)
+sun.position.set(-3,6,4);rim.position.set(1,4,-3)
+scene.add(new T.HemisphereLight(0xd8edff,0xffe6dd,1.7),sun,rim,actor.body)
+const camera=new T.OrthographicCamera(-1,1,1,-1,.1,80)
+const mode=location.search.slice(1)
+const views=[['정면',0],['측면',Math.PI/2]]
+function draw(frame,angle,w,h){
+  actor.ready={melee:{move:'attack',age:frame/60}}
+  actor.apply('punch',frame/36,1/60)
+  const height=actor.body.scale.x*actor.rig.height
+  const x=Math.sin(angle)*.245*height,y=.68*height
+  camera.position.set(x,y,20);camera.lookAt(x,y,0)
+  camera.top=.918*height;camera.bottom=-camera.top
+  camera.right=camera.top*w/h;camera.left=-camera.right
+  camera.updateProjectionMatrix()
+  actor.body.rotation.y=angle
+  renderer.setSize(w*1.5,h*1.5)
+  renderer.render(scene,camera)
+  return renderer.domElement
 }
-const move=location.search.slice(1)||'attack'
-for(const [view,angle] of [['정면',0],['측면',Math.PI/2]])for(const [label,age] of sets[move]){
-  const frame=document.createElement('article'),canvas=document.createElement('canvas')
-  canvas.width=480;canvas.height=410
-  frame.innerHTML='<b>'+view+' · '+label+'　'+age.toFixed(3)+' s</b>'
-  frame.append(canvas);document.querySelector('main').append(frame)
-  const draw=t=>{
-    actor.ready={melee:{move,age:t}}
-    graphics.hangar('punch',t/.55,angle,1/60,true,1)
-  }
-  if(age===.2)for(let i=5;i>=1;i--)draw(age-i/60)
-  draw(age)
-  canvas.getContext('2d').drawImage(world,0,0,480,410)
+const stages=mode==='middle'?[['상승',6],['가속',11],['베기',12],['베기',13]]:
+  [['전투 대기',0],['상단 준비',9],['내려베기',14],['회수',29]]
+for(const [view,angle] of views)for(const [label,frame] of stages){
+  const tile=document.createElement('article'),canvas=document.createElement('canvas')
+  canvas.width=420;canvas.height=480
+  tile.innerHTML='<b>'+view+'　'+String(frame).padStart(2,0)+'F　'+label+'</b>'
+  tile.append(canvas);document.querySelector('main').append(tile)
+  canvas.getContext('2d').drawImage(draw(frame,angle,420,480),0,0,420,480)
 }
 </script>

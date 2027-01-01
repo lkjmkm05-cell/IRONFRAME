@@ -6,12 +6,14 @@ const plane=new T.Quaternion().setFromAxisAngle(V(0,1,0),-Math.PI/2)
 function coordinates(item,h){
   const {u,v,flip,turn,scale,edgeU=flip?.76:.24,edgeV=.5}=item.adjust
   const {w,h:height}=item.mesh.box,l=Math.max(w,height)
-  const size=h*scale*(item.type==='sheath'?.46:item.builtin?.59:.48)
+  const size=h*scale*(item.type==='sheath'&&item.builtin?.59:item.type==='sheath'?.46:item.builtin?.78:.48)
   const stretch=V(flip?-size:size,turn?-size:size,size)
   const point=(x,y)=>V((x-.5)*w/l,(.5-y)*height/l,0)
   const pin=point(u,v),edge=point(edgeU,edgeV)
   const offset=edge.clone().sub(pin).multiply(stretch).applyQuaternion(plane)
-  return {pin,edge,stretch,offset,edgeLength:size*(.5-(flip?-1:1)*edge.x)}
+  const handle=(flip?1-u:u)*size*w/l
+  const gap=Math.min(.108*h,handle*.80)
+  return {pin,edge,stretch,offset,gap,edgeLength:size*(.5-(flip?-1:1)*edge.x)}
 }
 // 같은 사진의 손잡이 부분만 남긴다. 삼각형이 경계에 걸쳐도 픽셀 단위로 자른다.
 function clip(mesh){
@@ -60,7 +62,7 @@ function ribbon(socket){
   },dispose(){strip.removeFromParent();material.dispose();g.dispose()}}
 }
 function endPoint(item){
-  if(item.builtin)return V(.5,.063,0)
+  if(item.builtin)return V(.5,.046,0)
   const {position}=item.mesh,sign=item.adjust.flip?-1:1
   let index=0
   for(let i=3;i<position.length;i+=3)if(sign*position[i]>sign*position[index])index=i
@@ -75,11 +77,11 @@ export function equipBlade(actor,right,scabbard){
   const {mesh,item}=right,weapon=actor.weapon=weapons[item.kind]
   const sheath=actor.sheath=!!(scabbard&&weapon?.draw)
   if(sheath)scabbard.mesh.visible=true
-  const cut=right.cut??=clip(mesh),trail=ribbon(actor.body.children[0])
+  const cut=right.cut??=clip(mesh),trail=weapon?null:ribbon(actor.body.children[0])
   let tip=endPoint(item),flipped=item.adjust.flip
   cut.value.set(1,2)
   right.adjust()
-  actor.blade={dispose:trail.dispose,apply(m,state,mode,t){
+  actor.blade={dispose(){trail?.dispose()},apply(m,state,mode,t){
     if(flipped!==item.adjust.flip){flipped=item.adjust.flip;tip=endPoint(item)}
     if(!weapon){
       const matrix=mesh.parent.matrix.clone().multiply(mesh.matrix)
@@ -88,15 +90,17 @@ export function equipBlade(actor,right,scabbard){
       return
     }
     const H=actor.rig.height,coords=coordinates(item,H)
-    const {offset,edge}=coords
+    const {offset,edge,gap}=coords
+    const palm=side=>V(side==='R'?-.0055:.0055,-.042,.0165).multiplyScalar(H)
+    const bladeTip=tip.clone().sub(coords.pin).multiply(coords.stretch).applyQuaternion(plane)
     const pose=meleePose(actor.rig,m,weapon,state??{move:sheath?'stowed':'ready'},
-      {offset,edgeLength:coords.edgeLength,angle:item.adjust.angle,sheath:sheath&&scabbard.item.adjust})
+      {offset,edgeLength:coords.edgeLength,gap,palm,mode,tip:bladeTip,
+        blocking:mode!=='punch'&&actor.ready?.block>0,angle:item.adjust.angle,sheath:sheath&&scabbard.item.adjust})
     const {open,blade,grip,mouth,caseRotation}=pose
-    const matrix=place(right,m,grip,blade,coords)
+    place(right,m,grip,blade,coords)
     if(sheath)place(scabbard,m,mouth,caseRotation,coordinates(scabbard.item,H))
     const sign=flipped?-1:1
     cut.value.set(sign,open===1?2:sign*edge.x+open*(.5-sign*edge.x))
-    trail.update(pose.trail?state.age:null,tip.clone().applyMatrix4(matrix),grip)
     return pose
   }}
 }

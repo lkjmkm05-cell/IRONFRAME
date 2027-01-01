@@ -2,7 +2,7 @@
 // owns the legacy garage DOM, so this three-drone melee loop has no DOM I/O.
 import { Motion } from '../../motion.js'
 import { attackPhase } from './pose.js'
-import {weapons,sheathTime,releaseTime} from '../equipment/melee.js'
+import {weapons,sheathTime,releaseTime,timing} from '../equipment/melee.js'
 export const attacks={punch:{reach:4.4,damage:2},kick:{reach:5.4,damage:3},shot:{reach:12,damage:1}}
 // 총은 몸을 이만큼까지만 틀어 쏘고, 방패는 정면에서 이 각도 안의 탄만 막는다.
 const swivel=.9,muzzleSpeed=24,cadence=.38
@@ -128,6 +128,7 @@ export class Match {
       if(Math.abs(delta)<.26||d>this.stats(kind).reach+.8){
         if(kind==='punch'&&this.weapon){
           this.drawing=this.stowed;this.stowed=false
+          this.swing=timing(this.weapon,this.drawing)
           m.act('melee')
         }else m.act(kind)
         this.queued=null
@@ -153,7 +154,7 @@ export class Match {
     if(guarding){pace*=.45;if(!go)heading=aim}
     if(m.action)heading=m.yaw
     const ox=p.x,oz=p.z
-    const contact=m.update(p,dt,{heading,speed:pace,melee:this.weapon})
+    const contact=m.update(p,dt,{heading,speed:pace,melee:this.swing})
     const travel=Math.hypot(p.x-ox,p.z-oz)
     this.moving=travel/dt>.18
     this.walk=(this.walk+travel/this.stride)%1
@@ -223,7 +224,7 @@ export class Match {
   }
   pose(){
     const m=this.motor
-    if(m.action==='melee')return {mode:'punch',t:m.age/this.weapon.duration}
+    if(m.action==='melee')return {mode:'punch',t:m.age/this.swing.duration}
     if(m.action)return {mode:m.action,t:attackPhase(m.action,m.age)}
     return this.moving?{mode:'walk',t:this.walk}:{mode:'idle',t:this.time/3.2}
   }

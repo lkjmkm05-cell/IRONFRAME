@@ -7,119 +7,192 @@ function ease(t,a,b){
   const u=Math.min(1,Math.max(0,(t-a)/(b-a)))
   return u*u*(3-2*u)
 }
-const rotation=(yaw,pitch)=>new Quaternion().setFromEuler(new Euler(-pitch,yaw,0,'YXZ'))
+const rotation=(yaw,pitch,roll=0)=>new Quaternion().setFromEuler(new Euler(-pitch,yaw,roll,'YXZ'))
 const radians=d=>d*Math.PI/180
+const pin=(rig,id)=>V(...rig.pins[id])
+const quat=m=>new Quaternion().setFromRotationMatrix(m)
+function joint(p,q,at=p){
+  const m=new Matrix4().makeRotationFromQuaternion(q)
+  return m.setPosition(at.clone().sub(p.clone().applyMatrix4(m)))
+}
+
 export const sheathTime=.86,releaseTime=.65
 export const weapons={
-  katana:{id:'katana',name:'카타나',label:'칼베기',impact:.20,duration:.55,reach:5.25,halfAngle:radians(78),damage:2,push:1.05,attack:katana,draw:drawCut}
+  katana:{id:'katana',name:'카타나',label:'내려베기',impact:14/60,duration:36/60,reach:5.25,halfAngle:radians(78),damage:2,push:1.05,
+    attack:katana,draw:.30}
+}
+export function timing(weapon,drawing){
+  const lead=drawing?weapon.draw:0
+  return {duration:weapon.duration+lead,impact:weapon.impact+lead}
 }
 
-// 다리와 골반은 이미 계산한 지지 자세를 쓴다. 등짐과 어깨도 몸통과 함께 돈다.
-function twist(rig,m,yaw,lean){
-  const pivot=V(...rig.pins.chest).applyMatrix4(m.chest)
-  const spin=new Matrix4().makeRotationFromQuaternion(rotation(yaw,-lean))
-  spin.setPosition(pivot.clone().sub(pivot.clone().applyMatrix4(spin)))
-  for(const key of Object.keys(m))if(/^(chest|head|pack|arm|fore|hand|guard|wing)/.test(key))m[key]=m[key].clone().premultiply(spin)
-  const head=V(...rig.pins.head).applyMatrix4(m.head)
-  const look=new Matrix4().makeRotationY(-.75*yaw)
-  m.head.premultiply(look.setPosition(head.clone().sub(head.clone().applyMatrix4(look))))
-}
-function arm(rig,m,side,target,weight){
-  const [a,b,c]=['arm','fore','hand'].map(k=>V(...rig.pins[k+side]))
-  const shoulder=a.clone().applyMatrix4(m.chest),hand=c.clone().applyMatrix4(m['hand'+side])
-  if(!weight)return hand
-  const goal=hand.lerp(target,weight)
-  const p=solveLeg(a,b,c,shoulder,goal,V(side==='R'?-1:1,-.72,-.36))
-  m['arm'+side]=p.upper;m['fore'+side]=p.lower;m['hand'+side]=p.lower.clone()
-  const plate=m['guard'+side]
-  const q=new Quaternion().setFromRotationMatrix(plate).slerp(new Quaternion().setFromRotationMatrix(p.upper),weight*.64)
-  plate.makeRotationFromQuaternion(q).setPosition(shoulder.sub(a.applyMatrix4(plate)))
-  return p.end
+// 기준축은 기체 원점에 남겨 두고 골반만 두 발 사이에서 이동한다.
+// 왼발 고정. 오른발은 내려치는 동안에만 반 보 앞서고 잔심 뒤에 거둔다.
+function stance(rig,m,p,weight){
+  const H=rig.height,root=pin(rig,'root')
+  const base=root.clone().applyMatrix4(m.root)
+  const goals=[]
+  const hips=base.clone().addScaledVector(V(p.shift,-p.drop,p.forward),H*weight)
+  const q=rotation(p.hipYaw*weight,0).multiply(quat(m.root))
+  for(const s of ['L','R']){
+    const sign=s==='R'?-1:1
+    const [a,b,c]=['thigh','shin','foot'].map(k=>pin(rig,k+s))
+    const leg=a.distanceTo(b)+b.distanceTo(c)
+    const foot=c.clone().applyMatrix4(m['foot'+s])
+    const stride=Math.min(H,leg*2.55)*weight
+    foot.x+=sign*.047*stride
+    foot.z+=(s==='R'?.054+.127*p.step:-.072)*stride
+    if(s==='R')foot.y+=p.lift*.031*stride
+    const offset=a.clone().sub(root).applyQuaternion(q)
+    const hip=hips.clone().add(offset)
+    const dy=Math.sqrt(Math.max(0,(leg-.00001)**2-(hip.x-foot.x)**2-(hip.z-foot.z)**2))
+    hips.y=Math.min(hips.y,foot.y+dy-offset.y)
+    goals.push({s,sign,a,b,c,foot,offset})
+  }
+  m.root=joint(root,q,hips)
+  for(const {s,sign,a,b,c,foot,offset} of goals){
+    const start=hips.clone().add(offset)
+    const leg=solveLeg(a,b,c,start,foot,V(sign*.58,0,1))
+    m['thigh'+s]=leg.upper;m['shin'+s]=leg.lower
+    m['foot'+s]=joint(c,rotation(sign*(s==='L'?.34:.09)*weight,0),leg.end)
+    const skirt=pin(rig,'skirt'+s)
+    const flex=Math.atan2(leg.knee.z-start.z,start.y-leg.knee.y)
+    m['skirt'+s]=m.root.clone().multiply(joint(skirt,rotation(0,flex*.82,sign*.15*weight)))
+  }
 }
 
-// 손의 목표는 골반 기준 기체 키의 비율, 날의 방향은 +Z에서 잰다.
+// 양팔을 따로 뻗으면 손잡이가 갈라진다. 두 손목이 모두 닿는 영역으로 검 전체를 옮긴다.
+function solveGrip(rig,m,blade,grip,gap,palm,hold=1,join=1){
+  const H=rig.height,axis=V(0,0,1).applyQuaternion(blade)
+  const arms=['R','L'].map(s=>{
+    const sign=s==='R'?-1:1
+    const [a,b,c]=['arm','fore','hand'].map(k=>pin(rig,k+s))
+    const shoulder=a.clone().applyMatrix4(m.chest)
+    // 손바닥 중심을 칼자루에 맞춘다. 손목 핀은 그만큼 바깥에 남는다.
+    const hand=blade.clone().multiply(rotation(0,-Math.PI/2,-sign*Math.PI/2))
+    const offset=axis.clone().multiplyScalar(s==='R'?0:-gap).sub(palm(s).applyQuaternion(hand))
+    const radius=a.distanceTo(b)+b.distanceTo(c)-.001*H
+    const center=shoulder.clone().sub(offset)
+    const amount=s==='R'?hold:join
+    return {s,sign,a,b,c,shoulder,offset,hand,radius,center,amount}
+  })
+  for(let i=0;i<12;i++){
+    let fits=true
+    for(const {center,radius,amount} of arms){
+      if(amount<1||center.distanceTo(grip)<=radius)continue
+      fits=false
+      // 가능한 한 좌우 위치를 지켜 칼날이 정중선에서 벗어나지 않게 한다.
+      const r2=radius**2-(center.x-grip.x)**2
+      if(r2>0){
+        const k=Math.min(1,Math.sqrt(r2)/Math.hypot(grip.y-center.y,grip.z-center.z))
+        grip.y=mix(center.y,grip.y,k);grip.z=mix(center.z,grip.z,k)
+      }else grip.sub(center).setLength(radius).add(center)
+    }
+    if(fits)break
+  }
+  for(const {s,sign,a,b,c,shoulder,offset,hand,amount} of arms){
+    const start=c.clone().applyMatrix4(m['hand'+s])
+    if(s==='L')start.lerp(shoulder.clone().addScaledVector(V(.175,-.08,-.014),H),hold)
+    const wrist=start.lerp(grip.clone().add(offset),amount)
+    hand.slerp(quat(m['hand'+s]),1-amount)
+    const pole=V(sign*1.1,-.78,mix(-.62,.24,amount))
+    const arm=solveLeg(a,b,c,shoulder,wrist,pole)
+    const axisFore=arm.end.clone().sub(arm.knee).normalize()
+    arm.lower.premultiply(joint(arm.end,new Quaternion().setFromAxisAngle(axisFore,sign*.66*amount)))
+    m['arm'+s]=arm.upper;m['fore'+s]=arm.lower
+    m['hand'+s]=joint(c,hand,arm.end)
+    const plate=quat(m.chest).slerp(quat(arm.upper),.38)
+    m['guard'+s]=joint(a,plate,shoulder)
+  }
+}
+
+// 60 Hz. 골반이 먼저 가속하고 양손, 칼끝 순으로 따라온다.
+// 칼끝은 13~14프레임에 가장 멀리 이동한다. 충격은 감쇠시킨 두 번의 작은 각변위로 받는다.
 function katana(t){
-  const wind=ease(t,0,.115),cut=ease(t,.112,.248),back=ease(t,.335,.55)
-  const power=wind*(1-back)
-  return {power,yaw:mix(-.58,.76,cut)*power,lean:mix(-.1,.22,cut)*power,
-    hand:V(-.307,.278,.155).lerp(V(.105,.036,.36),cut),
-    blade:rotation(mix(-1.26,.96,cut),mix(.665,-.79,cut))}
-}
-function drawCut(t){
-  const grab=ease(t,0,.09),pull=ease(t,.09,.145),cut=ease(t,.145,.235),back=ease(t,.336,.55)
-  const power=grab*(1-back)
-  return {power,yaw:mix(1.13,-.38,cut)*power,lean:mix(.19,-.08,cut)*power,
-    hand:V(.10,.105,.395).lerp(V(-.36,.25,.19),cut*cut),
-    blade:rotation(mix(2.99,-1.18,cut),mix(-.25,.53,cut**4)),slide:pull*(1-ease(t,.145,.25)),pull,gripped:t>=.09}
+  const f=Math.min(36,t*60),back=ease(f,22,36)
+  const coil=ease(f,0,3),raise=ease(f,1.8,9),drive=ease(f,8,13.75)
+  const hands=ease(f,9.5,14),snap=Math.min(1,Math.max(0,(f-9)/5))**2.13
+  const step=ease(f,8,14)-ease(f,24,34)
+  const lift=Math.sin(Math.PI*step)**2
+  const shock=ease(f,14,15.4)-1.26*ease(f,15.4,17)+.26*ease(f,17,19)
+  const set=(start,wind,end,cut=drive)=>mix(mix(mix(start,wind,raise),end,cut),start,back)
+  return {
+    hipYaw:set(.09,-.135,.33),yaw:set(.15,-.115,.435,ease(f,8.6,14)),
+    lean:set(.14,.138,.445)-.024*shock+.045*coil*(1-raise),
+    drop:set(.065,.097,.095)+.016*coil*(1-raise)-.003*shock,
+    shift:set(0,.012,-.023),forward:set(.005,-.014,.067),step,lift,
+    y:set(-.086,.258,-.137,hands)-.014*coil*(1-raise)+.006*shock,
+    z:set(.288,.177,.314,hands)+.076*Math.sin(Math.PI*raise)+.095*Math.sin(Math.PI*hands)-.007*shock,
+    pitch:set(.37,2.61,-.81,snap)+.052*shock
+  }
 }
 
-// 역순으로 손잡이를 입구에 맞춘 뒤 손만 놓는다.
-function sheathe(t){
-  const lift=ease(t,0,.28),insert=ease(t,.28,releaseTime),release=ease(t,releaseTime,sheathTime)
-  const power=lift*(1-release)
-  return {power,yaw:1.13*power,lean:.19*power,hand:V(.10,.105,.395),
-    blade:rotation(2.99,-.25),slide:lift*(1-insert),pull:1-insert,gripped:t<=releaseTime}
+function torso(rig,m,chest,yaw,lean){
+  const delta=joint(chest,rotation(yaw,-lean),chest.clone().applyMatrix4(m.root)).multiply(m.chest.clone().invert())
+  for(const id of ['chest','pack','wingR','wingL','head','armL','foreL','handL','armR','foreR','handR'])m[id]=delta.clone().multiply(m[id])
+  const head=pin(rig,'head')
+  m.head=joint(head,rotation(.18*yaw,-.32*lean),head.clone().applyMatrix4(m.head))
 }
 
 export function meleePose(rig,m,weapon,state,gear){
-  const {move,age=0}=state,{sheath,offset,edgeLength,angle}=gear,H=rig.height
-  const root=V(...rig.pins.root).applyMatrix4(m.root)
+  const {sheath,offset,edgeLength,angle,gap,palm,mode,blocking}=gear,H=rig.height
+  const {move,age=0}=state
+  const drawing=move==='draw'&&sheath
+  const stowing=move==='sheathe'||drawing&&age<weapon.draw
+  const stowed=move==='stowed'||move==='sheathe'&&age>=sheathTime
+  const time=drawing?age-weapon.draw:move==='attack'?age:0
+  const p=weapon.attack(Math.max(time,0))
+  const s=drawing?Math.max(0,1-age/weapon.draw)*sheathTime:stowing?age:0
+  const align=ease(s,0,.28),release=ease(s,releaseTime,sheathTime)
+  const open=stowed?0:1-ease(s,.28,releaseTime)
+  const armed=!stowed&&!blocking
+  const stanceWeight=armed&&mode!=='walk'&&mode!=='kick'?1-align:0
+  if(stanceWeight)stance(rig,m,p,stanceWeight)
+  if(armed&&mode!=='walk'&&mode!=='kick')torso(rig,m,pin(rig,'chest'),mix(p.yaw,1.13,align)*(1-release),mix(p.lean,.19,align)*(1-release))
+  const root=pin(rig,'root').applyMatrix4(m.root)
   const at=v=>root.clone().addScaledVector(v,H)
-  const path=move==='attack'?weapon.attack(age):move==='draw'&&sheath?weapon.draw(age):
-    move==='sheathe'&&sheath?sheathe(age):null
-  const power=path?.power??0
-  if(power){
-    twist(rig,m,path.yaw,path.lean)
-    // 몸통이 돌아도 왼팔은 칼집 바깥으로 열어 둔다.
-    if(sheath)arm(rig,m,'L',at(V(.325,.13,-.115)),power)
-  }
-  const ready=rotation(-.23,.24+radians(angle))
-  let blade=ready,grip=V(...rig.pins.handR).applyMatrix4(m.handR),open=1,mouth,caseRotation
+  const shoulders=pin(rig,'armR').lerp(pin(rig,'armL'),.5).applyMatrix4(m.chest)
+  const grip=shoulders.clone().addScaledVector(V(0,p.y,p.z),H)
+  grip.x=rig.pins.root[0]
+  // 타격 시점의 칼끝 높이는 기체마다 다르다. 짧은 다리와 긴 사진 칼에도 여유를 둔다.
+  const tip=gear.tip
+  const minPitch=Math.asin(Math.max(-1,Math.min(0,(rig.ground+.027*H-grip.y)/tip.length())))-Math.atan2(tip.y,tip.z)
+  const pitch=Math.max(minPitch,p.pitch+radians(angle)*(1-ease(time,0,.12)+ease(time,.4,.6)))
+  let blade=rotation(0,pitch),mouth,caseRotation
   if(sheath){
     caseRotation=rotation(3.045,-.23+radians(sheath.angle))
     mouth=at(V(.163+sheath.x,.002+sheath.y,.116+sheath.z))
     const dock=mouth.clone().sub(offset.clone().applyQuaternion(caseRotation))
-    // 짧은 팔에서도 손잡이가 순간 이동하지 않도록 같은 도달 한계를 입구에도 적용한다.
-    const a=V(...rig.pins.armR),b=V(...rig.pins.foreR),c=V(...rig.pins.handR)
-    const chest=V(...rig.pins.chest).applyMatrix4(m.root)
-    const shoulder=a.clone().applyMatrix4(m.root).sub(chest).applyQuaternion(rotation(1.13,-.19)).add(chest)
-    const reach=a.distanceTo(b)+b.distanceTo(c)
-    dock.sub(shoulder).clampLength(Math.abs(a.distanceTo(b)-b.distanceTo(c))+.001*H,reach-.001*H).add(shoulder)
+    const a=pin(rig,'armR'),b=pin(rig,'foreR'),c=pin(rig,'handR')
+    const chest=pin(rig,'chest'),pivot=chest.clone().applyMatrix4(m.root)
+    const shoulder=a.clone().sub(chest).applyQuaternion(rotation(1.13,-.19)).add(pivot)
+    const center=shoulder.add(palm('R').applyQuaternion(caseRotation.clone().multiply(rotation(0,-Math.PI/2,Math.PI/2))))
+    dock.sub(center).clampLength(Math.abs(a.distanceTo(b)-b.distanceTo(c))+.002*H,a.distanceTo(b)+b.distanceTo(c)-.003*H).add(center)
     mouth.copy(dock).add(offset.clone().applyQuaternion(caseRotation))
-    if(move==='stowed'||path?.pull!==undefined){
-      open=path?.pull??0
-      if(path){
-        const target=dock.clone().lerp(at(path.hand),open)
-        grip=arm(rig,m,'R',target,power)
-      }
-      if(!path?.gripped){grip=dock;blade=caseRotation}
-      else{
-        blade=caseRotation.clone().slerp(path.blade,open).slerp(ready,1-power)
-        // 납도할 때 최단 회전이 등 뒤로 넘어가지 않게 왼쪽 바깥을 거친다.
-        if(move==='sheathe'&&age<.28)blade=rotation(mix(-.23,2.99,power),mix(.24+radians(angle),-.25,power))
-        // 칼이 빠지는 동안 칼집을 뒤로 물린다. 입구와 잘라 보일 단면을 같은 점에서 구한다.
-        if(open<1){
-          mouth.copy(grip).add(offset.clone().add(V(0,0,edgeLength*open)).applyQuaternion(blade))
-          caseRotation=blade
-        }else if(path.slide){
-          const far=at(V(.10,.105,.395)).add(offset.clone().add(V(0,0,edgeLength)).applyQuaternion(rotation(2.99,-.25)))
-          mouth.lerp(far,path.slide)
-          caseRotation.slerp(rotation(2.99,-.25),path.slide)
-        }
-      }
+    if(stowed)return {grip:dock,blade:caseRotation,mouth,caseRotation,open}
+    if(stowing){
+      blade=rotation(2.99*align,mix(pitch,-.25,align)).slerp(caseRotation,1-open)
+      grip.lerp(at(V(.10,.105,.395)),align).lerp(dock,1-open)
     }
   }
-  if(path&&path.pull===undefined){
-    grip=arm(rig,m,'R',at(path.hand),power)
-    blade=ready.clone().slerp(path.blade,power)
+  if(armed)solveGrip(rig,m,blade,grip,gap,palm,1-release,1-ease(s,0,.15))
+  else grip.copy(pin(rig,'handR').add(palm('R')).applyMatrix4(m.handR))
+  if(sheath&&stowing){
+    if(open<1){
+      mouth.copy(grip).add(offset.clone().add(V(0,0,edgeLength*open)).applyQuaternion(blade))
+      caseRotation=blade
+    }else if(align){
+      const far=at(V(.10,.105,.395)).add(offset.clone().add(V(0,0,edgeLength)).applyQuaternion(rotation(2.99,-.25)))
+      mouth.lerp(far,align);caseRotation.slerp(rotation(2.99,-.25),align)
+    }
   }
-  return {grip,blade,mouth,caseRotation,open,trail:(move==='attack'||move==='draw')&&age>=(move==='draw'?.145:weapon.impact-.095)&&age<weapon.impact+.14}
+  return {grip,blade,mouth,caseRotation,open}
 }
 
 export function preview(weapon,mode,time,sheath){
   if(!weapon)return
   if(mode==='punch'||mode==='draw'||mode==='sheathe'){
-    const duration=mode==='sheathe'?sheathTime:weapon.duration
+    const duration=mode==='sheathe'?sheathTime:timing(weapon,mode==='draw').duration
     return {move:mode==='punch'?'attack':mode,age:Math.min(duration,time%(duration+.46))}
   }
   return {move:sheath?'stowed':'ready'}

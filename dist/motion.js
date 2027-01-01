@@ -19,6 +19,11 @@ export class Motion {
  const blend=n=>1-Math.exp(-dt*n)
  const prev=this.age,weapon=this.action==='melee'?melee:null
  this.age+=dt
+ // Snap only the melee clock at exact frame boundaries after accumulated substeps.
+ if(weapon){
+ if(Math.abs(this.age-weapon.impact)<1e-10)this.age=weapon.impact
+ if(Math.abs(this.age-weapon.duration)<1e-10)this.age=weapon.duration
+ }
  if(this.age>=(weapon?.duration??duration[this.action])&&this.action!=='break')this.action=''
  if(this.locked){speed=0;block=dash=false;heading=this.yaw}
  if(this.action==='kick'||this.action==='punch'||weapon)speed=0

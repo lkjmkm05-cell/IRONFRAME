@@ -13,9 +13,10 @@ const markup=`
     <label>붙일 곳 <select id="gear-type"><option value="blade">오른손 · 칼이나 창</option><option value="sheath">왼쪽 허리 · 칼집</option><option value="gun">오른손 · 총</option><option value="shield">왼팔 · 방패</option></select></label>
     <div id="gear-melee">
       <label>근접 종류 <select id="gear-kind"><option value="">기본 베기</option>${Object.values(weapons).map(w=>`<option value="${w.id}">${w.name}</option>`).join('')}</select></label>
-      <button id="gear-sample">내장 카타나와 칼집 장착</button>
+      <button id="gear-sample">내장 카타나 장착</button>
     </div>
     <p id="gear-case" hidden>카타나를 고른 뒤 칼집을 붙이세요. 칼집을 떼면 항상 칼을 들고 싸웁니다.</p>
+    <button id="gear-saya" hidden>내장 칼집 붙이기</button>
     <details id="gear-input"><summary>부품 사진 선택</summary>
       <p id="gear-lead"></p>
       <div class="gear-shots">${views.map(k=>`<label class="gear-shot" id="shot-${k}"><span class="gear-pic"></span><b></b><small></small><input id="gear-${k}" type="file" accept="image/*"></label>`).join('')}</div>
@@ -88,6 +89,7 @@ export function editor(actor,{done,changed,labels}){
     const blade=kind.value==='blade',caseMode=kind.value==='sheath'
     $('gear-melee').hidden=!blade
     $('gear-case').hidden=!caseMode
+    $('gear-saya').hidden=!caseMode
     $('gear-offset').hidden=!caseMode
     $('gear-photo').hidden=!!item?.builtin
     $('gear-edge').hidden=!blade||item?.kind!=='katana'
@@ -134,16 +136,14 @@ export function editor(actor,{done,changed,labels}){
     item.kind=choice.value
     changed({slot:'right',item});sync()
   }
-  $('gear-sample').onclick=async()=>{
+  $('gear-sample').onclick=$('gear-saya').onclick=async()=>{
     stop()
     const version=revision
     try{
-      for(const [key,type] of [['right','blade'],['sheath','sheath']]){
-        const item=sample(type)
-        if(!await install(key,item,version))return
-        changed({slot:key,item})
-      }
-      note.textContent='카타나와 칼집을 붙였습니다. 붙일 곳에서 칼집을 고르면 위치를 조절할 수 있습니다.'
+      const key=slot(),item=sample(kind.value)
+      if(!await install(key,item,version))return
+      changed({slot:key,item})
+      note.textContent=key==='sheath'?'칼집을 붙였습니다.':'카타나를 장착했습니다. 칼집은 왼쪽 허리에서 따로 붙일 수 있습니다.'
     }catch(e){fail(e.message)}
   }
   function fail(message){stop();note.textContent=message}

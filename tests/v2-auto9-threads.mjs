@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises'
 
 test('배포 설정이 여러 코어 사용에 필요한 격리 헤더를 사진 흐름 전체에 보낸다',async()=>{
   const {headers}=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'))
-  const all=headers.find(h=>h.source==='/v2/(auto|auto9|artic|play|fit)/(.*)')
+  const all=headers.find(h=>h.source==='/v2/(auto|auto9|artic|play|fit|equipment)/(.*)')
   assert.deepEqual(Object.fromEntries(all.headers.map(h=>[h.key,h.value])),{
     'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp'
   })

@@ -32,3 +32,5 @@
 3. `msk.mjs`는 나무색 배경을 색으로 가른다. 다른 배경에는 맞지 않는다.
 4. `mvs.mjs ../auto/bz.json ../auto/b4.bin 1,2,3,4` → `fuse.mjs` → `out.mjs`. 목과 등판은 `wide.patch`를 더한 복사본에서 `w4.bin`으로 다시 잰다.
 5. `fitb.mjs`가 앞뒤 머리를 몸에 맞추고, `asm.mjs`가 하나로 묶으며 가짜 면을 고른다. `back.js`가 전투 각도로 그린다. 몸 모형 자료는 `../arm/`에 있어야 한다.
+
+전신 4장은 `four.patch`와 `back/` 파일 위에 `full.patch`를 더하고, 넓게 잴 때는 `fullwide.patch`를 더한다. 배경은 `msk.mjs` 대신 사이트의 배경 분리 AI로 뗐다. `xval.mjs`는 두 쪽을 서로 상대편 사진과 비교한다(`shift.js` 필요).

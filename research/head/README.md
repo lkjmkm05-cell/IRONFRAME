@@ -34,3 +34,5 @@
 5. `fitb.mjs`가 앞뒤 머리를 몸에 맞추고, `asm.mjs`가 하나로 묶으며 가짜 면을 고른다. `back.js`가 전투 각도로 그린다. 몸 모형 자료는 `../arm/`에 있어야 한다.
 
 전신 4장은 `four.patch`와 `back/` 파일 위에 `full.patch`를 더하고, 넓게 잴 때는 `fullwide.patch`를 더한다. 배경은 `msk.mjs` 대신 사이트의 배경 분리 AI로 뗐다. `xval.mjs`는 두 쪽을 서로 상대편 사진과 비교한다(`shift.js` 필요).
+
+13장 시험은 `asm.mjs` 대신 `asm13.mjs`를 쓴다. 먼저 `back.js`의 `finer`로 몸의 면을 나눠 `gd.pos`와 `gd.lab`을 만들고, 그린 뒤 `oneSided`를 부른다. `asm13.mjs`가 읽는 앞머리 면(`fr`)은 어긋남을 재는 데만 쓴다.

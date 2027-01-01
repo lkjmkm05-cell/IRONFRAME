@@ -1,4 +1,4 @@
-import {equipment,settings,slash} from './mount.js'
+import {equipment,settings,slash,brace} from './mount.js'
 import {guides,turned} from './guide.js'
 
 const views=['side','back','top']
@@ -79,7 +79,10 @@ export function editor(actor,{done,changed,labels}){
       draw()
     }
     actor.slash=items.right?.type==='blade'?slash:null
-    labels(!!actor.slash)
+    actor.gun=items.right?.type==='gun'?mounted.right:null
+    actor.shield=!!items.left
+    actor.brace=actor.gun||actor.shield?brace:null
+    labels({right:items.right?.type,shield:actor.shield})
   }
   function clearFiles(){for(const k of views)$('gear-'+k).value='';shots()}
   for(const k of views)$('gear-'+k).onchange=shots

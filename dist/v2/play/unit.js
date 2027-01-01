@@ -95,6 +95,7 @@ function articulatedUnit(rig,pieces,pose){
   function apply(mode,t,dt=1){
     const {matrices}=pose(rig,mode,t)
     if(mode==='punch')actor.slash?.(rig,t,matrices)
+    actor.brace?.(actor,matrices)
     if(lastMode&&lastMode!==mode){
       fade=1
       for(const {id,mesh} of pieces)prev[id]=mesh.matrix.clone()

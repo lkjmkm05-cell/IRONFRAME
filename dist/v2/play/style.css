@@ -155,3 +155,7 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
   #review .row{margin-top:4px}
 }
 .photo-notice{position:absolute;top:16%;right:4%;max-width:min(92%,360px);padding:10px 14px;border-radius:8px;background:#07131de8;color:#a7ffdf;line-height:1.5;font-size:14px;word-break:keep-all}@media(max-height:450px){.photo-notice{max-width:45%;font-size:12px;top:20%}}
+/* 방패를 붙였을 때만 주먹 버튼 위에 나온다. */
+#block{--accent:#8fc7ff;position:absolute;left:0;bottom:calc(100% + 8px);width:clamp(68px,12vmin,100px)}
+@media(max-height:510px){#block{width:clamp(60px,18vh,86px)}}
+@media(max-aspect-ratio:1/1){#block{width:min(19vw,95px)}.shielded #cue{bottom:calc(var(--bot) + 16vh + 45vw)}}

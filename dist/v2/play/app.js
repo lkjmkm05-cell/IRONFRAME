@@ -15,13 +15,14 @@ const $=id=>document.getElementById(id)
 const world=$('world'),effects=$('effects'),ctx=effects.getContext('2d')
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 let gearEditor
-let page='loading',game,actor,graphics,last,miss=0
+let page='loading',game,actor,graphics,last,miss=0,blocked=0
 let mode='idle',time=0,angle=-.52,scale=1,speed=1,frozen=false,drag
 const pad=controls({fight:()=>game,active:()=>page==='hud',pause:togglePause})
 
 function show(next){
   pad.clear()
   page=next
+  if(actor)actor.ready=null
   document.body.dataset.page=next
   for(const id of ['home','studio','hud','overlay','loading','photos','fitting','review','gear'])$(id).hidden=id!==next
   effects.hidden=next!=='hud'
@@ -29,8 +30,8 @@ function show(next){
   drag=null
 }
 function play(){
-  game=new Match(actor.rig)
-  miss=0
+  game=new Match(actor.rig,Math.random,{gun:!!actor.gun,shield:!!actor.shield})
+  miss=blocked=0
   show('hud')
 }
 function overlay(){
@@ -126,11 +127,14 @@ function drawHud({target,project,mode},events){
   $('life').style.background=game.hp<=30?'#ff7752':''
   $('score').textContent=game.kills
   $('edge').style.boxShadow=game.hit?'inset 0 0 14vmin rgba(255,54,23,'+game.hit*2.4+')':''
-  for(const kind of ['punch','kick'])$(kind).classList.toggle('swing',mode===kind)
-  for(const e of events)if(e.kind)miss=e.type==='miss'?game.time+.66:0
+  for(const kind of ['punch','kick'])$(kind).classList.toggle('swing',mode===kind||kind==='punch'&&game.gun&&game.aim===1)
+  for(const e of events){
+    if(e.kind)miss=e.type==='miss'?game.time+.66:0
+    if(e.type==='block')blocked=game.time+.5
+  }
   const cue=$('cue')
-  cue.hidden=game.time>=miss&&game.time>3.1
-  cue.textContent=game.time<miss?'빗나감 · 더 가까이 접근하세요':hosted&&$('origin').textContent==='기본 기체'?'기본 기체 · 가까운 적을 향해 자동 조준':'가까운 적을 향해 자동 조준'
+  cue.hidden=game.time>=blocked&&game.time>=miss&&game.time>3.1
+  cue.textContent=game.time<blocked?'방패로 막음':game.time<miss?'빗나감 · 더 가까이 접근하세요':hosted&&$('origin').textContent==='기본 기체'?'기본 기체 · 가까운 적을 향해 자동 조준':'가까운 적을 향해 자동 조준'
 }
 function frame(now){
   const dt=last===undefined?.016:clamp((now-last)*.001,0,.1)
@@ -146,7 +150,12 @@ function frame(now){
     graphics.hangar('idle',0,angle,dt,false,1,false,true)
   }else if(page==='studio'){
     if(!frozen)time+=speed*dt
-    graphics.hangar(mode,time/modes[mode].period,angle,dt,true,scale)
+    // 사격과 막기는 대기 동작 위에 팔 자세만 얹는다.
+    const shoot=mode==='punch'&&actor.gun,block=mode==='block',held=shoot||block
+    const t=time%1.6,up=Math.min(1,t/.15,Math.max(0,(1.5-t)/.15))
+    actor.ready={aim:shoot?up:0,yaw:0,recoil:shoot&&t>.3&&t<1.3?Math.max(0,1-(t-.3)%.38/.16):0,block:block?up:0}
+    const base=held?'idle':mode
+    graphics.hangar(base,time/modes[base].period,angle,dt,true,scale)
   }
   requestAnimationFrame(frame)
 }
@@ -211,8 +220,13 @@ async function openGear(saved={},open=true){
       const css=document.createElement('link')
       css.rel='stylesheet';css.href=new URL('../equipment/editor.css',import.meta.url)
       document.head.append(css)
-      gearEditor=editor(actor,{done:()=>show('home'),changed:data=>send('equipment',data),labels:blade=>{
-        const label=blade?'베기':'주먹'
+      gearEditor=editor(actor,{done:()=>show('home'),changed:data=>send('equipment',data),labels:({right,shield})=>{
+        const label=right==='blade'?'베기':right==='gun'?'사격':'주먹'
+        $('block').hidden=$('block-key').hidden=!shield
+        moves.find(b=>b.dataset.move==='block').hidden=!shield
+        document.body.classList.toggle('shielded',!!shield)
+        $('punch').querySelector('use').setAttribute('href',right==='gun'?'#gun-icon':'#punch-icon')
+        $('mission').textContent=right==='gun'?'사격과 발차기로 드론 10기를 격추하세요.':'근접 공격으로 드론 10기를 격추하세요.'
         $('strike-name').textContent=$('strike-key').textContent=label
         moves.find(b=>b.dataset.move==='punch').textContent=label
       }})

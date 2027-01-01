@@ -1,7 +1,7 @@
 import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
 import {buildArena,drone} from './arena.js'
-import {attacks,bodyHeight} from './match.js'
+import {attacks,bodyHeight,cover} from './match.js'
 import {hasten} from '../artic/gaze.js'
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -65,6 +65,10 @@ export function field(canvas,actor){
   nose.rotation.x=Math.PI/2;nose.position.set(0,.06,1.99);hero.add(halo,nose)
   const slash=ring(2.5,2.72,0xffffff,1.32)
   hero.add(slash)
+  // 방패를 든 동안 막는 범위. 뒤에서 보면 방패가 몸에 가려 바닥에 표시한다.
+  const arc=ring(2.02,2.2,0x8fc7ff,2*cover)
+  arc.position.y=.05
+  hero.add(arc)
   scene.add(hero)
   const obstacles=[],shots=[],debris=[]
   for(let i=0;i<3;i++){
@@ -77,6 +81,7 @@ export function field(canvas,actor){
   const bolt=new T.CapsuleGeometry(.11,.7,3,6),hot=new T.MeshBasicMaterial({color:0xff783b})
   const bulb=new T.Mesh(new T.SphereGeometry(.135,8,6),new T.MeshBasicMaterial({color:0xfff4b8}))
   const spark=new T.BoxGeometry(.09,.09,.44)
+  const tracer=new T.MeshBasicMaterial({color:0x8dffe6}),bullets=new Map()
   const palette=[0xebffff,0xffc57b,0xff643e,0x7affeb].map(color=>new T.MeshBasicMaterial({color}))
   const quality=new Quality()
   let w=0,h=0,dpr=0,stamp=0,lurch=0
@@ -102,7 +107,7 @@ export function field(canvas,actor){
       const a=Math.random()*TAU,r=3+Math.random()*6
       item.v.set(r*Math.cos(a),Math.random()*8-1,r*Math.sin(a))
       item.mesh.position.set(e.x,1.98,e.z)
-      item.mesh.material=palette[e.type==='damage'?2:i%4]
+      item.mesh.material=palette[e.type==='damage'?2:e.type==='block'?3:i%4]
       item.mesh.lookAt(item.mesh.position.clone().add(item.v))
       item.life=.19+Math.random()*.24;item.mesh.visible=true
     }
@@ -119,6 +124,12 @@ export function field(canvas,actor){
     const v=V(x,y,z).project(camera)
     return [(v.x+1)*w*.5,(1-v.y)*h*.5]
   }
+  function launch(b){
+    const mesh=new T.Mesh(bolt,tracer),from=actor.gun?actor.gun.muzzle():V(b.x,1.95,b.z)
+    mesh.quaternion.setFromUnitVectors(V(0,1,0),V(b.vx,0,b.vz).normalize())
+    scene.add(mesh)
+    bullets.set(b,{mesh,left:b.left,from:from.sub(V(b.x,1.95,b.z))})
+  }
   function battle(game,dt,events){
     resize(dt*1000)
     const p=game.player,clock=game.time
@@ -126,6 +137,7 @@ export function field(canvas,actor){
     scene.fog.density=.012;hero.position.set(p.x,0,p.z)
     hero.rotation.y=game.motor.yaw
     const {mode,t}=game.pose()
+    actor.ready=game.arms()
     actor.apply(mode,t,dt)
     const strike=attacks[mode],swing=mode==='kick'?t-.53:t-.435
     slash.visible=!!strike&&Math.abs(swing)<.143
@@ -136,9 +148,12 @@ export function field(canvas,actor){
       slash.material.opacity=(1-Math.abs(swing)*7)*.83
       slash.scale.setScalar((mode==='kick'?1.29:1.07)+swing*.63)
     }
+    arc.visible=game.guard>.05
+    arc.material.opacity=game.guard>.6?.95:.4
     for(const e of events){
       if(e.type==='miss')continue
-      sparks(e);lurch=e.type==='damage'?.12:.065
+      if(e.type==='shoot'){launch(e.bullet);continue}
+      sparks(e);lurch=e.type==='damage'?.12:e.type==='block'?.03:.065
     }
     for(const d of debris)if(d.life>0){
       d.life-=dt;d.v.y-=19*dt
@@ -156,7 +171,7 @@ export function field(canvas,actor){
       model.rotation.z=Math.sin(clock*2.9+f.id)*.07+f.flash*1.94
       model.scale.setScalar(f.hp<3?.87:1)
       mark.visible=f===target
-      mark.material.color.set(range<=attacks.punch.reach?0x80ffda:range<=attacks.kick.reach?0xffc76f:0xff805c)
+      mark.material.color.set(range<=attacks[game.gun?'shot':'punch'].reach?0x80ffda:range<=attacks.kick.reach?0xffc76f:0xff805c)
     }
     for(let i=0;i<game.shots.length;i++){
       const q=game.shots[i]
@@ -168,6 +183,12 @@ export function field(canvas,actor){
       b.quaternion.setFromUnitVectors(V(0,1,0),V(q.vx,0,q.vz).normalize())
     }
     for(let i=game.shots.length;i<shots.length;i++)shots[i].visible=false
+    for(const [b,{mesh,from,left}] of bullets){
+      if(!game.bullets.includes(b)){scene.remove(mesh);bullets.delete(b);continue}
+      // 총구에서 나와 드론 높이로 모인다.
+      const k=Math.min(1,(left-b.left)/4)
+      mesh.position.set(b.x+from.x*(1-k),1.95+from.y*(1-k),b.z+from.z*(1-k))
+    }
     actor.body.position.y=game.hit>.18?.06:0
     const dist=Math.max(19,Math.min(27,11.25/camera.aspect))
     lurch=Math.max(0,lurch-1.6*dt)
@@ -180,9 +201,11 @@ export function field(canvas,actor){
   }
   function hangar(mode,t,angle,dt,inspect,scale,review=false,editing=false){
     resize(dt*1000)
-    stamp+=dt;base.visible=true;halo.visible=nose.visible=slash.visible=false
+    stamp+=dt;base.visible=true;halo.visible=nose.visible=slash.visible=arc.visible=false
     for(const o of obstacles)o.object.visible=false
     for(const o of shots)o.visible=false
+    for(const {mesh} of bullets.values())scene.remove(mesh)
+    bullets.clear()
     for(const o of debris){o.life=0;o.mesh.visible=false}
     scene.fog.density=.028
     actor.body.position.y=0;hero.position.set(0,0,0);hero.rotation.y=angle

@@ -11,6 +11,8 @@
 <symbol id="arrow" viewBox="0 0 24 24"><path d="m5 4 8 8-8 8m8-16 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.6"/></symbol>
 <symbol id="punch-icon" viewBox="0 0 44 44"><g fill="currentColor">
 <path d="m6 11 2-3h5v12H6zm9-5 2-2h5v16h-7zm9 1 1-2h5l1 2v13h-7zm9 3h4l2 2v8h-6zM6 22h17l-5 5v5h-7l-5-6zm15 7 7-7h11l-1 5-6 6H21zM13 35h18v5H13z"/></g></symbol>
+<symbol id="gun-icon" viewBox="0 0 44 44"><path fill="currentColor" d="M3 13h31v-3h4v3h3v7H25l-2 5h-6l-4 11H5l4-13H3z"/></symbol>
+<symbol id="shield-icon" viewBox="0 0 44 44"><path fill="currentColor" d="M22 3 38 9v12c0 10-7 16-16 20C13 37 6 31 6 21V9zm0 5-11 4v9c0 7 5 12 11 15z"/></symbol>
 <symbol id="kick-icon" viewBox="0 0 44 44"><path fill="currentColor" d="M4 29 21 12l8 10-7 5-8 12-3 1-7-5zm19-19 6-6 5 4 1 7 6 7-1 4-4 2-6-5zM4 17l11-4-6 6H4zm0 6 4-1-4 4z"/></symbol>
 </svg>
 <canvas id="world" aria-label="아이언프레임 3D 전투"></canvas><canvas id="effects"></canvas><div id="edge"></div>
@@ -70,17 +72,17 @@
 <div id="intro">
 <div class="eyebrow"><i></i> 전투 시험</div>
 <h1>드론 요격전</h1>
-<p>근접 공격으로 드론 10기를 격추하세요.</p>
+<p id="mission">근접 공격으로 드론 10기를 격추하세요.</p>
 <div class="startGrid"><button id="start" class="primary">전투 시작 <svg><use href="#arrow"/></svg></button>
 <button id="inspect">동작 확인</button><button id="gear-open" hidden>무기 붙이기</button></div>
-<div class="guide"><span class="touch">왼손으로 이동하고 오른손으로 공격하세요.</span><span class="keys"><kbd>WASD</kbd> 이동　<kbd>J</kbd> <span id="strike-key">주먹</span>　<kbd>K</kbd> 발차기</span></div>
+<div class="guide"><span class="touch">왼손으로 이동하고 오른손으로 공격하세요.</span><span class="keys"><kbd>WASD</kbd> 이동　<kbd>J</kbd> <span id="strike-key">주먹</span>　<kbd>K</kbd> 발차기<span id="block-key" hidden>　<kbd>L</kbd> 막기</span></span></div>
 </div>
 <div class="tag"><i></i> <span id="origin">17장 복원 기체</span></div>
 </div>
 <div id="studio" hidden>
 <header><button id="leave" class="glass">‹　격납고</button><span class="eyebrow">동작 확인</span><button id="slow" class="glass">1×</button></header>
 <div class="lens"><button id="plus" aria-label="확대">＋</button><button id="minus" aria-label="축소">−</button><button id="freeze" aria-label="재생 또는 일시 정지">Ⅱ</button></div>
-<div id="sequence"><button data-move="idle">대기</button><button data-move="walk">걷기</button><button data-move="punch">주먹</button><button data-move="kick">발차기</button></div>
+<div id="sequence"><button data-move="idle">대기</button><button data-move="walk">걷기</button><button data-move="punch">주먹</button><button data-move="kick">발차기</button><button data-move="block" hidden>막기</button></div>
 </div>
 <div id="hud" hidden>
 <div id="status"><div class="armor"><svg><use href="#logo"/></svg><strong>HP</strong><output id="hp">100</output></div><div class="gauge"><div id="life"></div></div></div>
@@ -88,6 +90,7 @@
 <button class="icon" id="pause" aria-label="일시 정지"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z" fill="currentColor"/></svg></button>
 <div id="pad" role="group" aria-label="이동 조이스틱"><div id="thumb"></div></div>
 <div class="strikes">
+<button data-strike="block" id="block" hidden><svg><use href="#shield-icon"/></svg>막기</button>
 <button data-strike="punch" id="punch"><svg><use href="#punch-icon"/></svg><span id="strike-name">주먹</span></button>
 <button data-strike="kick" id="kick"><svg><use href="#kick-icon"/></svg>발차기</button>
 </div>

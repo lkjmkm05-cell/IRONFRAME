@@ -44,6 +44,39 @@ export function slash(rig,phase,m){
   swing.setPosition(wrist.clone().sub(wrist.clone().applyMatrix4(swing)))
   m.handR.premultiply(swing)
 }
+// 팔을 어깨부터 차례로 목표 방향까지 돌린다. 목표는 기체 좌표의 회전이다.
+function steer(rig,m,side,goals,amount){
+  const spin=(id,goal,pin,at)=>{
+    const now=new T.Quaternion().setFromRotationMatrix(m[id])
+    m[id]=new T.Matrix4().makeRotationFromQuaternion(now.slerp(goal,amount))
+    m[id].setPosition(at.sub(pin.clone().applyMatrix4(m[id])))
+  }
+  const [a,b,c]=['arm','fore','hand'].map(k=>new T.Vector3(...rig.pins[k+side]))
+  const shoulder=a.clone().applyMatrix4(m['arm'+side])
+  spin('arm'+side,goals.arm,a,shoulder)
+  spin('fore'+side,goals.fore,b,b.clone().applyMatrix4(m['arm'+side]))
+  spin('hand'+side,goals.hand,c,c.clone().applyMatrix4(m['fore'+side]))
+}
+const along=(rig,from,to,direction)=>new T.Quaternion().setFromUnitVectors(
+  new T.Vector3(...rig.pins[to]).sub(new T.Vector3(...rig.pins[from])).normalize(),direction.normalize())
+// 총구가 향할 방향. 기체보다 낮게 떠 있는 드론을 조금 내려다본다.
+const sight=yaw=>new T.Quaternion().setFromEuler(new T.Euler(.13,yaw,0,'YXZ'))
+// 걷기와 대기 동작 위에 총을 겨누거나 방패를 드는 팔을 얹는다.
+export function brace(actor,m){
+  const {rig,ready,gun}=actor
+  if(gun&&ready?.aim){
+    const {aim,yaw,recoil}=ready,view=sight(yaw)
+    const toward=(x,y)=>new T.Vector3(x,y,1).applyQuaternion(view)
+    const fore=along(rig,'foreR','handR',toward(.06,.05+.24*recoil))
+    steer(rig,m,'R',{arm:along(rig,'armR','foreR',toward(-.1,-.3+.12*recoil)),fore,hand:fore},aim)
+  }
+  gun?.point(m,ready?.aim??0,sight(ready?.yaw??0))
+  if(actor.shield&&ready?.block){
+    // 아래팔의 바깥면에 붙은 방패가 세워진 채 정면을 보게 한다.
+    const fore=new T.Quaternion().setFromEuler(new T.Euler(-.12,-1.42,0,'YXZ'))
+    steer(rig,m,'L',{arm:along(rig,'armL','foreL',new T.Vector3(-.3,-.42,1)),fore,hand:fore},ready.block)
+  }
+}
 // 볼록함 1은 사진에서 읽은 높이, 0은 납작한 판이다. 1을 넘으면 방패 폭에 맞춰 더 솟는다.
 export function raise({position,lift,extra},bulge=1){
   const out=new Float32Array(position)
@@ -122,7 +155,26 @@ export async function equipment(actor,item){
     if(body){const h=actor.rig.height,push=clearance(body,item.mesh,bulge,mesh.matrix,.07*h);if(push)mesh.matrix.elements[12]+=push+.003*h}
     mesh.matrixWorldNeedsUpdate=true}
   adjust()
-  return {front,mesh,adjust,attach(){actor.mounts.get(id).add(mesh)},dispose(){
+  // 겨눌 때는 손목이 꺾이지 않도록 손 안에서 총을 돌려 총구를 앞에 둔다.
+  function point(m,amount,view){
+    adjust()
+    if(!amount)return
+    const pin=new T.Vector3(...actor.rig.pins[id]),rest=new T.Quaternion()
+    const held=new T.Quaternion().setFromRotationMatrix(m[id]).invert().multiply(view)
+    const spin=new T.Matrix4().makeRotationFromQuaternion(rest.slerp(held,amount))
+    spin.setPosition(pin.clone().sub(pin.clone().applyMatrix4(spin)))
+    mesh.matrix.premultiply(spin)
+  }
+  // 총 사진의 앞쪽 끝. 탄이 여기서 나온다.
+  function muzzle(){
+    const {position}=item.mesh,sign=item.adjust.flip?-1:1
+    let far=-Infinity,y=0,n=0
+    for(let i=0;i<position.length;i+=3)far=Math.max(far,sign*position[i])
+    for(let i=0;i<position.length;i+=3)if(sign*position[i]>far-.03){y+=position[i+1];n++}
+    mesh.updateWorldMatrix(true,false)
+    return new T.Vector3(sign*far,y/n,0).applyMatrix4(mesh.matrixWorld)
+  }
+  return {front,mesh,adjust,point,muzzle,attach(){actor.mounts.get(id).add(mesh)},dispose(){
     mesh.removeFromParent();geometry.dispose()
     for(const m of materials){m.map.dispose();m.dispose()}
   }}

@@ -40,7 +40,7 @@ export function controls({fight,active,pause}){
     b.addEventListener('click',e=>{if(!e.detail&&active())fight().request(b.dataset.strike)})
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,release)
-  const action={KeyJ:'punch',KeyK:'kick'}
+  const action={KeyJ:'punch',KeyK:'kick',KeyL:'block'}
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape'||e.code==='KeyP'){
@@ -64,7 +64,7 @@ export function controls({fight,active,pause}){
     const pressed=(k,a)=>+(keys.has(k)||keys.has(a))
     return {x:x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),
       z:z+pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp'),
-      attack:Array.from(held.values()).at(-1)}
+      attack:Array.from(held.values()).filter(k=>k!=='block').at(-1),block:[...held.values()].includes('block')}
   }
   return {clear,read}
 }

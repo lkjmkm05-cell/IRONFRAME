@@ -11,7 +11,7 @@ const markup=`
     <details id="gear-input"><summary>부품 사진 선택</summary>
       <p id="gear-lead"></p>
       <div class="gear-shots">${views.map(k=>`<label class="gear-shot" id="shot-${k}"><span class="gear-pic"></span><b></b><small></small><input id="gear-${k}" type="file" accept="image/*"></label>`).join('')}</div>
-      <p>그림처럼 놓고 찍으세요. 조금 기울어도 반듯하게 맞춥니다. 첫 사진만 있어도 됩니다.</p>
+      <p>부품과 색이 많이 다른 바닥에 그림처럼 반듯하게 놓으세요. 첫 사진만 있어도 됩니다.</p>
       <button id="gear-build">사진으로 붙이기</button>
     </details>
     <p role="status" id="gear-note"></p>
@@ -71,7 +71,7 @@ export function editor(actor,{done,changed,labels}){
     if(adjust){
       $('gear-size').value=adjust.scale;$('gear-angle').value=adjust.angle
       const guide=guides[item.type]
-      $('gear-check').textContent=guide.check
+      $('gear-check').textContent=guide.check+' 빠진 부분이 있으면 바닥색을 바꿔 다시 찍으세요.'
       $('gear-tip').hidden=!guide.tip;$('gear-tip').textContent=guide.tip??''
       $('gear-over').textContent=guide.over
       draw()

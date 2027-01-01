@@ -17,6 +17,11 @@
 </header>
 
 <main id="photos">
+  <section id="mine" aria-labelledby="mine-title" hidden>
+    <h1 id="mine-title">내 로봇</h1>
+    <p id="mine-note" role="status"></p>
+    <div id="robots"></div>
+  </section>
   <h1>사진 9장으로 내 로봇 만들기</h1>
   <p>정면부터 한 바퀴를 약 45°씩 돌며 8장, 마지막으로 위에서 1장을 찍으세요. 8장만 있으면 빠진 방향의 칸을 비워 두세요. 사진은 이 기기에서만 처리합니다.</p>
   <div class="row">
@@ -62,7 +67,7 @@
   </div>
   <div id="done" hidden>
     <h1>복원 결과</h1>
-    <p id="battleNote" role="status"></p><p id="outcome"></p>
+    <p id="battleNote" role="status"></p><p id="kept" role="status"></p><p id="outcome"></p>
     <button data-base>기본 기체로 전투</button>
     <p>초록색이 기체로 인식한 영역입니다. 배경이 섞이거나 기체가 잘린 사진은 다시 찍어 교체하세요.</p>
     <div id="masks" class="masks"></div>

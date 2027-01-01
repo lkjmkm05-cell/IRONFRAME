@@ -4,6 +4,7 @@ import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {receive} from './frame.js'
+import {hangar,settle} from './hangar.js'
 
 // 워커와 안쪽 화면의 주소에 붙은 v=2는 격리 헤더가 없던 때 저장된 응답을 피하기 위한 것이다.
 // 옛 응답은 격리된 페이지에서 차단된다. 그 헤더를 바꾸면 이 번호도 올린다.
@@ -14,6 +15,9 @@ const labels={'빠진 부품':'지워진 부품 확인 중','순서 검사':'사
 let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 let worker,result,progress=0,battleData,rigged
 const frames={},checks=inspections(),equipment=loadout()
+const garage=hangar()
+// made는 지금 사진으로 만든 로봇, active는 전투 화면에 나온 로봇의 저장 번호와 무장이다.
+let made=null,active=null
 let entries=[],inspector,unavailable=false,diagnosis=[],returnTo
 
 function step(name){
@@ -103,7 +107,8 @@ function refresh(){
 function setPhotos(next,note=''){
   stop()
   equipment.reset()
-  result=rigged=null
+  result=rigged=made=null
+  text('kept','')
   close('review')
   diagnosis=[]
   urls.forEach(url=>{if(url)URL.revokeObjectURL(url)})
@@ -179,7 +184,8 @@ function fail(message,images,issues=[],numbers=[]){
 function start(){
   stop()
   close('review');close('battle')
-  result=battleData=rigged=null
+  result=battleData=rigged=made=null
+  text('kept','')
   diagnosis=[]
   refresh()
   progress=0
@@ -213,12 +219,12 @@ function start(){
     refresh()
     result={...rest,photos:originals(photos,images)}
     showResult(images)
-    prepareBattle()
+    prepareBattle(portrait(images[0]))
   }
   try{run.postMessage({files,skip})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
 }
 // 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
-function prepareBattle(){
+function prepareBattle(thumb){
   const source=result
   text('stage','관절 연결하는 중 · 99%')
   restorePanel('running')
@@ -232,7 +238,7 @@ function prepareBattle(){
   try{run=worker=new Worker(new URL('../artic/worker.js?v=2',import.meta.url),{type:'module'})}
   catch{return giveUp('관절 작업을 시작하지 못했습니다. 다른 앱을 닫고 다시 시도하세요.')}
   run.onerror=run.onmessageerror=()=>giveUp('관절을 연결하지 못했습니다. 사진에서 팔과 다리가 떨어져 보이는지 확인하세요.')
-  run.onmessage=({data})=>{
+  run.onmessage=async({data})=>{
     if(worker!==run||result!==source)return
     if(data.error)return giveUp(data.error+' 관절 검토에서 위치를 고치거나 팔과 다리가 떨어져 보이도록 다시 찍으세요.')
     const {missing,stride}=blockers(data.rig,data.labels)
@@ -241,15 +247,130 @@ function prepareBattle(){
     rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture,angles:data.angles}
     $('toGear').hidden=$('toBattle').hidden=false
     text('battleNote','')
+    await keep(thumb)
+    if(result!==source)return
     restorePanel('done')
     fight(rigged)
   }
   try{run.postMessage(result)}catch{giveUp('관절 작업에 사진을 전달하지 못했습니다.')}
 }
+// 저장이 안 되거나 오래 걸려도 전투는 시작한다.
+async function keep(thumb){
+  const body=rigged,source=result
+  const saving=(async()=>garage.add(body,await thumb,equipment.snapshot()))()
+  const late=new Promise(ok=>setTimeout(ok,4000))
+  const saved=saving.then(id=>{
+    if(result!==source)return
+    made=id
+    if(active?.kit===equipment)active.id=id
+    // 저장하는 사이에 붙인 무기나 고친 관절도 넣는다.
+    if(Object.keys(equipment.snapshot()).length)gear.push(id,equipment.snapshot())
+    if(rigged!==body)store(garage.body(id,rigged))
+    text('kept','이 기기에 저장했습니다. 다음에는 사진 없이 첫 화면의 내 로봇에서 시작할 수 있습니다.')
+    navigator.storage?.persist?.().catch(()=>{})
+    list()
+  }).catch(e=>{
+    if(result===source)text('kept',trouble(e))
+  })
+  await Promise.race([saved,late])
+}
+const trouble=e=>e?.name==='QuotaExceededError'?'저장 공간이 부족해 저장하지 못했습니다. 첫 화면의 내 로봇에서 쓰지 않는 로봇을 지우세요.'
+  :'로봇을 저장하지 못했습니다. 이 화면을 닫으면 사라집니다.'
+function store(saving){
+  saving.catch(e=>{text('kept',trouble(e));text('mine-note','바꾼 내용을 저장하지 못했습니다.')})
+}
+const gear=settle((id,slots)=>store(garage.gear(id,slots).then(list)))
+// 정면 사진에서 로봇만 오려 목록에 쓴다.
+async function portrait(image){
+  try{
+    const {rgba,width,height,mask}=image,pixels=new Uint8ClampedArray(rgba)
+    let l=width,r=0,t=height,b=0
+    for(let i=0;i<mask.length;i++){
+      if(!mask[i]){pixels[4*i+3]=0;continue}
+      const x=i%width,y=Math.floor(i/width)
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+    }
+    const full=document.createElement('canvas'),small=document.createElement('canvas'),w=r-l+1,h=b-t+1,k=Math.min(1,320/Math.max(w,h))
+    full.width=width;full.height=height
+    full.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0)
+    small.width=Math.max(1,Math.round(w*k));small.height=Math.max(1,Math.round(h*k))
+    small.getContext('2d').drawImage(full,l,t,w,h,0,0,small.width,small.height)
+    return await new Promise(ok=>small.toBlob(ok,'image/png'))
+  }catch{return null}
+}
+const names={blade:'칼',gun:'총',shield:'방패'}
+let pictures=[]
+async function list(){
+  let cards=[]
+  try{cards=await garage.list()}catch{}
+  pictures.forEach(url=>URL.revokeObjectURL(url))
+  pictures=[]
+  $('mine').hidden=!cards.length
+  $('robots').replaceChildren(...cards.map(robot))
+}
+function robot(card){
+  const box=document.createElement('article'),image=new Image(),name=document.createElement('input'),info=document.createElement('small')
+  const button=(label,press)=>{
+    const b=document.createElement('button')
+    b.textContent=label;b.onclick=()=>press(b)
+    b.setAttribute('aria-label',card.name+' '+label)
+    return b
+  }
+  image.alt=''
+  if(card.thumb){pictures.push(image.src=URL.createObjectURL(card.thumb))}
+  name.value=card.name;name.maxLength=16;name.setAttribute('aria-label','로봇 이름')
+  name.onkeydown=e=>{if(e.key==='Enter')name.blur()}
+  name.onchange=()=>{
+    const next=name.value.trim()
+    if(!next)name.value=card.name
+    else store(garage.rename(card.id,next).then(list))
+  }
+  const date=new Date(card.made)
+  info.textContent=[(date.getMonth()+1)+'월 '+date.getDate()+'일',...card.gear.map(k=>names[k])].join(' · ')
+  const go=button('전투',()=>launch(card))
+  go.className='main'
+  const row=document.createElement('div')
+  row.className='row'
+  row.append(go,button('무기',()=>launch(card,true)),button('지우기',b=>{
+    if(b.dataset.sure)return erase(card)
+    b.dataset.sure='1';b.textContent='정말 지우기'
+    b.setAttribute('aria-label',card.name+' 정말 지우기. 되돌릴 수 없습니다')
+    b.onblur=()=>{delete b.dataset.sure;b.textContent='지우기';b.setAttribute('aria-label',card.name+' 지우기')}
+  }))
+  box.append(image,name,info,row)
+  return box
+}
+async function erase(card){
+  try{
+    await garage.remove(card.id)
+    if(made===card.id){made=null;text('kept','저장한 로봇을 지웠습니다. 이 화면을 닫으면 사라집니다.')}
+    text('mine-note','')
+  }catch{text('mine-note','지우지 못했습니다. 다시 시도하세요.')}
+  list()
+}
+const arena=()=>open('battle','../play/index.html?flow&v=2','드론 요격전')
+async function launch(card,editEquipment=false){
+  text('mine-note','로봇을 불러오는 중입니다.')
+  for(const b of $('robots').querySelectorAll('button'))b.disabled=true
+  try{
+    const {body,slots}=await garage.open(card.id),kit=loadout()
+    for(const [slot,item] of Object.entries(slots))kit.update({slot,item})
+    text('mine-note','')
+    // 불러오는 사이에 다른 단계로 넘어갔으면 열지 않는다.
+    if(document.body.dataset.step==='photos'){
+      active={id:card.id,kit}
+      returnTo='photos'
+      battleData={...body,saved:card.name,equipment:kit.snapshot(),editEquipment}
+      arena()
+    }
+  }catch(e){text('mine-note',e.message||'로봇을 불러오지 못했습니다.')}
+  list()
+}
 function fight(data,editEquipment=false){
   returnTo=data.back
-  battleData=data.base?data:{...data,notice:$('outcome').textContent,equipment:equipment.snapshot(),editEquipment}
-  open('battle','../play/index.html?flow&v=2','드론 요격전')
+  active=data.base?null:{id:made,kit:equipment}
+  battleData=data.base?data:{...data,notice:[$('outcome').textContent,made?'':$('kept').textContent].filter(Boolean).join(' '),equipment:equipment.snapshot(),editEquipment}
+  arena()
 }
 for(const button of document.querySelectorAll('[data-base]'))button.onclick=()=>{
   const running=!!worker
@@ -309,10 +430,19 @@ receive(()=>frames.review?.contentWindow,(type,data)=>{
   // Copy instead of transferring, so a failed review can be opened again.
   if(type==='ready')frames.review.contentWindow.postMessage({flow:'review',data:result},location.origin)
   if(type==='back')step('restore')
-  if(type==='battle')fight(data)
+  if(type==='battle'){
+    // 고친 관절로 저장한 로봇도 바꾼다.
+    rigged=data
+    if(made)store(garage.body(made,data))
+    $('toGear').hidden=$('toBattle').hidden=false
+    fight(data)
+  }
 })
 receive(()=>frames.battle?.contentWindow,(type,data)=>{
-  if(type==='equipment'&&result)equipment.update(data)
+  if(type==='equipment'&&active){
+    active.kit.update(data)
+    if(active.id)gear.push(active.id,active.kit.snapshot())
+  }
   if(type==='ready'){
     frames.battle.contentWindow.postMessage({flow:'battle',data:battleData},location.origin)
     battleData=null
@@ -321,13 +451,20 @@ receive(()=>frames.battle?.contentWindow,(type,data)=>{
   if(type==='back'){
     // Release the combat WebGL context before the review screen resumes.
     close('battle')
+    gear.flush()
+    active=null
+    list()
     if(returnTo)step(returnTo)
     else if(frames.review)step('review')
     else restorePanel('done')
   }
 })
 window.addEventListener('beforeunload',e=>{
-  if(worker||result)e.preventDefault()
+  if(worker||result&&!made)e.preventDefault()
 })
+// 휴대폰은 앱을 닫기 전에 화면이 가려졌다고만 알리기도 한다.
+document.addEventListener('visibilitychange',()=>{if(document.hidden)gear.flush()})
+window.addEventListener('pagehide',()=>{gear.flush()})
 setPhotos(photos)
 step('photos')
+list()

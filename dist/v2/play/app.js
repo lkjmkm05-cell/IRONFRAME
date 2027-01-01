@@ -261,7 +261,8 @@ if(embedded){
       startBase()
       return
     }
-    $('origin').textContent='내 사진으로 만든 기체'
+    if(data.saved)$('rework').textContent=$('return').textContent='‹ 내 로봇'
+    $('origin').textContent=data.saved||'내 사진으로 만든 기체'
     if(data.notice){
       const note=document.createElement('div')
       note.className='photo-notice'

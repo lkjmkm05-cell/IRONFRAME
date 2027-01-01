@@ -105,7 +105,7 @@ test('복원 실패 후 기본 전투에서 돌아와 같은 사진으로 재시
     classList:{toggle(){}},add(){},remove(){},setAttribute(){},removeAttribute(){}
   })
   const get=id=>nodes[id]??=element()
-  const document={body:element(),getElementById:get,createElement:element,querySelectorAll:()=>[get('base')]}
+  const document={body:element(),getElementById:get,createElement:element,querySelectorAll:()=>[get('base')],addEventListener(){}}
   const window={addEventListener(type,fn){if(type==='message')listeners.push(fn)}}
   class Worker{
     constructor(url){this.url=url;workers.push(this)}

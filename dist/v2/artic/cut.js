@@ -2,6 +2,7 @@ import {classifier,divisions} from './divisions.js'
 import {seal} from './seal.js'
 import {hanging} from './hanging.js'
 import {stray} from './stray.js'
+import {slivers} from './slivers.js'
 
 function edge(edges,a,b){
   const i=a.p.id,j=b.p.id
@@ -121,6 +122,23 @@ function divide(faces,node,point,output){
   divide(neg,node.no,point,output)
 }
 
+// 조각의 면과 뚜껑을 다른 파츠로 옮긴다. face는 꼭짓점마다 하나씩 있다.
+function give(moves){
+  const width={position:3,normal:3,uv:2,face:1,point:1},gone=new Map()
+  for(const {part,to,faces,caps} of moves){
+    if(!gone.has(part))gone.set(part,{faces:new Set(),caps:new Set()})
+    for(const i of faces){
+      gone.get(part).faces.add(i)
+      for(const k in width)for(let j=i*width[k];j<(i+3)*width[k];j++)to[k].push(part[k][j])
+    }
+    for(const i of caps){gone.get(part).caps.add(i);to.cap.push(...part.cap.slice(i,i+3))}
+  }
+  for(const [part,{faces,caps}] of gone){
+    for(const k in width)part[k]=part[k].filter((_,j)=>{const v=Math.floor(j/width[k]);return !faces.has(v-v%3)})
+    part.cap=part.cap.filter((_,j)=>!caps.has(j-j%3))
+  }
+}
+
 export function cutParts(packed,labels,rig,manual=new Set()){
   if(!labels.length||labels.length*24!==packed.length||!packed.every(Number.isFinite))
     throw Error('메시와 파츠 수가 일치하지 않습니다.')
@@ -128,7 +146,7 @@ export function cutParts(packed,labels,rig,manual=new Set()){
   const parts=new Map()
   function partFor(id){
     // compact는 원래 삼각형의 중심이 하나도 없는 키를 뺀다. 작은 조각은 그래도 남겨야 한다.
-    if(!parts.has(id))parts.set(id,{id,position:[],normal:[],uv:[],face:[],cap:[],edges:new Map()})
+    if(!parts.has(id))parts.set(id,{id,position:[],normal:[],uv:[],face:[],point:[],cap:[],edges:new Map()})
     return parts.get(id)
   }
   keys.forEach(partFor)
@@ -172,13 +190,19 @@ export function cutParts(packed,labels,rig,manual=new Set()){
         part.normal.push(v.nx,v.ny,v.nz)
         part.uv.push(v.u,v.v)
         part.face.push(source)
+        part.point.push(v.p)
       }
     }
   })
+  for(const {position,cap,edges} of parts.values())if(position.length)for(const v of seal(edges.values())){
+    // 여러 절단면이 만나는 곳을 막으며 생긴 가운데 점에는 아직 번호가 없다.
+    if(!v.p.id)v.p=point(v.p.x,v.p.y,v.p.z)
+    cap.push(v)
+  }
+  give(slivers([...parts.values()],rig.height,manual))
   const result=[]
-  for(const {id,position,normal,uv,face,cap,edges} of parts.values()){
+  for(const {id,position,normal,uv,face,cap} of parts.values()){
     if(!position.length)continue
-    for(const v of seal(edges.values()))cap.push(v)
     result.push({id,position:Float32Array.from(position),normal:Float32Array.from(normal),uv:Float32Array.from(uv),face,cap})
   }
   return result

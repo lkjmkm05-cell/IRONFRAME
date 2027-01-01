@@ -4,6 +4,7 @@ import {seamlessLabels} from './labels.js'
 import {levels} from './level.js'
 import {sight,sheet,facing} from './angles.js'
 import {glide} from './glide.js'
+import {cleanse} from './spill.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const neutral=[103,106,111]
@@ -242,7 +243,8 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
   for(const {photo,mask,width,height} of views)
     if(mask?.length!==width*height||photo?.data.length!==4*photo.width*photo.height)throw Error('사진과 전경의 크기를 확인하세요.')
   const mesh=weld(packed.subarray(0,count*9)),{index,near,points}=mesh
-  const cams=views.map(v=>camera(mesh,v)),K=cams.length,sheets=[...cams]
+  const clean=cleanse(views,views.map(v=>inside(v.mask,v.width,v.height)))
+  const cams=views.map((v,i)=>camera(mesh,{...v,...clean[i]})),K=cams.length,sheets=[...cams]
   const cost=costs(mesh,cams)
   balance(mesh,cams,cost)
   const color=(c,xy,v,out)=>{
@@ -291,7 +293,9 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
     let n=0
     for(const l of new Set(uses[v])){
       const s=sheets[l]
-      if(room(s,s.xy[3*v],s.xy[3*v+1])<(low(v)?4:1.5))continue
+      const x=s.xy[3*v],y=s.xy[3*v+1]
+      // 배경이 비친 색을 퍼뜨리면 가려진 면 전체가 배경색으로 물든다.
+      if(room(s,x,y)<(low(v)?4:1.5)||s.amount[(y|0)*s.width+(x|0)]>.12)continue
       color(s,s.xy,v,tone);n++
       const i=flat.at(l,v)
       for(let k=0;k<3;k++)rgb[3*v+k]+=tone[k]*(i<0?1:Math.exp(flat.gain[3*i+k]))

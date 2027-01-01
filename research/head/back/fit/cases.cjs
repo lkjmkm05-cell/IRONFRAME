@@ -1,0 +1,3 @@
+// 시험 네 벌의 자료 위치. 첫 인자는 몸 모형 자료가 있는 폴더(그 안의 arm/)
+const fs=require('fs'),A=process.argv[2]+'/arm/',S='../',g={body:A+'Dgreen.json',mask:A+'Dgreen.mask',pos:A+'Dgreen.pos',own:'own_green.bin',rig:A+'lb_green.json',photos:S+'back/body/'};
+fs.writeFileSync('cases.json',JSON.stringify({back:{...g,mesh:S+'back/join/bk',truth:S+'back/auto/place0.json',key:'pb',side:'back'},full:{...g,mesh:S+'full/join/bk',truth:S+'full/auto/place0.json',key:'pb',side:'back'},front:{...g,mesh:S+'back/join/fr',truth:S+'back/auto/place0.json',key:'pf',side:'front'},white:{body:A+'Doo.json',mask:A+'Doo.mask',pos:A+'Doo.pos',own:'own_oo.bin',rig:A+'lb_oo.json',photos:S+'body/',mesh:A+'fine',truth:A+'place.json',side:'front'}}))

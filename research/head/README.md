@@ -36,3 +36,14 @@
 전신 4장은 `four.patch`와 `back/` 파일 위에 `full.patch`를 더하고, 넓게 잴 때는 `fullwide.patch`를 더한다. 배경은 `msk.mjs` 대신 사이트의 배경 분리 AI로 뗐다. `xval.mjs`는 두 쪽을 서로 상대편 사진과 비교한다(`shift.js` 필요).
 
 13장 시험은 `asm.mjs` 대신 `asm13.mjs`를 쓴다. 먼저 `back.js`의 `finer`로 몸의 면을 나눠 `gd.pos`와 `gd.lab`을 만들고, 그린 뒤 `oneSided`를 부른다. `asm13.mjs`가 읽는 앞머리 면(`fr`)은 어긋남을 재는 데만 쓴다.
+
+## 자동 맞추기 (back/fit/)
+
+손으로 읽은 점 없이 머리를 몸에 놓는다. 그 폴더에 `pose.mjs`, `bmp.mjs`를 두고 돌린다.
+
+1. `node cases.cjs <몸 자료 폴더>` — 시험 네 벌의 자료 위치를 `cases.json`에 쓴다
+2. `node own.mjs <몸 자료 폴더>` — 사진의 점마다 어느 부위가 보이는지 적는다
+3. `node autofit.mjs <back|full|front|white> <씨앗>` — 맞춘다. 결과는 `out.<자료>.<씨앗>.json`
+4. `node judge.mjs`, `node agree.mjs` — 손으로 읽은 점으로 채점, 되풀이끼리 비교(씨앗 1~5가 모두 있어야 한다)
+
+손으로 맞춘 자리는 채점에만 쓴다. `asm13.mjs`는 환경 변수 `PLACE`로 놓을 자리를, `OUT`으로 결과 이름을 받는다.

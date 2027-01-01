@@ -1,7 +1,7 @@
 // 앞머리와 뒷머리를 몸 좌표에서 하나로 묶고, 새 사진에 비추어 실제로 없는 몸의 면을 찾는다
 import fs from 'fs';import {put} from './fitb2.mjs';import {rgb} from './pic.mjs';import {W,N,proj} from './mvs.mjs';import {load} from './fill.mjs'
 const A='../arm/',f32=f=>{const b=fs.readFileSync(f);return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))},i32=f=>{const b=fs.readFileSync(f);return new Int32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))}
-const ZG=+(process.env.ZG??.0);const {pb,pf}=JSON.parse(fs.readFileSync('../auto/place0.json')),BOT=.266,cx=-.001,white=(C,i)=>Math.min(C[4*i],C[4*i+1],C[4*i+2])>95&&Math.max(C[4*i],C[4*i+1],C[4*i+2])-Math.min(C[4*i],C[4*i+1],C[4*i+2])<75
+const ZG=+(process.env.ZG??.0);const {pb,pf}=JSON.parse(fs.readFileSync(process.env.PLACE??'../auto/place0.json')),BOT=.266,cx=-.001,white=(C,i)=>Math.min(C[4*i],C[4*i+1],C[4*i+2])>95&&Math.max(C[4*i],C[4*i+1],C[4*i+2])-Math.min(C[4*i],C[4*i+1],C[4*i+2])<75
 const pale=(C,i)=>{const a=Math.max(C[4*i],C[4*i+1],C[4*i+2]),b=Math.min(C[4*i],C[4*i+1],C[4*i+2]);return b>48&&a-b<.42*a&&C[4*i+1]<1.2*C[4*i]+12}
 function part(n,p,own){const P=f32('../join/'+n+'.pos'),I=i32('../join/'+n+'.idx'),C=new Uint8Array(fs.readFileSync('../join/'+n+'.col')),m=P.length/3,X=new Float32Array(3*m);for(let i=0;i<m;i++)X.set(put(p,[P[3*i],P[3*i+1],P[3*i+2]]),3*i);const nm=new Float32Array(3*m);for(let t=0;t<I.length;t+=3){const [a,b,c]=[3*I[t],3*I[t+1],3*I[t+2]],u=[0,1,2].map(k=>X[b+k]-X[a+k]),v=[0,1,2].map(k=>X[c+k]-X[a+k]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const i of [a,b,c])for(let k=0;k<3;k++)nm[i+k]+=w[k]}for(let i=0;i<m;i++){const l=Math.hypot(nm[3*i],nm[3*i+1],nm[3*i+2])||1;for(let k=0;k<3;k++)nm[3*i+k]/=l}
  const ok=new Uint8Array(m);for(let i=0;i<m;i++)ok[i]=C[4*i+3]&&own([X[3*i],X[3*i+1],X[3*i+2]],[nm[3*i],nm[3*i+1],nm[3*i+2]],C,i)?1:0;return {X,I,C,nm,ok,m}}
@@ -25,7 +25,7 @@ const med=(q)=>[0,1,2].map(k=>{const r=[];for(const i of q.J)if(white(q.C,i)&&q.
 const out={X:[],C:[],J:[]};for(const [q,gg] of [[B,gB],[D,gB]]){const id=new Int32Array(q.m).fill(-1);for(const i of q.J){if(id[i]<0){id[i]=out.X.length/3;out.X.push(q.X[3*i],q.X[3*i+1],q.X[3*i+2]);for(let k=0;k<3;k++)out.C.push(Math.min(255,q.C[4*i+k]*gg[k]));out.C.push(255)}out.J.push(id[i])}}
 {const q=patch(out.X,out.C,out.J,.09);console.log('메운 구멍',q.holes,'목 둘레 면',D.J.length/3);out.X=[...q.X];out.C=[...q.C];out.J=[...q.J]}
 const s=[0,1,2].map(k=>{const r=out.X.filter((_,i)=>i%3===k).sort((a,b)=>a-b);return [r[r.length*.01|0],r[r.length*.99|0]].map(v=>v.toFixed(3))});console.log('뒤',B.J.length/3,'범위',s.join(' | '))
-fs.writeFileSync(A+'gt.X',Buffer.from(Float32Array.from(out.X).buffer));fs.writeFileSync(A+'gt.J',Buffer.from(Uint32Array.from(out.J).buffer));fs.writeFileSync(A+'gt.C',Uint8Array.from(out.C))
+fs.writeFileSync(A+(process.env.OUT??'gt')+'.X',Buffer.from(Float32Array.from(out.X).buffer));fs.writeFileSync(A+(process.env.OUT??'gt')+'.J',Buffer.from(Uint32Array.from(out.J).buffer));fs.writeFileSync(A+(process.env.OUT??'gt')+'.C',Uint8Array.from(out.C))
 // 새 사진으로 깎기: 몸의 면을 새 사진의 좌표로 되돌려, 배경에 걸리거나 잰 면보다 앞에 떠 있으면 가짜다
 const inv=(()=>{const o=put(pb,[0,0,0]),c=[0,1,2].map(k=>put(pb,[0,1,2].map(j=>j===k?1:0)).map((v,i)=>v-o[i])),s2=c[0].reduce((a,v)=>a+v*v,0);return X=>c.map(v=>v.reduce((a,t,i)=>a+t*(X[i]-o[i]),0)/s2)})()
 const L=load('../auto/b4.bin'),fb=fs.readFileSync('../auto/b4.bin.fill'),ff=new Float32Array(fb.buffer,fb.byteOffset,fb.length/4),mk=fs.readFileSync('../auto/mask.bin'),scale=Math.exp(pb[6])
@@ -42,7 +42,7 @@ for(let f=0;f<lab.length;f++){if(GU.has(lab[f])||wing.has(lab[f]))continue;const
 // 둘레가 다 빠져 홀로 떠 있는 작은 조각을 지운다
 {const id=new Map(),pa=[],find=x=>{while(pa[x]!==x)x=pa[x]=pa[pa[x]];return x},near=f=>(lab[f]===H||info.keys[lab[f]]==='chest')&&Math.hypot(pos[9*f]-cx,pos[9*f+1]-.32,pos[9*f+2]-.03)<.19,V=new Map();for(let f=0;f<lab.length;f++){if(gone[f]||!near(f))continue;const v=[0,3,6].map(o=>{const k=[0,1,2].map(e=>Math.round(pos[9*f+o+e]*2e4)).join();let i=id.get(k);if(i===undefined){i=pa.length;pa.push(i);id.set(k,i)}return i});V.set(f,v);pa[find(v[0])]=find(v[1]);pa[find(v[1])]=find(v[2])}
  const area=new Map();for(const [f,v] of V){const p=pos.subarray(9*f,9*f+9),u=[0,1,2].map(k=>p[3+k]-p[k]),w=[0,1,2].map(k=>p[6+k]-p[k]),a=Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0])/2,r=find(v[0]);area.set(r,(area.get(r)??0)+a)}for(const [f,v] of V)if(area.get(find(v[0]))<+(process.env.SCRAP??.0006)){gone[f]=1;cnt.scrap++}}
-console.log('그 밖에 뺀 면',JSON.stringify(why));fs.writeFileSync(A+'gt.gone',gone)
+console.log('그 밖에 뺀 면',JSON.stringify(why));fs.writeFileSync(A+(process.env.OUT??'gt')+'.gone',gone)
 
 console.log('지금 머리의 면',JSON.stringify(cnt))
 // 23장으로 만든 앞얼굴을 정답 삼아, 남긴 앞면이 앞뒤로 얼마나 어긋나는지 잰다

@@ -13,6 +13,13 @@ export const guides={
     tip:'칼끝 반대로',over:'날 위아래 바꾸기',
     check:'칼끝이 로봇 앞을 향하지 않으면 ‘칼끝 반대로’를 누르세요.'
   },
+  sheath:{
+    lead:'칼집만 따로 놓고 입구가 왼쪽을 향하게 찍으세요.',
+    side:['옆면','입구가 왼쪽',svg('<path d="M9 24h7v16H9zM16 27h70v10H16z"/>',right)],
+    back:['반대쪽','그대로 뒤집기',svg('<path d="M9 24h7v16H9zM16 27h70v10H16z"/>')],
+    top:['두께','얇은 쪽',svg('<path d="M9 29h77v6H9z"/>')],
+    tip:'입구 반대로',over:'위아래 바꾸기',check:'입구가 앞으로 오게 맞추세요.'
+  },
   gun:{
     lead:'총만 바닥에 눕혀 위에서 찍으세요.',
     side:['옆면','총구 오른쪽, 손잡이 아래',svg(gun,right)],

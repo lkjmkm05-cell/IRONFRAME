@@ -140,7 +140,7 @@ export function field(canvas,actor){
     actor.ready=game.arms()
     actor.apply(mode,t,dt)
     const strike=attacks[mode],swing=mode==='kick'?t-.53:t-.435
-    slash.visible=!!strike&&Math.abs(swing)<.143
+    slash.visible=!!strike&&!(mode==='punch'&&actor.blade)&&Math.abs(swing)<.143
     if(slash.visible){
       slash.position.set(0,mode==='kick'?1.6:2.84,-.08)
       slash.rotation.z=swing*3
@@ -171,7 +171,7 @@ export function field(canvas,actor){
       model.rotation.z=Math.sin(clock*2.9+f.id)*.07+f.flash*1.94
       model.scale.setScalar(f.hp<3?.87:1)
       mark.visible=f===target
-      mark.material.color.set(range<=attacks[game.gun?'shot':'punch'].reach?0x80ffda:range<=attacks.kick.reach?0xffc76f:0xff805c)
+      mark.material.color.set(range<=game.stats(game.gun?'shot':'punch').reach?0x80ffda:range<=attacks.kick.reach?0xffc76f:0xff805c)
     }
     for(let i=0;i<game.shots.length;i++){
       const q=game.shots[i]
@@ -217,7 +217,8 @@ export function field(canvas,actor){
     const {width,height}=actor.rig
     const widthFit=portrait&&width ? .83*camera.aspect*height/width : Infinity
     const reviewFit=portrait?.31:Math.min(.60,.45*camera.aspect)
-    const size=Math.min(inspect?fit:portrait?.47:.75,widthFit,review||editing?reviewFit:Infinity)*scale
+    const weaponFit=inspect&&actor.weapon?Math.min(.56,.52*camera.aspect):Infinity
+    const size=Math.min(weaponFit,inspect?fit:portrait?.47:.75,widthFit,review||editing?reviewFit:Infinity)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
     const center=bodyHeight*((review||editing)&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)
     // 크게 볼 때는 몸통이 아니라 얼굴을 가운데에 두고 눈높이에서 본다.

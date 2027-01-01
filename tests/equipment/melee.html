@@ -1,0 +1,41 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<style>
+body{margin:0;background:#0b1520;color:white;font:600 16px "Malgun Gothic",sans-serif}
+main{display:grid;grid-template-columns:repeat(3,480px);gap:2px}
+article{position:relative}
+b{position:absolute;bottom:12px;left:12px;color:#a4ffe8;background:#091421de;padding:6px 11px;border-radius:8px}
+canvas{display:block}
+#world{position:absolute;left:-600px;width:480px;height:410px}
+</style>
+<canvas id="world"></canvas><main></main>
+<script type="module">
+import {createBaseRobotRig} from '../../dist/v2/base-robot-rig.js'
+import {baseUnit} from '../../dist/v2/play/unit.js'
+import {field} from '../../dist/v2/play/view.js'
+import {sample} from '../../dist/v2/equipment/models.js'
+import {equipment} from '../../dist/v2/equipment/mount.js'
+import {equipBlade} from '../../dist/v2/equipment/blade.js'
+
+const actor=baseUnit(createBaseRobotRig()),world=document.querySelector('#world'),graphics=field(world,actor)
+const sword=await equipment(actor,sample('blade')),sheath=await equipment(actor,sample('sheath'))
+sword.attach();sheath.attach();equipBlade(actor,sword,sheath)
+const sets={
+  attack:[['준비',.115],['타격',.2],['회수',.405]],
+  draw:[['손잡이 접촉',.09],['발도 타격',.2],['회수',.405]],
+  sheathe:[['칼끝 정렬',.28],['납도',.55],['납도 완료',.86]]
+}
+const move=location.search.slice(1)||'attack'
+for(const [view,angle] of [['정면',0],['측면',Math.PI/2]])for(const [label,age] of sets[move]){
+  const frame=document.createElement('article'),canvas=document.createElement('canvas')
+  canvas.width=480;canvas.height=410
+  frame.innerHTML='<b>'+view+' · '+label+'　'+age.toFixed(3)+' s</b>'
+  frame.append(canvas);document.querySelector('main').append(frame)
+  const draw=t=>{
+    actor.ready={melee:{move,age:t}}
+    graphics.hangar('punch',t/.55,angle,1/60,true,1)
+  }
+  if(age===.2)for(let i=5;i>=1;i--)draw(age-i/60)
+  draw(age)
+  canvas.getContext('2d').drawImage(world,0,0,480,410)
+}
+</script>

@@ -1,4 +1,5 @@
 import * as T from '../../t.js'
+import {model} from './models.js'
 
 // 사진 좌표에서 잡을 점을 고른다. u는 오른쪽, v는 아래쪽으로 증가한다.
 export function settings(type){
@@ -144,9 +145,17 @@ function material(photo){
   return new T.MeshBasicMaterial({map:tex})
 }
 export async function equipment(actor,item){
-  const keys=item.type==='shield'?['foreL','armL','handL']:['handR','foreR','armR']
+  const keys=item.type==='sheath'?['root','chest']:item.type==='shield'?['foreL','armL','handL']:['handR','foreR','armR']
   const id=keys.find(k=>actor.mounts.has(k))
   if(!id)throw Error('붙일 팔을 찾지 못했습니다. 관절 고치기에서 팔을 확인하세요.')
+  if(item.builtin){
+    const mesh=model(item)
+    mesh.matrixAutoUpdate=false;mesh.userData.gear=true
+    return {mesh,item,id,adjust(){},attach(){actor.mounts.get(id).add(mesh)},dispose(){
+      mesh.removeFromParent()
+      mesh.traverse(child=>{if(child.isMesh){child.geometry.dispose();child.material.dispose()}})
+    }}
+  }
   const [front,back]=await Promise.all([image(item.side),item.back?image(item.back):null])
   const {uv,indices,cap}=item.mesh,shape=new T.BufferAttribute(raise(item.mesh,item.adjust.bulge),3),geometry=new T.BufferGeometry()
   geometry.setAttribute('position',shape)
@@ -161,6 +170,7 @@ export async function equipment(actor,item){
   const body=item.type==='shield'?outside(actor,actor.rig.pins[id][0]):null
   let bulge=item.adjust.bulge
   function adjust(aim=0){
+    if(item.type==='sheath')return
     if(item.adjust.bulge!==bulge){bulge=item.adjust.bulge;shape.array.set(raise(item.mesh,bulge));shape.needsUpdate=true;geometry.computeBoundingSphere()}
     mesh.matrix.copy(mountTransform(aim?{...item,adjust:aimed(item.adjust,aim)}:item,actor.rig,id))
     if(body){const h=actor.rig.height,push=clearance(body,item.mesh,bulge,mesh.matrix,.07*h);if(push)mesh.matrix.elements[12]+=push+.003*h}
@@ -185,7 +195,7 @@ export async function equipment(actor,item){
     mesh.updateWorldMatrix(true,false)
     return new T.Vector3(sign*far,y/n,0).applyMatrix4(mesh.matrixWorld)
   }
-  return {front,mesh,adjust,point,muzzle,attach(){actor.mounts.get(id).add(mesh)},dispose(){
+  return {front,mesh,item,id,adjust,point,muzzle,attach(){actor.mounts.get(id).add(mesh)},dispose(){
     mesh.removeFromParent();geometry.dispose()
     for(const m of materials){m.map.dispose();m.dispose()}
   }}

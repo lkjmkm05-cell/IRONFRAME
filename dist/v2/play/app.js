@@ -5,6 +5,7 @@ import {installShapes} from '../fit/shape-parts.js'
 import {paintRobot} from '../fit/paint.js'
 import {shapedRobot} from '../fit/shape.js'
 import {field} from './view.js'
+import {preview} from '../equipment/melee.js'
 import {Match,goal} from './match.js'
 import {controls} from './input.js'
 import {modes} from '../rig-trial/motion.js'
@@ -30,7 +31,7 @@ function show(next){
   drag=null
 }
 function play(){
-  game=new Match(actor.rig,Math.random,{gun:!!actor.gun,shield:!!actor.shield})
+  game=new Match(actor.rig,Math.random,{gun:!!actor.gun,shield:!!actor.shield,melee:actor.weapon?.id,sheath:actor.sheath})
   miss=blocked=0
   show('hud')
 }
@@ -131,6 +132,7 @@ function drawHud({target,project,mode},events){
       ctx.fill()
     }
   }
+  if(game.sheath)$('strike-name').textContent=game.stowed||game.motor.action==='melee'&&game.drawing?'발도':game.weapon.label
   $('hp').textContent=game.hp
   $('life').style.width=game.hp+'%'
   $('life').style.background=game.hp<=30?'#ff7752':''
@@ -162,8 +164,8 @@ function frame(now){
     // 사격과 막기는 대기 동작 위에 팔 자세만 얹는다.
     const shoot=mode==='punch'&&actor.gun,block=mode==='block',held=shoot||block
     const t=time%1.6,up=Math.min(1,t/.15,Math.max(0,(1.5-t)/.15))
-    actor.ready={aim:shoot?up:0,yaw:0,recoil:shoot&&t>.3&&t<1.3?Math.max(0,1-(t-.3)%.38/.16):0,block:block?up:0}
-    const base=held?'idle':mode
+    actor.ready={melee:preview(actor.weapon,mode,time,actor.sheath),aim:shoot?up:0,yaw:0,recoil:shoot&&t>.3&&t<1.3?Math.max(0,1-(t-.3)%.38/.16):0,block:block?up:0}
+    const base=held||mode==='draw'||mode==='sheathe'?'idle':mode
     graphics.hangar(base,time/modes[base].period,angle,dt,true,scale)
   }
   requestAnimationFrame(frame)
@@ -180,6 +182,9 @@ function message(title,detail,choose){
 }
 function display(next,destination){
   try{
+    gearEditor?.resetLabels()
+    gearEditor=null
+    $('gear-open').hidden=false
     actor=next
     if(graphics)graphics.replace(actor)
     else{
@@ -229,8 +234,9 @@ async function openGear(saved={},open=true){
       const css=document.createElement('link')
       css.rel='stylesheet';css.href=new URL('../equipment/editor.css',import.meta.url)
       document.head.append(css)
-      gearEditor=editor(actor,{done:()=>show('home'),changed:data=>send('equipment',data),labels:({right,shield})=>{
-        const label=right==='blade'?'베기':right==='gun'?'사격':'주먹'
+      gearEditor=editor(actor,{done:()=>show('home'),changed:data=>hosted&&send('equipment',data),labels:({right,shield,weapon,sheath})=>{
+        for(const b of moves)if(['draw','sheathe'].includes(b.dataset.move))b.hidden=!sheath
+        const label=right==='blade'?weapon?.label??'베기':right==='gun'?'사격':'주먹'
         $('block').hidden=$('block-key').hidden=!shield
         moves.find(b=>b.dataset.move==='block').hidden=!shield
         document.body.classList.toggle('shielded',!!shield)

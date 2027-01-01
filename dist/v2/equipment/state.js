@@ -5,7 +5,7 @@ export function loadout(){
     reset(){slots={}},
     snapshot(){return {...slots}},
     update({slot,item,adjust}){
-      if(slot!=='right'&&slot!=='left')return
+      if(slot!=='right'&&slot!=='left'&&slot!=='sheath')return
       if(item)slots[slot]=item
       else if(adjust){if(slots[slot])slots[slot]={...slots[slot],adjust}}
       else delete slots[slot]

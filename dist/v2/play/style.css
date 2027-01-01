@@ -36,7 +36,7 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 #studio header{justify-content:space-between}
 #studio .eyebrow{color:white;text-shadow:0 1px 6px #000}
 #sequence{position:absolute;bottom:var(--bot);left:50%;transform:translateX(-50%);gap:6px;background:#0514208a;padding:6px;border-radius:13px}
-#sequence button{border:0;font-size:15px;min-width:93px}
+#sequence button{border:0;font-size:15px;min-width:min(93px,12vw);white-space:nowrap}
 #sequence [aria-pressed=true]{background:var(--mint);color:var(--ink)}
 .lens{position:absolute;right:var(--xr);top:50%;transform:translateY(-50%);display:grid;gap:8px}
 .lens button{font-size:20px;width:45px;height:45px;padding:0}

@@ -2,6 +2,7 @@
 // owns the legacy garage DOM, so this three-drone melee loop has no DOM I/O.
 import { Motion } from '../../motion.js'
 import { attackPhase } from './pose.js'
+import {weapons,sheathTime,releaseTime} from '../equipment/melee.js'
 export const attacks={punch:{reach:4.4,damage:2},kick:{reach:5.4,damage:3},shot:{reach:12,damage:1}}
 // 총은 몸을 이만큼까지만 틀어 쏘고, 방패는 정면에서 이 각도 안의 탄만 막는다.
 const swivel=.9,muzzleSpeed=24,cadence=.38
@@ -16,7 +17,10 @@ function constrain(p,limit){
   if(r>limit){p.x*=limit/r;p.z*=limit/r}
 }
 export class Match {
-  constructor(rig,random=Math.random,{gun=false,shield=false}={}){
+  constructor(rig,random=Math.random,{gun=false,shield=false,melee,sheath=false}={}){
+    this.weapon=weapons[melee]
+    this.sheath=!!(this.weapon?.draw&&sheath)
+    this.stowed=this.sheath;this.returning=0;this.lastAttack=0
     this.gun=gun;this.shield=shield
     this.aim=0;this.aimYaw=0;this.hold=0;this.cool=0;this.guard=0;this.bullets=[]
     this.player={x:0,z:0}
@@ -56,8 +60,11 @@ export class Match {
     const p=this.player,t=d/muzzleSpeed
     return Math.atan2(target.x+(target.vx||0)*t-p.x,target.z+(target.vz||0)*t-p.z)
   }
+  stats(kind){
+    return kind==='punch'&&this.weapon?this.weapon:attacks[kind]
+  }
   wound(f,kind,dx,dz){
-    f.hp-=attacks[kind].damage;f.flash=.13
+    f.hp-=(weapons[kind]??attacks[kind]).damage;f.flash=.13
     this.events.push({type:f.hp<=0?'kill':'strike',kind,x:f.x,z:f.z})
     if(f.hp<=0){
       this.foes.splice(this.foes.indexOf(f),1);this.kills++
@@ -74,13 +81,16 @@ export class Match {
     this.events.push({type:'shoot',bullet:b})
   }
   impact(kind){
-    const p=this.player,{reach}=attacks[kind],a=this.motor.yaw
+    const weapon=kind==='melee'?this.weapon:null
+    const p=this.player,{reach}=weapon??attacks[kind],a=this.motor.yaw
+    if(weapon)kind=weapon.id
     let hits=0
     for(const f of [...this.foes]){
       const d=distance(p,f),dx=f.x-p.x,dz=f.z-p.z
-      if(d>reach||dx*Math.sin(a)+dz*Math.cos(a)<d*.38)continue
+      if(d>reach||dx*Math.sin(a)+dz*Math.cos(a)<d*(weapon?Math.cos(weapon.halfAngle):.38))continue
       hits++
-      this.wound(f,kind,dx*.22,dz*.22)
+      const push=weapon?weapon.push/(d||1):.22
+      this.wound(f,kind,dx*push,dz*push)
     }
     if(!hits)this.events.push({type:'miss',kind})
   }
@@ -94,17 +104,33 @@ export class Match {
     // A fresh press swings immediately. A hold with the stick tilted lets
     // the pilot keep walking between opponents instead of attacking empty air.
     const swap=k=>this.gun&&k==='punch'?'shot':k
-    const held=swap(input.attack),repeat=attacks[held]
+    const held=swap(input.attack),repeat=this.stats(held)
     const kind=swap(this.queued?.kind)||(repeat&&(!go||d<=repeat.reach)?held:null)
+    if(this.sheath){
+      if(m.action||kind||held)this.lastAttack=this.time
+      if(go||kind||held||d<=this.weapon.reach+.8){
+        // 손이 이미 떨어졌다면 다시 공격할 때 허리에서 뽑는다.
+        if(this.returning>=releaseTime)this.stowed=true
+        this.returning=0
+      }
+      else if(!this.stowed&&this.time-this.lastAttack>=3){
+        this.returning+=dt
+        if(this.returning>=sheathTime){this.stowed=true;this.returning=0}
+      }
+    }
     const shooting=kind==='shot'&&!m.action,guarding=this.shield&&!!input.block&&!m.action&&!kind
     // Idle feet should not pivot as a drone circles the pilot.
     let heading=go?Math.atan2(x,z):m.yaw
     // Assist only inside melee range. Never auto-walk or fire for the player.
     if(!m.action&&(kind==='punch'||kind==='kick')){
-      if(d<=attacks[kind].reach+.8)heading=aim
+      if(d<=this.stats(kind).reach+.8)heading=aim
       const delta=Math.atan2(Math.sin(heading-m.yaw),Math.cos(heading-m.yaw))
-      if(Math.abs(delta)<.26||d>attacks[kind].reach+.8){
-        m.act(kind);this.queued=null
+      if(Math.abs(delta)<.26||d>this.stats(kind).reach+.8){
+        if(kind==='punch'&&this.weapon){
+          this.drawing=this.stowed;this.stowed=false
+          m.act('melee')
+        }else m.act(kind)
+        this.queued=null
         // Plant the support foot before attacking, including after a sprint.
         m.vx=m.vz=0
       }else if(this.queued)this.queued.until=this.time+.12
@@ -127,7 +153,7 @@ export class Match {
     if(guarding){pace*=.45;if(!go)heading=aim}
     if(m.action)heading=m.yaw
     const ox=p.x,oz=p.z
-    const contact=m.update(p,dt,{heading,speed:pace})
+    const contact=m.update(p,dt,{heading,speed:pace,melee:this.weapon})
     const travel=Math.hypot(p.x-ox,p.z-oz)
     this.moving=travel/dt>.18
     this.walk=(this.walk+travel/this.stride)%1
@@ -191,10 +217,13 @@ export class Match {
   }
   // 걷기와 대기 동작 위에 얹을 팔 자세.
   arms(){
-    return {aim:this.aim,yaw:this.aimYaw,recoil:Math.max(0,1-(cadence-this.cool)/.16)*(this.cool>0?1:0),block:this.guard}
+    const melee=this.motor.action==='melee'?{move:this.drawing?'draw':'attack',age:this.motor.age}:
+      this.returning?{move:'sheathe',age:this.returning}:{move:this.stowed?'stowed':'ready'}
+    return {melee,aim:this.aim,yaw:this.aimYaw,recoil:Math.max(0,1-(cadence-this.cool)/.16)*(this.cool>0?1:0),block:this.guard}
   }
   pose(){
     const m=this.motor
+    if(m.action==='melee')return {mode:'punch',t:m.age/this.weapon.duration}
     if(m.action)return {mode:m.action,t:attackPhase(m.action,m.age)}
     return this.moving?{mode:'walk',t:this.walk}:{mode:'idle',t:this.time/3.2}
   }

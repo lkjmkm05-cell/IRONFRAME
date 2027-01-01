@@ -93,10 +93,16 @@ function articulatedUnit(rig,pieces,pose){
   const prev={},q1=new T.Quaternion(),q2=new T.Quaternion(),pivot=new T.Vector3(),point=new T.Vector3()
   let lastMode='',fade=0
   function apply(mode,t,dt=1){
-    const {matrices}=pose(rig,mode,t)
+    const melee=actor.ready?.melee
+    const strike=actor.weapon&&(mode==='punch'||melee?.move==='draw'||melee?.move==='sheathe')
+    const {matrices}=pose(rig,strike?'idle':mode,strike?0:t)
     if(mode==='punch')actor.slash?.(rig,t,matrices)
     actor.brace?.(actor,matrices)
-    if(lastMode&&lastMode!==mode){
+    // 전용 동작은 자체 준비와 회수를 쓴다. 손잡이 전달 중에는 이전 자세를 섞지 않는다.
+    if(actor.weapon){
+      fade=0
+      actor.blade.apply(matrices,melee??(strike?{move:'attack',age:t*actor.weapon.duration}:null),mode,t)
+    }else if(lastMode&&lastMode!==mode){
       fade=1
       for(const {id,mesh} of pieces)prev[id]=mesh.matrix.clone()
     }
@@ -114,6 +120,7 @@ function articulatedUnit(rig,pieces,pose){
       }
       mesh.matrixWorldNeedsUpdate=true
     }
+    if(!actor.weapon)actor.blade?.apply(matrices,null,mode,t)
   }
   const actor={body,apply,triangles,rig,mounts}
   return actor

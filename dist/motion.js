@@ -15,13 +15,13 @@ export class Motion {
  return true
  }
  jump(){if(!this.action&&!this.prep&&!this.y&&!this.land)this.prep=.115}
- update(p,dt,{heading=this.yaw,speed=0,back=false,block=false,dash=false}={}){
+ update(p,dt,{heading=this.yaw,speed=0,back=false,block=false,dash=false,melee}={}){
  const blend=n=>1-Math.exp(-dt*n)
- const prev=this.age
+ const prev=this.age,weapon=this.action==='melee'?melee:null
  this.age+=dt
- if(this.age>=duration[this.action]&&this.action!=='break')this.action=''
+ if(this.age>=(weapon?.duration??duration[this.action])&&this.action!=='break')this.action=''
  if(this.locked){speed=0;block=dash=false;heading=this.yaw}
- if(this.action==='kick'||this.action==='punch')speed=0
+ if(this.action==='kick'||this.action==='punch'||weapon)speed=0
  if(this.prep>0){this.prep=Math.max(0,this.prep-dt);if(!this.prep)this.vy=10.6}
  this.land=Math.max(0,this.land-dt)
  if(this.y||this.vy){
@@ -50,7 +50,7 @@ export class Motion {
  this.brake+=(sat((old-v)*.8+old/8*(speed===0||Math.abs(delta)>1))-this.brake)*blend(16)
  this.pace+=(sat(v/7)-this.pace)*blend(18)
  this.step(p,dt,dx/dt||0,dz/dt||0)
- const contact={kick:.31,punch:.175,slash:.22}[this.action]
+ const contact=weapon?.impact??{kick:.31,punch:.175,slash:.22}[this.action]
  return prev<contact&&this.age>=contact?this.action:null
  }
  step(p,dt,vx,vz){

@@ -24,3 +24,11 @@
 2. 복사한 폴더의 `out.mjs`와 `place.mjs`가 가슴의 면(`neck.*`)과 자리(`place2.json`)를 만든다. 머리의 `place.json`이 먼저 있어야 한다.
 3. `join.js`의 `head` → `chin` → `neck` → `rebuild` → `actor` 차례로 부른다. `setLow(.16)`으로 시험했다. `gaps`는 드러난 구멍의 비율을 잰다.
 4. `shots(모형들, 'chest')`로 그린 뒤 `node evj.mjs <그림 폴더> chest`로 가슴을 비교한다. 머리는 둘 다 `head`로 한다.
+
+## 뒤쪽 위에서 찍은 사진 4장 시험 (`back/`)
+
+1. 이 폴더를 복사해 `back/four.patch`를 적용하고 `back/`의 파일을 덮어쓴다. 사진은 `../small/1.bmp`부터 `4.bmp`까지(뒤, 오른쪽 뒤, 왼쪽 뒤, 더 위)다.
+2. `afeat.mjs` → `pair.mjs m` → `inc.mjs m b0 1,2,3,4 0` → `norm.mjs`로 촬영 위치를 구하고 크기를 맞춘다.
+3. `msk.mjs`는 나무색 배경을 색으로 가른다. 다른 배경에는 맞지 않는다.
+4. `mvs.mjs ../auto/bz.json ../auto/b4.bin 1,2,3,4` → `fuse.mjs` → `out.mjs`. 목과 등판은 `wide.patch`를 더한 복사본에서 `w4.bin`으로 다시 잰다.
+5. `fitb.mjs`가 앞뒤 머리를 몸에 맞추고, `asm.mjs`가 하나로 묶으며 가짜 면을 고른다. `back.js`가 전투 각도로 그린다. 몸 모형 자료는 `../arm/`에 있어야 한다.

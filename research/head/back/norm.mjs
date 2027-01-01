@@ -1,0 +1,1 @@
+import fs from 'fs';const o=JSON.parse(fs.readFileSync('../auto/b0.cam.json')),k=1.39,m0=[-.01,.165,.15],m1=[.023,-.045,-.13],f=X=>X.map((v,i)=>(v-m0[i])*k+m1[i]);o.C=o.C.slice(0,4).map(c=>({...c,c:f(c.c)}));o.X=o.X.map(f);o.use=o.use.slice(0,4);fs.writeFileSync('../auto/bz.json',JSON.stringify(o))

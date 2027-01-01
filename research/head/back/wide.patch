@@ -1,0 +1,45 @@
+--- a/mvs.mjs
++++ b/mvs.mjs
+@@ -1,7 +1,7 @@
+ import {Worker,isMainThread,parentPort} from 'worker_threads';import fs from 'fs';import {gray,rgb} from './pic.mjs';import {app,tr,CX,CY} from './pose.mjs'
+-const REG=+(process.env.REG??4),CONF=+(process.env.CONF??.35);export const W=560,N=W*W,D=280,RAD=.2,ST=.51/D,mid=[.023,-.045,-.13],dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2],cl=(x,a,b)=>x<a?a:x>b?b:x
++const REG=+(process.env.REG??4),CONF=+(process.env.CONF??.35);export const W=560,N=W*W,D=384,RAD=.2,ST=.72/D,mid=[.023,-.12,-.12],dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2],cl=(x,a,b)=>x<a?a:x>b?b:x
+ // 머리 둘레를 잘라 낸 작은 사진의 카메라
+-export function crop(C,size=.5){const v=app(C.R,mid.map((t,k)=>t-C.c[k])),z=v[2],u=CX+C.f*v[0]/z,w=CY+C.f*v[1]/z,px=C.f*size/z,s=W/px;return {R:C.R,c:C.c,f:C.f*s,cx:W/2+(CX-u)*s,cy:W/2+(CY-w)*s,z0:z-.21,x0:u-px/2,y0:w-px/2,s}}
++export function crop(C,size=.74){const v=app(C.R,mid.map((t,k)=>t-C.c[k])),z=v[2],u=CX+C.f*v[0]/z,w=CY+C.f*v[1]/z,px=C.f*size/z,s=W/px;return {R:C.R,c:C.c,f:C.f*s,cx:W/2+(CX-u)*s,cy:W/2+(CY-w)*s,z0:z-.36,x0:u-px/2,y0:w-px/2,s}}
+ export const world=(c,i,j,d)=>{const v=[(i+.5-c.cx)/c.f*d,(j+.5-c.cy)/c.f*d,d],R=c.R;return [0,1,2].map(k=>c.c[k]+R[k]*v[0]+R[3+k]*v[1]+R[6+k]*v[2])}
+ export const proj=(c,X)=>{const v=app(c.R,X.map((t,k)=>t-c.c[k]));return [c.cx+c.f*v[0]/v[2]-.5,c.cy+c.f*v[1]/v[2]-.5,v[2]]}
+ export function cut(img,w,h,c,ch=1){const o=new Float32Array(N*ch),n=Math.max(1,Math.round(1/c.s));for(let j=0;j<W;j++)for(let i=0;i<W;i++)for(let q=0;q<ch;q++){let s=0;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const x=cl(c.x0+(i+(a+.5)/n)/c.s-.5,0,w-1.01),y=cl(c.y0+(j+(b+.5)/n)/c.s-.5,0,h-1.01),X=x|0,Y=y|0,f=x-X,g=y-Y,I=(X,Y)=>img[ch*(Y*w+X)+q];s+=(I(X,Y)*(1-f)+I(X+1,Y)*f)*(1-g)+(I(X,Y+1)*(1-f)+I(X+1,Y+1)*f)*g}o[ch*(j*W+i)+q]=s/n/n}return o}
+--- a/fuse.mjs
++++ b/fuse.mjs
+@@ -8,9 +8,9 @@
+ export const fills=async(f,use)=>{const file=f+'.fill';if(fs.existsSync(file)){const b=fs.readFileSync(file),a=new Float32Array(b.buffer,b.byteOffset,b.length/4);return use.map((_,k)=>({d:a.subarray(2*k*N,(2*k+1)*N),D:a.subarray((2*k+1)*N,(2*k+2)*N)}))}const out=[];let n=0;await Promise.all([...Array(5)].map(async()=>{while(n<use.length){const k=n++;out[k]=await new Promise((ok,no)=>{const w=new Worker(new URL(import.meta.url),{workerData:{fuse:1,f,i:use[k]}});w.on('message',m=>{ok(m);w.terminate()});w.on('error',no)})}}));fs.writeFileSync(file,Buffer.concat(out.flatMap(o=>[Buffer.from(o.d.buffer),Buffer.from(o.D.buffer)])));return out}
+ // 배경 분리 AI의 윤곽. 경계 둘레 몇 화소는 판단하지 않는다(1 로봇, 0 배경, 2 모름).
+ export function masks(cams,use,file='../auto/mask.bin'){if(!fs.existsSync(file))return null;const b=fs.readFileSync(file),w=750,h=1000,ord=[0,1,2,3];return use.map(i=>{const m=b.subarray(ord.indexOf(i)*w*h),c=cams[i],o=new Uint8Array(N),r=new Uint8Array(N);for(let y=0;y<W;y++)for(let x=0;x<W;x++){const X=Math.floor((c.x0+(x+.5)/c.s)/2),Y=Math.floor((c.y0+(y+.5)/c.s)/2);o[y*W+x]=X>=0&&Y>=0&&X<w&&Y<h?m[Y*w+X]:0}const out=new Uint8Array(N),st=[];for(let k=0;k<W;k++)for(const q of [k,(W-1)*W+k,k*W,k*W+W-1])if(!o[q]&&!out[q]){out[q]=1;st.push(q)}while(st.length){const q=st.pop(),x=q%W;for(const p of [x?q-1:-1,x<W-1?q+1:-1,q-W,q+W])if(p>=0&&p<N&&!o[p]&&!out[p]){out[p]=1;st.push(p)}}for(let q=0;q<N;q++)o[q]=out[q]?0:1;for(let y=0;y<W;y++)for(let x=0;x<W;x++){let a=0,n=0;for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const u=x+k,v=y+j;if(u<0||v<0||u>=W||v>=W)continue;a+=o[v*W+u];n++}r[y*W+x]=a===n?1:a===0?0:2}return r})}
+-export const G=296,RR=.255,vc=[mid[0],mid[1],mid[2]-.045],VS=2*RR/G
++export const G=300,RR=.37,vc=[mid[0],mid[1],mid[2]],VS=2*RR/G
+ // 여러 사진이 함께 잰 점을 배경이라고 하는 윤곽은 버린다.
+-export function trust(cams,use,F,K,log){if(!K)return null;const X=[];use.forEach((i,k)=>{const c=cams[i];for(let q=0;q<N;q+=7)if(F[k].D[q]===0){const x=q%W,y=q/W|0,p=at(c,x,y,F[k].d[q]);if(len(sub(p,mid))<.15)X.push([p,k])}});const r=K.map((m,k)=>{let a=0,n=0;for(const [p,o] of X){if(cams[use[o]].R[6]*cams[use[k]].R[6]+cams[use[o]].R[7]*cams[use[k]].R[7]+cams[use[o]].R[8]*cams[use[k]].R[8]<.8)continue;const [u,v]=proj(cams[use[k]],p),q=Math.round(v)*W+Math.round(u);if(u<3||v<3||u>W-4||v>W-4)continue;n++;if(m[q]!==0)a++}return a/n});log?.('윤곽이 맞는 비율',use.map((i,k)=>i+1+':'+(100*r[k]).toFixed(0)).join(' '));const o=K.map((m,k)=>r[k]>.9?m:null);o.sure=r.map(v=>v>+(process.env.SURE??2));return o}
++export function trust(cams,use,F,K,log){if(!K)return null;const X=[];use.forEach((i,k)=>{const c=cams[i];for(let q=0;q<N;q+=7)if(F[k].D[q]===0){const x=q%W,y=q/W|0,p=at(c,x,y,F[k].d[q]);if(len(sub(p,mid))<.28)X.push([p,k])}});const r=K.map((m,k)=>{let a=0,n=0;for(const [p,o] of X){if(cams[use[o]].R[6]*cams[use[k]].R[6]+cams[use[o]].R[7]*cams[use[k]].R[7]+cams[use[o]].R[8]*cams[use[k]].R[8]<.8)continue;const [u,v]=proj(cams[use[k]],p),q=Math.round(v)*W+Math.round(u);if(u<3||v<3||u>W-4||v>W-4)continue;n++;if(m[q]!==0)a++}return a/n});log?.('윤곽이 맞는 비율',use.map((i,k)=>i+1+':'+(100*r[k]).toFixed(0)).join(' '));const o=K.map((m,k)=>r[k]>.9?m:null);o.sure=r.map(v=>v>+(process.env.SURE??2));return o}
+ export function volume(cams,use,F,{tr=+(process.env.TR??.01),far=+(process.env.FAR??.03),free=.5,K=null,bg=1.5}={}){const Bn=new Uint8Array(G**3),Fn=new Uint8Array(G**3);const T=new Float32Array(G**3),A=new Float32Array(G**3);use.forEach((i,k)=>{const c=cams[i],{d,D}=F[k],R=c.R,o=[0,1,2].map(a=>vc[a]-RR+VS/2-c.c[a]),cf=new Float32Array(N);for(let q=0;q<N;q++)cf[q]=D[q]===0?1:Math.max(far,.35*Math.exp(-D[q]/7));
+   for(let z=0;z<G;z++)for(let y=0;y<G;y++){let X=o[0],Y=o[1]+y*VS,Z=o[2]+z*VS,a=R[0]*X+R[1]*Y+R[2]*Z,b=R[3]*X+R[4]*Y+R[5]*Z,e=R[6]*X+R[7]*Y+R[8]*Z;for(let x=0;x<G;x++,a+=R[0]*VS,b+=R[3]*VS,e+=R[6]*VS){const u=Math.round(c.cx+c.f*a/e-.5),v=Math.round(c.cy+c.f*b/e-.5);if(u<3||v<3||u>W-4||v>W-4)continue;const q=v*W+u;if(K&&K[k]&&K[k][q]===0&&D[q]>4){const j=(z*G+y)*G+x;Bn[j]+=K.sure?.[k]?2:1;continue}if(K&&K[k]&&K[k][q]===1)Fn[(z*G+y)*G+x]++;const s=d[q]-e;if(s<-tr)continue;const t=s/tr,w=cf[q]*(t>1?free:1),j=(z*G+y)*G+x;T[j]+=w*Math.min(1,t);A[j]+=w}}});for(let j=0;j<T.length;j++)if(Bn[j]&&(Bn[j]>1||Fn[j]<2)){T[j]+=bg*Bn[j];A[j]+=bg*Bn[j]}for(let j=0;j<T.length;j++)T[j]=A[j]>0?T[j]/A[j]:1;return {T,A}}
+ // 믿는 정도를 지키며 살짝 고르게 한다.
+--- a/out.mjs
++++ b/out.mjs
+@@ -1,8 +1,8 @@
+ // 합친 머리를 점·면·색으로 내보낸다. 색은 정면에 가까운 사진을 크게 섞어 점마다 하나로 굳힌다.
+ import fs from 'fs';import {W,N,proj} from './mvs.mjs';import {load} from './fill.mjs';import {fills,masks,trust,build,sources,normals,spin,paint} from './fuse.mjs'
+ process.env.POL??='10'
+-const f='../auto/b4.bin',L=load(f),F=await fills(f,L.use),K=trust(L.cams,L.use,F,masks(L.cams,L.use)),M=build(L.cams,L.use,F,{K}),S=sources(M,L.cams,L.use,K)
+-fs.writeFileSync('../join/bk_0.pos',Buffer.from(M.P.buffer));fs.writeFileSync('../join/bk_0.idx',Buffer.from(M.I.buffer))
++const f='../auto/w4.bin',L=load(f),F=await fills(f,L.use),K=trust(L.cams,L.use,F,masks(L.cams,L.use)),M=build(L.cams,L.use,F,{K}),S=sources(M,L.cams,L.use,K)
++fs.writeFileSync('../join/wd_0.pos',Buffer.from(M.P.buffer));fs.writeFileSync('../join/wd_0.idx',Buffer.from(M.I.buffer))
+ // 면을 한 번 쪼개 사진의 결을 살린다
+ const P=[...M.P],n=[...M.n],I=[],E=new Map(),m=(a,b)=>{const k=Math.min(a,b)*4194304+Math.max(a,b);let v=E.get(k);if(v===undefined){v=P.length/3;for(let h=0;h<3;h++)P.push((P[3*a+h]+P[3*b+h])/2);const q=[0,1,2].map(h=>n[3*a+h]+n[3*b+h]),l=Math.hypot(...q)||1;n.push(q[0]/l,q[1]/l,q[2]/l);E.set(k,v)}return v}
+ for(let t=0;t<M.I.length;t+=3){const [a,b,c]=[M.I[t],M.I[t+1],M.I[t+2]],x=m(a,b),y=m(b,c),z=m(c,a);I.push(a,x,z,b,y,x,c,z,y,x,y,z)}
+@@ -10,4 +10,4 @@
+ for(let i=0;i<nv;i++){const X=P.slice(3*i,3*i+3),s=[0,0,0];let w0=0;for(const s0 of S){const [u,v,d]=proj(s0.c,X);if(u<2||v<2||u>W-4||v>W-4)continue;const U=Math.round(u),V=Math.round(v);if(d>s0.z[V*W+U]+.005||s0.m&&s0.m[V*W+U]!==1)continue;const g=[0,1,2].map(k=>s0.c.c[k]-X[k]),l=Math.hypot(...g),cs=(g[0]*n[3*i]+g[1]*n[3*i+1]+g[2]*n[3*i+2])/l;if(cs<.1)continue;const w=cs**6,x=u|0,y=v|0,a=u-x,b=v-y;for(let k=0;k<3;k++){const q=(x,y)=>s0.I[3*(y*W+x)+k];s[k]+=w*((q(x,y)*(1-a)+q(x+1,y)*a)*(1-b)+(q(x,y+1)*(1-a)+q(x+1,y+1)*a)*b)}w0+=w}
+  if(w0<1e-8){none++;continue}for(let k=0;k<3;k++)C[4*i+k]=s[k]/w0;C[4*i+3]=255}
+ const J=Int32Array.from(I);for(let it=0;it<12;it++){const D=C.slice();for(let t=0;t<J.length;t+=3)for(let k=0;k<3;k++){const a=J[t+k],b=J[t+(k+1)%3];for(const [p,q] of [[a,b],[b,a]])if(!C[4*p+3]&&D[4*q+3]&&!D[4*p+3]){D.copyWithin(4*p,4*q,4*q+4)}}C.set(D)}
+-fs.writeFileSync('../join/bk.pos',Buffer.from(Float32Array.from(P).buffer));fs.writeFileSync('../join/bk.idx',Buffer.from(J.buffer));fs.writeFileSync('../join/bk.col',C);console.log('점',nv,'면',J.length/3,'색 없는 점',none)
++fs.writeFileSync('../join/wd.pos',Buffer.from(Float32Array.from(P).buffer));fs.writeFileSync('../join/wd.idx',Buffer.from(J.buffer));fs.writeFileSync('../join/wd.col',C);console.log('점',nv,'면',J.length/3,'색 없는 점',none)

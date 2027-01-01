@@ -1,0 +1,39 @@
+// 앞머리와 뒷머리를 몸 좌표에서 하나로 묶고, 새 사진에 비추어 실제로 없는 몸의 면을 찾는다
+import fs from 'fs';import {put} from './fitb2.mjs';import {rgb} from './pic.mjs';import {W,N,proj} from './mvs.mjs';import {load} from './fill.mjs'
+const A='../arm/',f32=f=>{const b=fs.readFileSync(f);return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))},i32=f=>{const b=fs.readFileSync(f);return new Int32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))}
+const ZG=+(process.env.ZG??.0);const {pb,pf}=JSON.parse(fs.readFileSync('../auto/place0.json')),BOT=.266,cx=-.001,white=(C,i)=>Math.min(C[4*i],C[4*i+1],C[4*i+2])>95&&Math.max(C[4*i],C[4*i+1],C[4*i+2])-Math.min(C[4*i],C[4*i+1],C[4*i+2])<75
+const pale=(C,i)=>{const a=Math.max(C[4*i],C[4*i+1],C[4*i+2]),b=Math.min(C[4*i],C[4*i+1],C[4*i+2]);return b>48&&a-b<.42*a&&C[4*i+1]<1.2*C[4*i]+12}
+function part(n,p,own){const P=f32('../join/'+n+'.pos'),I=i32('../join/'+n+'.idx'),C=new Uint8Array(fs.readFileSync('../join/'+n+'.col')),m=P.length/3,X=new Float32Array(3*m);for(let i=0;i<m;i++)X.set(put(p,[P[3*i],P[3*i+1],P[3*i+2]]),3*i);const nm=new Float32Array(3*m);for(let t=0;t<I.length;t+=3){const [a,b,c]=[3*I[t],3*I[t+1],3*I[t+2]],u=[0,1,2].map(k=>X[b+k]-X[a+k]),v=[0,1,2].map(k=>X[c+k]-X[a+k]),w=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const i of [a,b,c])for(let k=0;k<3;k++)nm[i+k]+=w[k]}for(let i=0;i<m;i++){const l=Math.hypot(nm[3*i],nm[3*i+1],nm[3*i+2])||1;for(let k=0;k<3;k++)nm[3*i+k]/=l}
+ const ok=new Uint8Array(m);for(let i=0;i<m;i++)ok[i]=C[4*i+3]&&own([X[3*i],X[3*i+1],X[3*i+2]],[nm[3*i],nm[3*i+1],nm[3*i+2]],C,i)?1:0;return {X,I,C,nm,ok,m}}
+const big=(q,share=.02)=>{let J=[];for(let t=0;t<q.I.length;t+=3)if(q.ok[q.I[t]]&&q.ok[q.I[t+1]]&&q.ok[q.I[t+2]])J.push(q.I[t],q.I[t+1],q.I[t+2]);const par=Int32Array.from({length:q.m},(_,i)=>i),fd=x=>{while(par[x]!==x)x=par[x]=par[par[x]];return x};for(let t=0;t<J.length;t+=3){par[fd(J[t])]=fd(J[t+1]);par[fd(J[t+1])]=fd(J[t+2])}const c=new Map();for(let t=0;t<J.length;t+=3){const r=fd(J[t]);c.set(r,(c.get(r)??0)+1)}return J.filter(v=>c.get(fd(v))>share*J.length/3)}
+function patch(X,C,J,most){const e=new Set(),n=X.length/3,key=(a,b)=>a*n+b;for(let t=0;t<J.length;t+=3)for(let k=0;k<3;k++)e.add(key(J[t+k],J[t+(k+1)%3]));const nx=new Map();for(let t=0;t<J.length;t+=3)for(let k=0;k<3;k++){const a=J[t+k],b=J[t+(k+1)%3];if(!e.has(key(b,a)))nx.has(b)?nx.get(b).push(a):nx.set(b,[a])}
+ const P=[],D=[],I=[];let holes=0;const emit=loop=>{const m=loop.length;if(m<3)return;let len=0;for(let i=0;i<m;i++){const a=3*loop[i],b=3*loop[(i+1)%m];len+=Math.hypot(X[a]-X[b],X[a+1]-X[b+1],X[a+2]-X[b+2])}if(len>most)return;holes++;const cx=[0,1,2].map(k=>loop.reduce((a,i)=>a+X[3*i+k],0)/m),cc=[0,1,2].map(k=>loop.reduce((a,i)=>a+C[4*i+k],0)/m),c=n+P.length/3;P.push(...cx);D.push(...cc,255);for(let i=0;i<m;i++)I.push(loop[i],loop[(i+1)%m],c)}
+ // 한 점에서 두 구멍이 맞닿으면 나눠서 메운다
+ for(const s of [...nx.keys()])while(nx.get(s)?.length){const loop=[s],at=new Map([[s,0]]);let v=nx.get(s).pop();while(v!==undefined){if(at.has(v)){const i=at.get(v),sub=loop.splice(i);for(const q of sub)at.delete(q);emit(sub);loop.push(v);at.set(v,loop.length-1);if(loop.length===1&&!nx.get(v)?.length)break}else{at.set(v,loop.length);loop.push(v)}v=nx.get(v)?.pop()}}
+ const X2=new Float32Array(X.length+P.length),C2=new Uint8Array(C.length+D.length);X2.set(X);X2.set(P,X.length);C2.set(C);C2.set(D,C.length);return {X:X2,C:C2,J:Uint32Array.from([...J,...I].length<1?[]:J.concat(I)),holes}}
+
+const box=(q)=>Math.abs(q[0]-cx)<.06&&q[1]>BOT||q[1]>.345&&Math.abs(q[0]-cx)<.1
+const B=part('bk',pb,(q,n,C,i)=>box(q)&&-.35*n[2]*1+.6*n[1]>-.15&&n[2]<.55&&q[2]>-.045&&(q[1]>.3||pale(C,i)))
+B.J=big(B)
+const cell=.004,key=(x,y,z)=>(Math.floor(x/cell)+500)*1e6+(Math.floor(y/cell)+500)*1e3+Math.floor(z/cell)+500,g=new Set();for(const i of B.J)g.add(key(B.X[3*i],B.X[3*i+1],B.X[3*i+2]))
+const F=part('fr',pf,(q,n,C,i)=>{if(!box(q)||q[2]>.14||q[1]<.275&&!white(C,i))return false;for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)if(g.has(key(q[0]+x*cell,q[1]+y*cell,q[2]+z*cell)))return false;return true});F.J=big(F)
+for(const i of F.J)g.add(key(F.X[3*i],F.X[3*i+1],F.X[3*i+2]))
+// 목 둘레와 등판: 넓게 잰 면에서 머리에 없는 곳만 가져온다. 날개는 몸 모형의 것을 쓴다
+const green=(C,i)=>C[4*i+1]>1.35*C[4*i]&&C[4*i+1]>1.25*C[4*i+2],hist={};const D=part('wd',pb,(q,n,C,i)=>{const x=Math.abs(q[0]-cx);if(x>.1||q[1]<.17||q[1]>.34||q[2]>.11)return false;if(green(C,i)){const k=Math.round(q[1]*50)/50;(hist[k]??=[]).push(q[2]);if(q[2]<ZG)return false}else if(x>.075)return false;if(q[2]<-.07)return false;for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)if(g.has(key(q[0]+x*cell,q[1]+y*cell,q[2]+z*cell)))return false;return true});D.J=big(D,.03)
+for(const k of Object.keys(hist).sort()){const r=hist[k].sort((a,b)=>a-b);console.log('초록 높이',k,[.05,.25,.5,.75,.95].map(p=>r[r.length*p|0].toFixed(3)).join(' '),r.length)}
+// 색조: 두 촬영의 흰 플라스틱을 몸 사진의 흰색에 맞춘다
+const med=(q)=>[0,1,2].map(k=>{const r=[];for(const i of q.J)if(white(q.C,i)&&q.C[4*i]+q.C[4*i+1]+q.C[4*i+2]>430)r.push(q.C[4*i+k]);r.sort((a,b)=>a-b);return r[r.length>>1]}),to=[222,222,224],gB=med(B).map((v,k)=>to[k]/v),gF=med(F).map((v,k)=>to[k]/v);console.log('흰색 뒤',med(B),'앞',med(F))
+const out={X:[],C:[],J:[]};for(const [q,gg] of [[B,gB],[F,gF],[D,gB]]){const id=new Int32Array(q.m).fill(-1);for(const i of q.J){if(id[i]<0){id[i]=out.X.length/3;out.X.push(q.X[3*i],q.X[3*i+1],q.X[3*i+2]);for(let k=0;k<3;k++)out.C.push(Math.min(255,q.C[4*i+k]*gg[k]));out.C.push(255)}out.J.push(id[i])}
+ if(q===F)for(let t=0;t<q.J.length;t+=3)if([0,1,2].every(e=>q.X[3*q.J[t+e]+1]>.338))out.J.push(id[q.J[t]],id[q.J[t+2]],id[q.J[t+1]])}
+{const q=patch(out.X,out.C,out.J,.09);console.log('메운 구멍',q.holes,'목 둘레 면',D.J.length/3);out.X=[...q.X];out.C=[...q.C];out.J=[...q.J]}
+const s=[0,1,2].map(k=>{const r=out.X.filter((_,i)=>i%3===k).sort((a,b)=>a-b);return [r[r.length*.01|0],r[r.length*.99|0]].map(v=>v.toFixed(3))});console.log('뒤',B.J.length/3,'앞',F.J.length/3,'범위',s.join(' | '))
+fs.writeFileSync(A+'gh.X',Buffer.from(Float32Array.from(out.X).buffer));fs.writeFileSync(A+'gh.J',Buffer.from(Uint32Array.from(out.J).buffer));fs.writeFileSync(A+'gh.C',Uint8Array.from(out.C))
+// 새 사진으로 깎기: 몸의 면을 새 사진의 좌표로 되돌려, 배경에 걸리거나 잰 면보다 앞에 떠 있으면 가짜다
+const inv=(()=>{const o=put(pb,[0,0,0]),c=[0,1,2].map(k=>put(pb,[0,1,2].map(j=>j===k?1:0)).map((v,i)=>v-o[i])),s2=c[0].reduce((a,v)=>a+v*v,0);return X=>c.map(v=>v.reduce((a,t,i)=>a+t*(X[i]-o[i]),0)/s2)})()
+const L=load('../auto/b4.bin'),fb=fs.readFileSync('../auto/b4.bin.fill'),ff=new Float32Array(fb.buffer,fb.byteOffset,fb.length/4),mk=fs.readFileSync('../auto/mask.bin'),scale=Math.exp(pb[6])
+const pos=f32(A+'gn.pos'),lab=fs.readFileSync(A+'gn.lab'),info=JSON.parse(fs.readFileSync(A+'gn.json')),H=info.keys.indexOf('head'),gone=new Uint8Array(lab.length),why={};const GU=new Set(['guardR','guardL','armR','armL'].map(k=>info.keys.indexOf(k))),wing=new Set(['wingR','wingL'].map(k=>info.keys.indexOf(k)))
+const bgAt=(i,u,v)=>{const c=L.cams[i],X=Math.round((c.x0+(u+.5)/c.s)/2),Y=Math.round((c.y0+(v+.5)/c.s)/2);if(X<6||Y<6||X>743||Y>993)return -1;for(let a=-5;a<6;a+=5)for(let b=-5;b<6;b+=5)if(mk[i*750*1000+(Y+a)*750+X+b])return 0;return 1}
+for(let f=0;f<lab.length;f++){if(lab[f]===H){gone[f]=1;continue}if(GU.has(lab[f]))continue;let hit=0,at=[0,1,2].map(k=>(pos[9*f+k]+pos[9*f+3+k]+pos[9*f+6+k])/3);if(Math.hypot(at[0]-cx,at[1]-.32,at[2]-.03)>.17)continue;
+ const X=inv(at);for(let i=0;i<4;i++){const [u,v,d]=proj(L.cams[i],X);const b=bgAt(i,u,v);if(b===1){hit++;continue}const U=Math.round(u),V=Math.round(v);if(U<0||V<0||U>=W||V>=W)continue;const z=ff[2*i*N+V*W+U],D=ff[(2*i+1)*N+V*W+U];if(z>0&&D<3&&(z-d)*scale>.018)hit++}
+ if(hit>=2){gone[f]=1;why[info.keys[lab[f]]]=(why[info.keys[lab[f]]]??0)+1}}
+console.log('뺀 면: 머리',lab.filter(v=>v===H).length,'그 밖',JSON.stringify(why));fs.writeFileSync(A+'gh.gone',gone)

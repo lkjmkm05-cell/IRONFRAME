@@ -108,7 +108,12 @@ export function anatomy(packed,sections){
       L:{left:b.left,right:L.at(-1).right,back:Math.min(...L.map(s=>s.back)),front:Math.max(...L.map(s=>s.front))}}
   }
   for(const r of above)r.split=split(r)
+  // 팔꿈치가 몸에 닿은 높이 위에서 틈이 다시 열리면 같은 팔로 잇는다.
+  // 아래로는 잇지 않는다. 팔 아래의 막힌 곳은 등짐일 수 있어 followArm이 따로 살핀다.
   const arms=longest(above,r=>r.split).filter(r=>r.split)
+  for(let i=above.indexOf(arms.at(-1))+1,miss=0;arms.length&&i<above.length&&miss<=.04*count;i++){
+    if(above[i].split){arms.push(above[i]);miss=0}else miss++
+  }
   const found=arms.length>=8
   if(!found&&!apart)throw Error('팔과 다리를 구분하지 못했습니다. 팔과 다리를 벌리고 촬영하세요.')
   const low=found?arms[0].y:crotch+.02*height,high=found?arms.at(-1).y:crotch+.62*(top-crotch)

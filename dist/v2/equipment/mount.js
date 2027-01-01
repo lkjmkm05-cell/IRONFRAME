@@ -29,6 +29,12 @@ export function mountTransform(item,rig,id){
   const plane=new T.Matrix4().makeRotationY(shield?Math.PI/2:-Math.PI/2)
   return new T.Matrix4().setPosition(anchor(item,rig,id)).multiply(plane).multiply(turn).multiply(size).multiply(grip)
 }
+// 쥐는 각도는 들고 다닐 때의 모습이다. 겨눌 때는 총구가 앞을 향하게 되돌린다.
+// 총구를 돌리려고 각도를 거의 반 바퀴 준 경우는 그 방향을 총구로 본다.
+export function aimed(adjust,amount){
+  const goal=Math.abs(adjust.angle)>135?Math.sign(adjust.angle)*180:0
+  return {...adjust,angle:adjust.angle+(goal-adjust.angle)*amount}
+}
 function sweep(t,a,b){
   const u=Math.max(0,Math.min(1,(t-a)/(b-a)))
   return u*u*(3-2*u)
@@ -73,7 +79,7 @@ export function brace(actor,m){
     const {aim,yaw,recoil}=ready,view=sight(yaw)
     const toward=(x,y)=>new T.Vector3(x,y,1).applyQuaternion(view)
     const fore=along(rig,'foreR','handR',toward(.06,.05+.24*recoil))
-    steer(rig,m,'R',{arm:along(rig,'armR','foreR',toward(-.1,-.3+.12*recoil)),fore,hand:fore},aim)
+    steer(rig,m,'R',{arm:along(rig,'armR','foreR',toward(-.1,-1+.12*recoil)),fore,hand:fore},aim)
   }
   gun?.point(m,ready?.aim??0,sight(ready?.yaw??0))
   if(actor.shield&&ready?.block){
@@ -154,19 +160,19 @@ export async function equipment(actor,item){
   mesh.matrixAutoUpdate=false;mesh.userData.gear=true
   const body=item.type==='shield'?outside(actor,actor.rig.pins[id][0]):null
   let bulge=item.adjust.bulge
-  function adjust(){
+  function adjust(aim=0){
     if(item.adjust.bulge!==bulge){bulge=item.adjust.bulge;shape.array.set(raise(item.mesh,bulge));shape.needsUpdate=true;geometry.computeBoundingSphere()}
-    mesh.matrix.copy(mountTransform(item,actor.rig,id))
+    mesh.matrix.copy(mountTransform(aim?{...item,adjust:aimed(item.adjust,aim)}:item,actor.rig,id))
     if(body){const h=actor.rig.height,push=clearance(body,item.mesh,bulge,mesh.matrix,.07*h);if(push)mesh.matrix.elements[12]+=push+.003*h}
     mesh.matrixWorldNeedsUpdate=true}
   adjust()
-  // 겨눌 때는 손목이 꺾이지 않도록 손 안에서 총을 돌려 총구를 앞에 둔다.
+  // 걷거나 찰 때 팔이 흔들려도 화면에서 맞춘 총 각도를 거의 지키고, 겨눌 때는 총구를 앞에 둔다.
+  // 손목이 꺾이지 않도록 손 안에서 총을 돌린다.
   function point(m,amount,view){
-    adjust()
-    if(!amount)return
-    const pin=new T.Vector3(...actor.rig.pins[id]),rest=new T.Quaternion()
-    const held=new T.Quaternion().setFromRotationMatrix(m[id]).invert().multiply(view)
-    const spin=new T.Matrix4().makeRotationFromQuaternion(rest.slerp(held,amount))
+    adjust(amount)
+    const pin=new T.Vector3(...actor.rig.pins[id]),hand=new T.Quaternion().setFromRotationMatrix(m[id])
+    const goal=hand.clone().slerp(new T.Quaternion(),.85).slerp(view,amount)
+    const spin=new T.Matrix4().makeRotationFromQuaternion(hand.invert().multiply(goal))
     spin.setPosition(pin.clone().sub(pin.clone().applyMatrix4(spin)))
     mesh.matrix.premultiply(spin)
   }

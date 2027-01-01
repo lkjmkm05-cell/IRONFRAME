@@ -4,6 +4,7 @@
 import {anatomy} from './anatomy.js'
 import {classifier} from './divisions.js'
 import {hanging} from './hanging.js'
+import {stray} from './stray.js'
 const mid=(a,b)=>(a+b)/2
 const avg=a=>a.reduce((s,v)=>s+v,0)/a.length
 const median=a=>a.slice().sort((a,b)=>a-b)[a.length>>1]
@@ -228,8 +229,24 @@ export function classify(packed,rig){
     ids[i]=index[at((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
       (packed[k+2]+packed[k+5]+packed[k+8])/3)]
   }
-  if(rig.anatomy)keepArmour(packed,rig,ids,index)
+  if(rig.anatomy){keepArmour(packed,rig,ids,index);dropScraps(packed,rig,ids,index)}
   return ids
+}
+// 절단과 같은 규칙으로 팔에서 떨어진 등짐 조각의 번호를 등짐으로 바꾼다.
+function dropScraps(packed,{anatomy},ids,index){
+  for(const s of sides)if(anatomy.armRear?.[s]){
+    const own=new Set(['arm','fore','hand'].map(k=>index[k+s])),points=new Map(),list=[],faces=[]
+    for(let f=0;f<ids.length;f++)if(own.has(ids[f])){
+      const k=9*f
+      list.push(f)
+      faces.push({ids:[k,k+3,k+6].map(i=>{
+        const key=packed[i]+','+packed[i+1]+','+packed[i+2]
+        if(!points.has(key))points.set(key,points.size)
+        return points.get(key)
+      })})
+    }
+    for(const i of stray(faces))ids[list[i]]=index['wing'+s]
+  }
 }
 // 실제 절단(cut.js)과 같은 규칙으로 늘어진 허리 장갑의 번호를 정한다.
 function keepArmour(packed,{pins,cuts,anatomy},ids,index){

@@ -1,6 +1,7 @@
 import {classifier,divisions} from './divisions.js'
 import {seal} from './seal.js'
 import {hanging} from './hanging.js'
+import {stray} from './stray.js'
 
 function edge(edges,a,b){
   const i=a.p.id,j=b.p.id
@@ -37,8 +38,8 @@ function divide(faces,node,point,output){
     for(const face of faces)output(face,node)
     return
   }
-  const pos=[],edges=new Map()
-  let neg=[]
+  const edges=new Map()
+  let pos=[],neg=[]
   for(const face of faces){
     const {vs,source}=face
     let plus=false,minus=false,on=0
@@ -82,6 +83,19 @@ function divide(faces,node,point,output){
     }
     neg=neg.filter((_,i)=>!loose.has(i))
   }
+  // 팔에서 떨어진 등짐 조각은 등짐으로 돌려보낸다.
+  if(node.scraps){
+    const loose=stray(pos.map(({vs})=>({ids:vs.map(v=>v.p.id)})))
+    for(const i of loose){
+      const {vs}=pos[i]
+      for(let j=0;j<vs.length;j++){
+        const a=vs[j],b=vs[(j+1)%vs.length]
+        if(!a.p.d&&!b.p.d)edge(edges,b,a)
+      }
+      neg.push(pos[i])
+    }
+    pos=pos.filter((_,i)=>!loose.has(i))
+  }
   const lid=seal(edges.values())
   function close(side,vertices){
     for(let j=0;j<vertices.length;j+=3){
@@ -91,8 +105,18 @@ function divide(faces,node,point,output){
     }
   }
   close(pos,lid)
-  const round=typeof node.yes==='string'&&/^(thigh|shin|arm)/.test(node.yes)
+  const round=node.round||typeof node.yes==='string'&&/^(thigh|shin|arm)/.test(node.yes)
   close(neg,round?seal(Array.from(edges.values(),([a,b])=>[b,a]),true):lid.reverse())
+  // 등짐을 떼어 낸 뒤에 남은 팔 윗면만 둥글게 바꾼다.
+  if(node.dome!==undefined){
+    const flat=pos.filter(({vs,source})=>source<0&&vs.every(({p})=>Math.abs(p.y-node.dome)<1e-6*Math.abs(node.dome)+1e-9)),rim=new Map()
+    for(const {vs} of flat)for(let j=0;j<vs.length;j++)edge(rim,vs[(j+1)%vs.length],vs[j])
+    if(flat.length){
+      const old=new Set(flat)
+      pos=pos.filter(f=>!old.has(f))
+      close(pos,seal(rim.values(),true))
+    }
+  }
   divide(pos,node.yes,point,output)
   divide(neg,node.no,point,output)
 }

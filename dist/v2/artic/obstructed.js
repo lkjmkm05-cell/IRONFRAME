@@ -51,9 +51,10 @@ export function followArm({rows,arms,side,height,step}){
   const track=rows.map(r=>r.i<low||r.i>arms.at(-1).i?null:at(r.i))
   // 등짐이 붙은 높이와 그 바로 위아래에서만 팔 뒤를 자른다.
   const rear=rows.map(r=>{
-    const box=track[r.i]
-    if(!box)return null
-    const near=[-2,-1,0,1,2].some(d=>{
+    const box=track[r.i],top=track[arms.at(-1).i]
+    // 겨드랑이 위에서는 팔과 등짐이 몸통에 붙어 단면으로 나눌 수 없다. 마지막 팔의 뒷면을 그대로 올린다.
+    if(!box)return r.i>arms.at(-1).i?[top.back-.006*height,sign*top.x+height,top.z]:null
+    const near=r.i>arms.at(-1).i-3||[-2,-1,0,1,2].some(d=>{
       const row=rows[r.i+d],f=found.get(r.i+d),t=row&&track[row.i]
       return t&&(!f||fused(f.box)||pieces(row,t.gap).some(b=>b!==f.box&&b.front<t.back&&b.area>.15*f.box.area))
     })

@@ -5,10 +5,15 @@ const above=(h,yes,no)=>split((x,y)=>y-h,yes,no)
 const side=(x,p)=>x<p.root[0]?'R':'L'
 const mid=(x,y)=>(x+y)/2
 
-function arm(s,p){
-  const elbow=p['fore'+s][1],shoulder=p['arm'+s][1]
-  return above(shoulder-.22*(shoulder-elbow),'guard'+s,
-    above(elbow,'arm'+s,above(p['hand'+s][1],'fore'+s,'hand'+s)))
+// trim은 어깨 장갑 아래의 팔에서만 등짐을 떼어 낸다.
+function arm(s,p,trim=limb=>limb){
+  const elbow=p['fore'+s][1],shoulder=p['arm'+s][1],top=shoulder-.22*(shoulder-elbow)
+  const node=above(top,'guard'+s,trim(above(elbow,'arm'+s,above(p['hand'+s][1],'fore'+s,'hand'+s))))
+  // 팔을 들면 어깨 장갑 아래가 벌어지므로 팔 윗면을 둥글게 올린다.
+  const socket=typeof node.no.yes==='string'?node.no:node.no.yes
+  if(socket!==node.no)node.no.dome=top
+  else node.round=true
+  return node
 }
 
 function leg(s,p){
@@ -28,12 +33,13 @@ export function divisions(rig){
     const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}
     const plane=a.armRear?.[s]
     // 팔 뒤에 바짝 붙은 등짐은 깊이로 갈라 등짐을 따라가게 한다.
-    const limb=plane?split((x,y,z)=>{
+    const trim=plane&&(limb=>Object.assign(split((x,y,z)=>{
       const [i,t]=place(y),lo=plane[i]??plane[i+1],hi=plane[i+1]??lo
       if(!lo)return height
       const [back,edge,middle]=lo.map((v,k)=>v+(hi[k]-v)*t)
       return Math.min(z-back,Math.max(edge-sign*x,z-middle))
-    },arm(s,p),'wing'+s):arm(s,p)
+    },limb,'wing'+s),{scraps:true}))
+    const limb=arm(s,p,trim||undefined)
     tree=split((x,y)=>{
       const [i,t]=place(y),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
       const gap=lo[j]+(hi[j]-lo[j])*t

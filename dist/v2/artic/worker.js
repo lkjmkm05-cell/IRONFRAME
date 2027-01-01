@@ -10,7 +10,7 @@ import {edgeStats} from './seams.js'
 // gzipped triangle stream. Even cached geometry is fitted from scratch.
 onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
   try{
-    let packed,texture,metrics,angles,details
+    let packed,texture,metrics,angles,details,fitted
     if(mesh){
       const stream=mesh.stream().pipeThrough(new DecompressionStream('gzip'))
       packed=new Float32Array(await new Response(stream).arrayBuffer())
@@ -23,7 +23,10 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
       const views=[]
       for(const [i,image] of images.entries())
         views.push({...scores[i],...image,front:(scores[i].slot??i+1)===1,photo:image.photo??await openPhoto(image.file,image)})
-      const after=bake(packed,views,{angles:true})
+      // 색을 입혀도 모양은 그대로라서 관절을 먼저 나눠 머리 면을 알려 준다.
+      fitted=fit(packed)
+      const head=fitted.labels.map(l=>fitted.rig.keys[l]==='head'?1:0)
+      const after=bake(packed,views,{angles:true,head})
       metrics={seams:edgeStats(before,after),stats:after.stats}
       packed=after.packed
       const canvas=new OffscreenCanvas(after.width,after.height)
@@ -35,7 +38,7 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
       board.getContext('2d').putImageData(new ImageData(data,width),0,0)
       angles={...rest,image:await board.convertToBlob({type:'image/jpeg',quality:.92})}
     }
-    const {rig,labels}=fit(packed)
+    const {rig,labels}=fitted??fit(packed)
     Object.assign(rig,walkable(rig))
     // 얼굴을 더 또렷하게 하지 못해도 로봇은 그대로 만든다.
     let match=null

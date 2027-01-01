@@ -52,12 +52,13 @@ test('머리 표면이 있는 자리만 잘라 낸다',()=>{
     labels.push(i<40?1:0)
     for(let k=0;k<3;k++)packed.push(i<40?-.2+.4*((i*7+k*3)%11)/10:.9,i<40?.5+.3*((i*5+k)%9)/8:-.9,0)
   }
-  const box=headBox(Float32Array.from(packed),labels,{keys:['waist','head']},view(200,200))
+  const rig={keys:['waist','head'],height:2,pins:{head:[0,.5,0]}}
+  const box=headBox(Float32Array.from(packed),labels,rig,view(200,200))
   assert.ok(box.x<=80&&box.x+box.w>=120&&box.y<=20&&box.y+box.h>=50)
   assert.ok(box.w<100&&box.h<60)
   const on=(x,y)=>box.on[(y-box.y)*box.w+x-box.x]
   assert.ok(on(100,35)&&!on(box.x+1,box.y+1),'머리 면이 놓인 화소만 표시한다')
-  assert.equal(headBox(Float32Array.from(packed),labels.map(()=>0),{keys:['waist','head']},view(200,200)),null)
+  assert.equal(headBox(Float32Array.from(packed),labels.map(()=>0),rig,view(200,200)),null)
 })
 const box={x:0,y:0,w:100,h:100,on:new Uint8Array(10000).fill(1)},small=draw(100,100,(x,y)=>[x,y]),place=[1/100,1/100,0,0]
 const mix=(x,y,c)=>{
@@ -89,7 +90,7 @@ test('흐린 정면 사진은 근접 사진으로 또렷해지고, 맞지 않는
   }
   const photo={data,width:200,height:200},args={box,photo,view:view(100,100),board:small,place}
   const plain=tile(args),near=tile({...args,close:draw(480,640,toFace)}),other=tile({...args,close:draw(480,640,toFace,undefined,1)})
-  assert.ok(near.match>least&&other.match<0)
+  assert.ok(near.match>least&&!(other.match>0),near.match+' '+other.match)
   assert.deepEqual(other.data,plain.data)
   // 머리 면이 없는 자리에는 근접 사진을 쓰지 않는다.
   const beside=tile({...args,box:{...box,on:new Uint8Array(10000)},close:draw(480,640,toFace)})

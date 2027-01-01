@@ -52,7 +52,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseOnBlur
 $('start').onclick=$('retry').onclick=play
 $('resume').onclick=$('pause').onclick=togglePause
 $('leave').onclick=$('back').onclick=()=>{
-  angle=-.52;time=0;scale=1
+  angle=-.52;time=0;lens(1)
   show('home')
 }
 $('fullscreen').hidden=!document.fullscreenEnabled
@@ -69,7 +69,7 @@ function select(name){
 }
 for(const button of moves)button.onclick=()=>select(button.dataset.move)
 $('inspect').onclick=()=>{
-  select('idle');angle=.85;scale=1
+  select('idle');angle=.85;lens(1)
   show('studio')
 }
 $('slow').onclick=()=>{
@@ -80,8 +80,17 @@ $('freeze').onclick=()=>{
   frozen=!frozen
   $('freeze').textContent=frozen?'▶':'Ⅱ'
 }
-$('plus').onclick=()=>{scale=Math.min(2,scale+.18)}
-$('minus').onclick=()=>{scale=Math.max(.64,scale-.18)}
+// 얼굴은 온몸 화면에서 너무 작다. 확대할수록 얼굴 쪽으로 다가가고, 얼굴 버튼은 정면에서 바로 크게 보여 준다.
+function lens(next){
+  scale=clamp(next,.64,6)
+  $('closer').setAttribute('aria-pressed',String(scale>2.5))
+}
+$('plus').onclick=()=>lens(scale*1.25)
+$('minus').onclick=()=>lens(scale/1.25)
+$('closer').onclick=()=>{
+  if(scale>2.5)return lens(1)
+  select('idle');angle=0;lens(4.4)
+}
 world.onpointerdown=e=>{
   if(page!=='studio'&&page!=='home'&&page!=='review'&&page!=='gear')return
   world.setPointerCapture(e.pointerId)

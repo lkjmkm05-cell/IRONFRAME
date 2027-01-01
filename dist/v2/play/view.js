@@ -220,9 +220,12 @@ export function field(canvas,actor){
     const size=Math.min(inspect?fit:portrait?.47:.75,widthFit,review||editing?reviewFit:Infinity)*scale
     const distance=(bodyHeight/size)/(2*Math.tan(19*Math.PI/180))
     const center=bodyHeight*((review||editing)&&portrait?.5-.27/size:inspect?.48:portrait?.23:.48)
-    const x=focus*distance*2*camera.aspect*Math.tan(19*Math.PI/180)
-    const y=portrait&&!inspect?center-bodyHeight*.05:center
-    camera.position.set(x,y+distance*.144,distance)
+    // 크게 볼 때는 몸통이 아니라 얼굴을 가운데에 두고 눈높이에서 본다.
+    const near=inspect?Math.max(0,Math.min(1,(scale-1.2)/1.3)):0,{pins,ground}=actor.rig
+    const face=pins?.head?bodyHeight*((pins.head[1]-ground)/height+.045):.9*bodyHeight
+    const x=(1-near)*focus*distance*2*camera.aspect*Math.tan(19*Math.PI/180)
+    const y=portrait&&!inspect?center-bodyHeight*.05:center+(face-center)*near
+    camera.position.set(x,y+distance*.144*(1-.9*near),distance)
     camera.lookAt(x,y,0)
     animate(stamp)
     turned(dt)

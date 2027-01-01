@@ -16,7 +16,7 @@ export function headBox(packed,labels,rig,{matrix:m,width,height}){
   // 떠 있는 몇 점이 자리를 넓히지 않게 양 끝 1%는 뺀다.
   const ends=a=>{a.sort((p,q)=>p-q);return [a[Math.floor(.01*a.length)],a[Math.floor(.99*a.length)]]}
   const [x0,x1]=ends(xs),[y0,y1]=ends(ys),w=x1-x0,h=y1-y0
-  const box={x:Math.max(0,Math.floor(x0-.3*w)),y:Math.max(0,Math.floor(y0-.15*h)),r:Math.min(width,Math.ceil(x1+.3*w)),b:Math.min(height,Math.ceil(y1+.15*h))}
+  const box={x:Math.max(0,Math.floor(x0-.3*w)),y:Math.max(0,Math.floor(y0-.15*h)),r:Math.min(width,Math.ceil(x1+.3*w)),b:Math.min(height,Math.ceil(y1+.45*h))}
   const W=box.r-box.x,H=box.b-box.y
   if(W<12||H<12)return null
   // 머리 면이 놓인 화소. 얼굴 옆의 날개와 어깨는 거리가 달라 근접 사진에서 어긋나므로 구별해 둔다.
@@ -28,7 +28,11 @@ export function headBox(packed,labels,rig,{matrix:m,width,height}){
       if(x>=0&&y>=0&&x<W&&y<H)on[y*W+x]=1
     }
   }
-  return {x:box.x,y:box.y,w:W,h:H,on}
+  // 얼굴의 가운데와 크기. 머리로 나뉜 면에는 날개 조각이 섞이기도 하므로 목 핀에서 잰다.
+  const see=y=>{const [a,,c]=rig.pins.head,w=m[3]*a+m[7]*y+m[11]*c+m[15];return [.5*width*(1+(m[0]*a+m[4]*y+m[8]*c+m[12])/w),.5*height*(1-(m[1]*a+m[5]*y+m[9]*c+m[13])/w)]}
+  const y=rig.pins.head[1],mid=see(y+.055*rig.height),top=see(y+.13*rig.height)
+  const face=[(mid[0]-box.x)/W,clamp((mid[1]-box.y)/H,0,1),Math.max(.1,Math.hypot(top[0]-mid[0],top[1]-mid[1])/W)]
+  return {x:box.x,y:box.y,w:W,h:H,on,face}
 }
 
 // 기체 안의 색만으로 흐리게 한다. 배경색이 섞이지 않는다.
@@ -79,13 +83,19 @@ export function tile({box,photo,view,board,place,close}){
     // 윤곽 가까이와 배경색을 덜어 낸 곳은 원본에 배경이 비치므로 손대지 않는다.
     inside[k]=clamp((view.room[q]-1)/3,0,1)*clamp(1-4*view.amount[q],0,1)
   }
-  const scale=w/box.w,fine=Math.max(1,Math.round(1.2*scale)),wide=Math.max(3,Math.round(6*scale))
+  const scale=w/box.w,fine=Math.max(1,Math.round(1.2*scale)),wide=Math.max(3,Math.round(14*scale))
   const low=(a,r)=>blur(a,kept,w,h,r)
   const baseLow=low(base,fine),ownLow=low(own,fine),best=new Float32Array(3*n)
   for(let k=0;k<3*n;k++)best[k]=own[k]-ownLow[k]+baseLow[k]
   let used=null
   if(close){
-    used=align({data:photo.data,width:w,height:h,kept},close)
+    // 윤곽에는 정면 사진의 배경이 한두 화소 섞인다. 배경이 다른 근접 사진과 비교할 때는 뺀다.
+    const core=new Uint8Array(n),head=new Uint8Array(n)
+    for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
+      const X=Math.min(box.w-1,(x+.5)/w*box.w|0),Y=Math.min(box.h-1,(y+.5)/h*box.h|0),q=(box.y+Y)*view.width+box.x+X
+      core[k]=view.room[q]>=3?1:0;head[k]=box.on[Y*box.w+X]
+    }
+    used=align({data:photo.data,width:w,height:h,kept:core,head,face:box.face},close)
     if(used.m){
       const shot=new Float32Array(3*n),trust=new Float32Array(n),found=new Uint8Array(n)
       for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
@@ -104,7 +114,7 @@ export function tile({box,photo,view,board,place,close}){
         let gap=0
         for(let c=0;c<3;c++)gap=Math.max(gap,Math.abs(a[3*k+c]-b[3*k+c]))
         const at=Math.min(box.h-1,((k/w|0)+.5)/h*box.h|0)*box.w+Math.min(box.w-1,(k%w+.5)/w*box.w|0)
-        fit[3*k]=box.on[at]?clamp((44-gap)/24,0,1):0
+        fit[3*k]=box.on[at]?clamp((75-gap)/35,0,1):0
       }
       // 근접 사진이 흐리거나 하얗게 날아간 자리는 무늬가 정면 사진보다 적다. 그때도 정면 사진을 쓴다.
       const detail=(rgb,mean,from)=>{

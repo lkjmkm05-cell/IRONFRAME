@@ -40,6 +40,8 @@ kbd{display:inline-block;color:#ccdde1;font-size:12px;border:1px solid #48616d;b
 #sequence [aria-pressed=true]{background:var(--mint);color:var(--ink)}
 .lens{position:absolute;right:var(--xr);top:50%;transform:translateY(-50%);display:grid;gap:8px}
 .lens button{font-size:20px;width:45px;height:45px;padding:0}
+.lens #closer{font-size:14px}
+.lens [aria-pressed=true]{background:var(--mint);color:var(--ink)}
 #status,#count,#pause{position:absolute;top:var(--top);background:var(--glass);border:1px solid var(--line);border-radius:12px;height:52px;box-shadow:0 2px 15px #0002}
 #status{left:var(--x);width:clamp(146px,22vw,284px);padding:6px 14px}
 .armor{gap:9px;font:bold 15px/1.1 Arial;color:#b8d5d9;letter-spacing:.05em}

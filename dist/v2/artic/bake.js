@@ -113,7 +113,7 @@ function read({photo:{data,width,height,x:ox,y:oy,scale}},x,y,out){
 const room=(c,x,y)=>x<0||y<0||x>=c.width||y>=c.height?0:c.room[(y|0)*c.width+(x|0)]
 
 // 면마다 사진을 쓸 때의 비용. 가려졌거나 경계 밖이면 무한대다.
-function costs(mesh,cams,flip){
+function costs(mesh,cams,flip,head){
   const {index,normal,flat,points}=mesh,faces=index.length/3,K=cams.length,cost=new Float32Array(faces*K).fill(Infinity)
   const mirror=flip===undefined?1:-1
   cams.forEach((c,l)=>{
@@ -125,6 +125,8 @@ function costs(mesh,cams,flip){
       const mean=k=>(points[v[0]+k]+points[v[1]+k]+points[v[2]+k])/3
       const dx=c.eye[0]-(flip===undefined?mean(0):2*flip-mean(0)),dy=c.eye[1]-mean(1),dz=c.eye[2]-mean(2)
       const n=[0,1,2].map(k=>flat[3*f+k]+normal[v[0]+k]/3+normal[v[1]+k]/3+normal[v[2]+k]/3)
+      // 위에서 찍은 사진에서는 머리가 작아, 조금만 어긋나도 등짐과 날개의 색이 정수리에 묻는다.
+      if(head?.[f]&&dy>.8*Math.hypot(dx,dy,dz))continue
       const length=Math.hypot(...n)*Math.hypot(dx,dy,dz)||1
       const facing=(mirror*n[0]*dx+n[1]*dy+n[2]*dz)/length
       if(facing<.08)continue
@@ -237,7 +239,7 @@ function place(list,plain,scale,limit){
   return height>limit?null:{boxes,base,height:Math.max(cellSize,height)}
 }
 
-export function bake(packed,views,{limit=4096,angles=false}={}){
+export function bake(packed,views,{limit=4096,angles=false,head}={}){
   const count=packed.length/24
   if(!count||!Number.isInteger(count)||!views.length||!(limit>=64))throw Error('사진 배열과 메시 형식을 확인하세요.')
   for(const {photo,mask,width,height} of views)
@@ -245,7 +247,7 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
   const mesh=weld(packed.subarray(0,count*9)),{index,near,points}=mesh
   const clean=cleanse(views,views.map(v=>inside(v.mask,v.width,v.height)))
   const cams=views.map((v,i)=>camera(mesh,{...v,...clean[i]})),K=cams.length,sheets=[...cams]
-  const cost=costs(mesh,cams)
+  const cost=costs(mesh,cams,undefined,head)
   balance(mesh,cams,cost)
   const color=(c,xy,v,out)=>{
     read(c,xy[3*v],xy[3*v+1],out)
@@ -257,7 +259,7 @@ export function bake(packed,views,{limit=4096,angles=false}={}){
   let hidden=0,mirrored=0
   for(const l of label)if(l<0)hidden++
   if(hidden){
-    const plane=centerPlane(points),back=costs(mesh,cams,plane)
+    const plane=centerPlane(points),back=costs(mesh,cams,plane,head)
     for(let f=0;f<count;f++)if(label[f]>=0)for(let l=0;l<K;l++)back[f*K+l]=Infinity
     cams.forEach((c,l)=>{sheets[K+l]=c.mirrored?{...c,xy:c.mirrored}:null})
     const extra=seamlessLabels({cost:back,near,index,labels:K,sample:(l,v,out)=>color(cams[l],cams[l].mirrored,v,out)})

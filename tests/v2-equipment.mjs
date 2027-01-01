@@ -65,3 +65,10 @@ test('실패 뒤 기존 장비와 기체를 유지하고 사진을 바꾸면 장
   kit.reset()
   assert.deepEqual(kit.snapshot(),{})
 })
+test('격리된 전투 화면에서 여는 워커 폴더에는 모두 격리 헤더를 보낸다',async()=>{
+  const fs=await import('node:fs')
+  const {headers}=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url),'utf8'))
+  const rule=headers.find(h=>h.headers.some(v=>v.key==='Cross-Origin-Embedder-Policy'))
+  const match=new RegExp('^'+rule.source+'$')
+  for(const path of ['play/index.html','auto9/worker.js','artic/worker.js','equipment/worker.js'])assert.ok(match.test('/v2/'+path),path)
+})

@@ -7,7 +7,7 @@ const near=(p,r,h)=>{let d=r,b=-1;for(let a=-h;a<=h;a++)for(let c=-h;c<=h;c++)fo
 const P=[];for(let i=0;i<m;i+=397)if(X[3*i+1]>.29&&X[3*i+1]<.355&&Math.abs(X[3*i])<.05)P.push([X[3*i],X[3*i+1],X[3*i+2]])
 const nrm=(a,b)=>{const v=[1,a,b],l=Math.hypot(...v);return v.map(t=>t/l)},flip=(p,[a,b,c])=>{const n=nrm(a,b),d=2*(n[0]*(p[0])+n[1]*(p[1]-.32)+n[2]*(p[2]-.01)-c);return p.map((v,i)=>v-d*n[i])},cost=(q,r,h)=>P.reduce((t,p)=>t+Math.min(r,near(flip(p,q),r,h)[1]),0)/P.length
 let q=[0,0,0],st=[.06,.06,.006],best=cost(q,.008,2);for(let it=0;it<40;it++){let hit=false;for(let j=0;j<3;j++)for(const g of [1,-1]){const t=q.slice();t[j]+=g*st[j];const c=cost(t,.008,2);if(c<best){best=c;q=t;hit=true}}if(!hit){st=st.map(v=>v/2);if(st[2]<1e-5)break}}
-console.log('대칭면',q.map(v=>v.toFixed(4)),'뒤집어 맞는 평균 거리',(100*best/.875).toFixed(2)+'%',P.length)
+fs.writeFileSync('mirror.json',JSON.stringify(q));console.log('대칭면',q.map(v=>v.toFixed(4)),'뒤집어 맞는 평균 거리',(100*best/.875).toFixed(2)+'%',P.length)
 // 온전한 쪽(+x) 뿔: 머리통 옆으로 솟은 부분
 const dx=i=>{const n=nrm(q[0],q[1]);return n[0]*X[3*i]+n[1]*(X[3*i+1]-.32)+n[2]*(X[3*i+2]-.01)-q[2]},horn=i=>X[3*i+1]>.335&&dx(i)>.024,left=i=>X[3*i+1]>.335&&dx(i)<-.024,X2=Array.from(X),C2=Array.from(C),J2=[],id=new Map();let n=0
 for(let t=0;t<J.length;t+=3){const v=[J[t],J[t+1],J[t+2]];if(!v.every(left))J2.push(...v);if(v.every(horn)){const w=v.map(i=>{if(!id.has(i)){id.set(i,X2.length/3);X2.push(...flip([X[3*i],X[3*i+1],X[3*i+2]],q));C2.push(C[4*i],C[4*i+1],C[4*i+2],255)}return id.get(i)});J2.push(w[0],w[2],w[1]);n++}}

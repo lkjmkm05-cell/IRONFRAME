@@ -1,4 +1,5 @@
 import {ShapeUtils,Vector2} from '../../t.js'
+import {slice} from './relief.js'
 
 export function bounds(mask,w,h){
   let left=w,right=0,top=h,bottom=0,count=0
@@ -105,7 +106,8 @@ function inside(p,ring){
   return yes
 }
 
-export function outline(mask,w,h,type,thin){
+// shape를 주면 앞뒤 면을 잘게 나눠 솟은 높이를 함께 돌려준다. 좌표 자체는 평평하게 두고 붙일 때 더한다.
+export function outline(mask,w,h,type,thin,shape){
   const box=bounds(mask,w,h),loops=contours(mask,w,h),outer=loops[0]
   const holes=loops.slice(1).filter(r=>ShapeUtils.area(r)<0&&inside(r[0],outer))
   const length=Math.max(box.w,box.h)
@@ -117,9 +119,14 @@ export function outline(mask,w,h,type,thin){
       // 작은 구멍도 최소한 원래 경계로 남긴다.
       return (reduced.length>=3?reduced:r).map(v=>new Vector2((v.x-box.left-box.w/2)/length,(box.top+box.h/2-v.y)/length)).reverse()
     })
-    const points=rings.flat(),n=points.length
-    if(4*n+4*holes.length-4>4000)continue
-    const faces=ShapeUtils.triangulateShape(rings[0],rings.slice(1))
+    const corners=rings.flat()
+    if(4*corners.length+4*holes.length-4>4000)continue
+    let points=corners,faces=ShapeUtils.triangulateShape(rings[0],rings.slice(1))
+    if(shape){
+      const cut=slice(corners,faces,shape)
+      points=cut.points.map(([x,y])=>new Vector2(x,y));faces=cut.faces
+    }
+    const n=points.length
     const position=[],uv=[],indices=[]
     for(const z of [depth/2,-depth/2])for(const p of points){
       position.push(p.x,p.y,z)
@@ -127,14 +134,14 @@ export function outline(mask,w,h,type,thin){
     }
     for(const [a,b,c] of faces)indices.push(a,b,c)
     for(const [a,b,c] of faces)indices.push(c+n,b+n,a+n)
-    let offset=0
-    for(const ring of rings){
-      for(let j=0;j<ring.length;j++){
-        const a=offset+j,b=offset+(j+1)%ring.length
-        indices.push(a,a+n,b,b,a+n,b+n)
-      }
-      offset+=ring.length
+    // 한 면만 쓰는 모서리가 가장자리다. 그 방향을 따라 옆면을 세운다.
+    const rim=new Map()
+    for(const f of faces)for(let k=0;k<3;k++){
+      const a=f[k],b=f[(k+1)%3]
+      if(!rim.delete(b*n+a))rim.set(a*n+b,[a,b])
     }
+    for(const [a,b] of rim.values())indices.push(a,a+n,b,b,a+n,b+n)
+    if(indices.length/3>4000)continue
     // 삼각 분할기가 생략한 모서리까지 확인한 뒤에만 양면을 붙인다.
     const unmatched=new Map(),seen=new Set()
     for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++){
@@ -143,7 +150,8 @@ export function outline(mask,w,h,type,thin){
       seen.add(key)
       if(!unmatched.delete(b*2*n+a))unmatched.set(key,true)
     }
-    if(!unmatched.size&&faces.length)return {position:new Float32Array(position),uv:new Float32Array(uv),
+    const raised=shape?points.map(p=>shape.sample(p.x,p.y)):null,twice=k=>Float32Array.from([...raised,...raised],v=>v[k])
+    if(!unmatched.size&&faces.length)return {...(raised?{lift:twice('lift'),extra:twice('extra')}:{}),position:new Float32Array(position),uv:new Float32Array(uv),
       indices:new Uint16Array(indices),cap:faces.length*3,box,depth,holes:holes.length}
   }
   throw Error('닫힌 모양을 만들지 못했습니다. 배경과 부품 사이를 띄우고 다시 찍어 주세요.')

@@ -2,7 +2,7 @@ import * as T from '../../t.js'
 
 // 사진 좌표에서 잡을 점을 고른다. u는 오른쪽, v는 아래쪽으로 증가한다.
 export function settings(type){
-  return {u:type==='blade'?.14:type==='gun'?.25:.5,v:type==='gun'?.73:.5,scale:1,angle:0,flip:false,turn:false}
+  return {u:type==='blade'?.14:type==='gun'?.25:.5,v:type==='gun'?.73:.5,scale:1,angle:0,flip:false,turn:false,bulge:1}
 }
 const lengths={blade:.48,gun:.31,shield:.42}
 // 무기는 손 관절에, 방패는 아래팔 한가운데의 바깥면에 붙는다.
@@ -44,6 +44,12 @@ export function slash(rig,phase,m){
   swing.setPosition(wrist.clone().sub(wrist.clone().applyMatrix4(swing)))
   m.handR.premultiply(swing)
 }
+// 볼록함 1은 사진에서 읽은 높이, 0은 납작한 판이다. 1을 넘으면 방패 폭에 맞춰 더 솟는다.
+export function raise({position,lift,extra},bulge=1){
+  const out=new Float32Array(position)
+  if(lift)for(let i=0;i<lift.length;i++)out[3*i+2]+=lift[i]*Math.min(1,bulge)+extra[i]*Math.max(0,bulge-1)
+  return out
+}
 async function image(blob){
   const img=new Image(),url=URL.createObjectURL(blob)
   try{img.src=url;await img.decode();return img}finally{URL.revokeObjectURL(url)}
@@ -58,8 +64,8 @@ export async function equipment(actor,item){
   const id=keys.find(k=>actor.mounts.has(k))
   if(!id)throw Error('붙일 팔을 찾지 못했습니다. 관절 고치기에서 팔을 확인하세요.')
   const [front,back]=await Promise.all([image(item.side),item.back?image(item.back):null])
-  const {position,uv,indices,cap}=item.mesh,geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',new T.BufferAttribute(position,3))
+  const {uv,indices,cap}=item.mesh,shape=new T.BufferAttribute(raise(item.mesh,item.adjust.bulge),3),geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',shape)
   geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
   geometry.setIndex(new T.BufferAttribute(indices,1))
   geometry.addGroup(0,cap,0);geometry.addGroup(cap,cap,back?1:0)
@@ -68,7 +74,10 @@ export async function equipment(actor,item){
   if(back)materials.push(material(back))
   const mesh=new T.Mesh(geometry,materials)
   mesh.matrixAutoUpdate=false
-  function adjust(){mesh.matrix.copy(mountTransform(item,actor.rig,id));mesh.matrixWorldNeedsUpdate=true}
+  let bulge=item.adjust.bulge
+  function adjust(){
+    if(item.adjust.bulge!==bulge){bulge=item.adjust.bulge;shape.array.set(raise(item.mesh,bulge));shape.needsUpdate=true;geometry.computeBoundingSphere()}
+    mesh.matrix.copy(mountTransform(item,actor.rig,id));mesh.matrixWorldNeedsUpdate=true}
   adjust()
   return {front,mesh,adjust,attach(){actor.mounts.get(id).add(mesh)},dispose(){
     mesh.removeFromParent();geometry.dispose()

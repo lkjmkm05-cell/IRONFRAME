@@ -1,5 +1,6 @@
 import {segment} from '../auto9/isnet.js'
 import {bounds,inward,outline} from './outline.js'
+import {profile,relief} from './relief.js'
 import {tilt,turnedSize,turnMask,facing,thickness} from './align.js'
 
 async function read(file){
@@ -46,15 +47,16 @@ onmessage=async ({data:{files,type}})=>{
     const start=performance.now(),notes=[],at=name=>names.indexOf(name)
     const side=straight(images[0],masks[0],type),box=bounds(side.mask,side.width,side.height)
     // 선택 사진을 못 쓰더라도 옆면만으로 만든다.
-    let thin,back=null
-    if(at('top')>0)try{const {width,height}=images[at('top')];thin=thickness(masks[at('top')],width,height,type)}
-    catch{notes.push('두께 사진에서 부품을 찾지 못해 기본 두께를 썼습니다.')}
+    let thin,back=null,shape
+    if(at('top')>0)try{const {width,height}=images[at('top')];if(type==='shield')shape=profile(masks[at('top')],width,height);else thin=thickness(masks[at('top')],width,height,type)}
+    catch{notes.push('두께 사진에서 부품을 찾지 못해 기본 모양을 썼습니다.')}
     if(at('back')>0)try{
       const other=straight(images[at('back')],masks[at('back')],type),face=facing(side,other)
       if(face.score<.6)throw Error()
       back=await texture(other,bounds(other.mask,other.width,other.height),box,face)
     }catch{notes.push('뒷면 사진의 모양이 앞면과 달라 앞면 색을 함께 썼습니다.')}
-    const mesh=outline(side.mask,side.width,side.height,type,thin)
+    if(type==='shield'){shape=relief(side.mask,side.width,side.height,shape);thin=shape.depth}
+    const mesh=outline(side.mask,side.width,side.height,type,thin,shape)
     const result={type,mesh,side:await texture(side,box),back,note:notes.join(' ')}
     result.milliseconds=performance.now()-start
     postMessage({result},[mesh.position.buffer,mesh.indices.buffer,mesh.uv.buffer])

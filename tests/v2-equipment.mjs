@@ -6,8 +6,9 @@ import {shapeMetrics,tracking} from './equipment/weapon-metrics.js'
 import {createBaseRobotRig} from '../dist/v2/base-robot-rig.js'
 import {bounds,inward,outline} from '../dist/v2/equipment/outline.js'
 import {tilt,turnMask,facing,thickness} from '../dist/v2/equipment/align.js'
+import {profile,relief} from '../dist/v2/equipment/relief.js'
 import {turned} from '../dist/v2/equipment/guide.js'
-import {anchor,mountTransform,settings,slash} from '../dist/v2/equipment/mount.js'
+import {anchor,mountTransform,raise,settings,slash} from '../dist/v2/equipment/mount.js'
 import {pose} from '../dist/v2/artic/motion.js'
 import {loadout} from '../dist/v2/equipment/state.js'
 
@@ -109,4 +110,61 @@ test('끝을 반대로 찍은 무기도 단추 한 번으로 앞을 향하고 �
   assert.equal(turned('blade',{...base,u:.8,held:true},'tip').u,undefined,'직접 고른 자리는 그대로 둔다')
   const shield=settings('shield'),half=turned('shield',shield,'over')
   assert.ok(half.flip&&half.turn,'방패는 거울상이 아니라 반 바퀴 돌린다')
+})
+// 능선이 솟고 안쪽에 무장이 달린 방패를 옆에서 본 모습. 꼭대기는 왼쪽에서 셋째 몫쯤에 있다.
+function ridged(reverse=false){
+  const w=400,h=200,mask=new Uint8Array(w*h)
+  for(let x=50;x<350;x++){
+    const t=(x-50)/300,top=t<.35?100-18*t/.35:100-18*(1-t)/.65,put=(a,b)=>{for(let y=Math.round(a);y<b;y++)mask[y*w+(reverse?w-1-x:x)]=1}
+    put(top,120)
+    if(t>.15&&t<.8)put(120,135)
+    if(t>.35&&t<.45)put(135,155)
+  }
+  return {mask,w,h}
+}
+test('두께 사진에서 방패가 솟은 높이를 읽고 안쪽 무장은 뺀다',()=>{
+  for(const reverse of [false,true]){
+    const {mask,w,h}=ridged(reverse),{height,depth}=profile(mask,w,h),top=Math.max(...height),at=height.indexOf(top)/63
+    assert.ok(Math.abs(top-(18/300+20/300-.02))<.015,'높이 '+top)
+    assert.ok(Math.abs(at-(reverse?.65:.35))<.08,'꼭대기 '+at)
+    assert.equal(depth,.02)
+  }
+  const flat=new Uint8Array(400*200)
+  for(let y=90;y<110;y++)for(let x=50;x<350;x++)flat[y*400+x]=1
+  const plate=profile(flat,400,200)
+  assert.ok(Math.max(...plate.height)<.01&&Math.abs(plate.depth-20/300)<.005,'곧은 판은 납작하게 둔다')
+})
+test('솟은 방패도 닫힌 모양이고 가운데가 가장자리보다 높다',()=>{
+  const mask=propMask(5)
+  for(const found of [undefined,profile(...Object.values(ridged())),profile(...Object.values(ridged(true)))]){
+    const shape=relief(mask,480,240,found),mesh=outline(mask,480,240,'shield',shape.depth,shape),m=shapeMetrics(mesh,mask,480,240)
+    assert.ok(m.closed&&m.iou>=.95&&m.faces<=4000,JSON.stringify(m))
+    const rim=shape.sample(-.5*mesh.box.w/mesh.box.h,.1).lift,top=Math.max(...mesh.lift)
+    assert.ok(top>.05&&rim<.2*top)
+    const plain=raise(mesh,0),round=raise(mesh,1),more=raise(mesh,2)
+    assert.deepEqual([...plain],[...mesh.position])
+    assert.ok(Math.max(...round)<=Math.max(...more))
+    if(found){
+      // 사진의 위아래가 어느 쪽이든 넓은 위쪽에서 가장 높다.
+      let best=0;mesh.lift.forEach((v,i)=>{if(v>mesh.lift[best])best=i})
+      assert.ok(mesh.position[3*best+1]>0)
+    }
+  }
+})
+test('둥근 방패, 십자, 갈라진 방패, 구멍 난 방패도 솟은 채로 닫힌다',()=>{
+  const w=400,h=400,shapes={
+    둥근:(x,y)=>Math.hypot(x,y)<.8,
+    십자:(x,y)=>Math.abs(x)<.25&&Math.abs(y)<.85||Math.abs(y)<.25&&Math.abs(x)<.6,
+    갈라진:(x,y)=>Math.abs(x)<.5&&Math.abs(y)<.85&&!(y>.1&&Math.abs(x)<(y-.1)*.4),
+    구멍:(x,y)=>Math.abs(x)<.55-.3*Math.abs(y)&&Math.abs(y)<.9&&Math.hypot(x,y+.4)>.12,
+    한쪽:(x,y)=>x>-.6&&x<.1+.5*Math.sin(3*y)&&Math.abs(y)<.85
+  }
+  for(const [name,test] of Object.entries(shapes)){
+    const mask=Uint8Array.from({length:w*h},(_,i)=>test((i%w+.5)/w*2-1,(Math.floor(i/w)+.5)/h*2-1)?1:0)
+    for(const found of [undefined,profile(...Object.values(ridged()))]){
+      const shape=relief(mask,w,h,found),mesh=outline(mask,w,h,'shield',shape.depth,shape),m=shapeMetrics(mesh,mask,w,h)
+      assert.ok(m.closed&&m.iou>=.95&&m.faces<=4000&&m.holes===(name==='구멍'?1:0),name+JSON.stringify(m))
+      assert.ok([...mesh.lift,...mesh.extra].every(v=>v>=0&&v<=.35),name)
+    }
+  }
 })

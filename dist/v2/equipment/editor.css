@@ -24,3 +24,4 @@
 .gear-scroll summary{padding:8px 0;cursor:pointer;color:var(--mint)}
 #grip-pad{position:static;display:block;max-height:110px;max-width:100%;width:auto;height:auto;margin:5px auto;touch-action:none;cursor:crosshair}
 @media(max-aspect-ratio:1/1){.gear-panel{top:auto;bottom:6px;left:8px;right:8px;width:auto;max-height:49%}.gear-bar{padding:4px 10px}}
+.gear-scroll label[hidden]{display:none}

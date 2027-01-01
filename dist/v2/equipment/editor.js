@@ -22,6 +22,7 @@ const markup=`
       <p>사진에서 로봇이 잡을 자리를 누르거나 끌어 옮기세요.</p>
       <canvas id="grip-pad" aria-label="사진에서 잡을 위치"></canvas>
       <label>크기 <input id="gear-size" type="range" min="0.45" max="1.6" step=".01"></label>
+      <label id="gear-round">볼록함 <input id="gear-bulge" type="range" min="0" max="2" step=".05"></label>
       <label>각도 <input id="gear-angle" type="range" min="-180" max="180" step="1"></label>
       <div class="gear-row"><span></span><button id="gear-remove">떼기</button></div>
     </div>
@@ -70,6 +71,7 @@ export function editor(actor,{done,changed,labels}){
     $('gear-input').open=!item
     if(adjust){
       $('gear-size').value=adjust.scale;$('gear-angle').value=adjust.angle
+      $('gear-round').hidden=item.type!=='shield';$('gear-bulge').value=adjust.bulge??1
       const guide=guides[item.type]
       $('gear-check').textContent=guide.check+' 빠진 부분이 있으면 바닥색을 바꿔 다시 찍으세요.'
       $('gear-tip').hidden=!guide.tip;$('gear-tip').textContent=guide.tip??''
@@ -97,7 +99,7 @@ export function editor(actor,{done,changed,labels}){
     stop()
     const version=revision,key=slot(),type=kind.value
     try{
-      job=new Worker(new URL('./worker.js?v=3',import.meta.url),{type:'module'})
+      job=new Worker(new URL('./worker.js?v=4',import.meta.url),{type:'module'})
       $('gear-cancel').hidden=false;$('gear-build').disabled=true
       note.textContent='사진 읽는 중'
       job.onerror=job.onmessageerror=()=>{if(version===revision)fail('무기 작업이 중단되었습니다. 격납고로 돌아가거나 다시 시도하세요.')}
@@ -130,6 +132,7 @@ export function editor(actor,{done,changed,labels}){
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);grip(e)}
   canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))grip(e)}
   $('gear-size').oninput=e=>adjust({scale:Number(e.target.value)})
+  $('gear-bulge').oninput=e=>adjust({bulge:Number(e.target.value)})
   $('gear-angle').oninput=e=>adjust({angle:Number(e.target.value)})
   for(const which of ['tip','over'])$('gear-'+which).onclick=()=>{const item=items[slot()];adjust(turned(item.type,item.adjust,which))}
   $('gear-remove').onclick=()=>{

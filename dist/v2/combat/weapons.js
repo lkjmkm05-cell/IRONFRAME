@@ -53,13 +53,13 @@ export class Weapons {
         if(target.cuttingHoming)a.track=false
         const offset=diff(target.mover,u.mover)
         if(a.track)a.dir=turn(a.dir,direction(offset),w.turn_rate_deg_per_sec*Math.PI/180/TICK_RATE)
-        const old=u.mover,end=add(old,a.dir,Math.min(w.speed_initial_mps/TICK_RATE,Math.max(0,length(offset)-1.5)))
-        const {width,depth}=core.config.balance.metadata.arena_size_m,r=core.config.ext.physics.unit_radius_m
+        const old=u.mover,end=add(old,a.dir,Math.min(w.speed_initial_mps/TICK_RATE,Math.max(0,length(offset)-(target.radius+.5))))
+        const {width,depth}=core.config.balance.metadata.arena_size_m,r=u.radius
         for(const [axis,limit] of [['x',width/2-r],['z',depth/2-r]])
           end[axis]=Math.max(-limit,Math.min(limit,end[axis]))
         push(end,core.towers,r)
         end.y=Math.min(core.config.ext.physics.max_altitude_m,Math.max(0,end.y))
-        if(age>=windup&&separation(old,end,target.previous,target.mover)<=r+w.projectile_radius_m&&!blocked(end,target.mover,core.towers)){
+        if(age>=windup&&separation(old,end,target.previous,target.mover)<=target.radius+w.projectile_radius_m&&!blocked(end,target.mover,core.towers)){
           target.hits.push(a.hit)
           a.travel=a.age
           // A long lunge outlasts its cooldown. Without this, a fresh strike

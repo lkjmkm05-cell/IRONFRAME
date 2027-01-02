@@ -69,7 +69,20 @@ const balanceRule=object({
     speed_initial_mps:positive,speed_max_mps:positive,tracking_strength:oneOf('strong','medium','weak','weak_pre_fire'),
     heat_per_use:zeroUp,tactical_role:optional(text)})),
 })
+const duration=number({min:1/TICK_RATE})
+const attack={warning_sec:duration,recovery_sec:duration,damage:positive}
+const bossRule=object({
+  max_hp:count,radius_m:positive,height_m:positive,walk_speed_mps:positive,approach_angle_deg:number({min:0,max:75}),
+  stagger_threshold:positive,collapse_sec:duration,decay_delay_sec:duration,decay_per_sec:positive,
+  phase_pause_sec:duration,phase_hp_ratios:list(number({above:0,max:1})),interval_sec:list(duration),
+  hp_dealt_per_point:positive,repeat_limit:count,weapon_mult:object({micro_missile_pod:number({min:1}),railgun:number({min:1})}),
+  fan:object({...attack,count,angle_deg:number({above:0,max:180}),speed_mps:positive}),
+  slam:object({...attack,radius_m:positive,clearance_m:positive}),
+  rain:object({...attack,count,volley_sec:duration,speed_mps:positive,turn_deg_per_sec:positive}),
+  beam:object({...attack,lock_sec:duration,range_m:positive,width_m:positive}),
+})
 const extRule=object({
+  boss:bossRule,
   metadata:object({ext_version:text,requires_balance_version:text,notes:optional(text)}),
   physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive,unit_height_m:positive}),
   timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
@@ -144,6 +157,20 @@ function consistency(b,e){
   }
   for(const a of e.arenas)inExt.push(...layoutIssues(a,b.metadata.arena_size_m,e.physics).map(x=>'arenas.'+a.id+'.'+x))
 
+  const boss=e.boss,{fan,slam,rain,beam,phase_hp_ratios:hp}=boss
+  for(const arena of e.arenas){
+    const towers=mirror(arena.towers)
+    if(boss.height_m>=arena.tower_height_m)inExt.push('boss.height_m: 탑보다 낮아야 합니다')
+    if(towers.some((a,i)=>towers.slice(i+1).some(t=>Math.hypot(a.x-t.x,a.z-t.z)-a.r-t.r<=boss.radius_m*2)))
+      inExt.push('boss.radius_m: 탑 사이를 통과할 수 없습니다')
+  }
+  const reserve=Math.floor(Math.min(...e.frames.map(f=>f.max_hp))*e.supply.stripped_hp_ratio)
+  if(Math.max(fan.damage*fan.count,slam.damage,rain.damage*rain.count,beam.damage)>=reserve)
+    inExt.push('boss.damage: 한 번의 공격으로 응급 기체가 격파됩니다')
+  if(beam.lock_sec>beam.warning_sec||Math.round(beam.lock_sec*TICK_RATE)*b.base_movement.walk_speed_mps/TICK_RATE<=beam.width_m/2+e.physics.unit_radius_m)
+    inExt.push('boss.beam.lock_sec: 고정 후 걸어서 피할 수 있어야 합니다')
+  if(hp.length!==2||hp[0]>=1||hp[0]<=hp[1]||boss.interval_sec.length!==3)
+    inExt.push('boss.phase_hp_ratios: 세 단계의 HP 경계와 간격을 확인하세요')
   if(e.metadata.requires_balance_version!==b.metadata.balance_version)
     inExt.push('metadata.requires_balance_version: 원본 버전 '+b.metadata.balance_version+'과 다릅니다')
   const sameIds=(expected,actual,path)=>{
@@ -208,6 +235,13 @@ export function createConfig(balanceText,extText){
     windup:tick(f.windup_sec),active:tick(f.active_sec),recovery:tick(f.recovery_sec)}}))]
   const arenas=Object.fromEntries(ext.arenas.map(a=>[a.id,{id:a.id,name:a.name,height:a.tower_height_m,towers:mirror(a.towers)}]))
   return freeze({balance,ext,frames,weapons,strikes,arenas,
+    boss:{...ext.boss,interval:ext.boss.interval_sec.map(tick),pause:tick(ext.boss.phase_pause_sec),
+      collapse:tick(ext.boss.collapse_sec),delay:tick(ext.boss.decay_delay_sec),
+      lock:tick(ext.boss.beam.lock_sec),volley:tick(ext.boss.rain.volley_sec),
+      attacks:Object.fromEntries(['fan','slam','rain','beam'].map(id=>{
+        const a=ext.boss[id]
+        return [id,{...a,id,warning:tick(a.warning_sec),recovery:tick(a.recovery_sec)}]
+      }))},
     awakening:{...ext.awakening,duration:tick(ext.awakening.duration_sec),easyDelay:tick(ext.awakening.easy_delay_sec)},
     levels:Object.fromEntries(ext.bots.levels.map(l=>[l.id,{...l,reaction:tick(l.reaction_sec),weave:tick(l.weave_sec)}])),
     styles:Object.fromEntries(ext.bots.styles.map(s=>[s.id,s])),ticks:{

@@ -83,14 +83,14 @@ export class Stance {
     const dash=is('BoostDash')||is('ChaffStep')
     const moving=speed>1.2&&!u.stun&&!u.down&&(ground||dash)&&!is('ShieldGuard')&&!is('LandingVent')
     // 평소에는 바닥에서 떠서 이동한다. 판정 위치는 바닥 그대로다.
-    const hovering=moving&&ground&&!is('OverheatShutdown')&&!u.melee
+    const hovering=!u.boss&&moving&&ground&&!is('OverheatShutdown')&&!u.melee
     // 이동하는 쪽을 보고 나아가다가, 공격하거나 막을 때는 상대를 본다.
     const face=u.down?this.yaw:u.attack||u.guarding||is('ShieldGuard')||is('ChaffStep')||!moving?aim:u.yaw
     this.yaw=turn(this.yaw+turn(face-this.yaw)*(1-Math.exp(-15*dt)))
 
     const goal={guard:is('ShieldGuard')?1:0,aim:shooting?1:0,glide:dash||u.melee&&!(u.attack?.stage>1)&&u.attack?.age<u.attack?.travel?1:0,hover:hovering?1:0,
       rise:!ground&&!dash&&!u.melee&&!u.down?1:0,crouch:is('LandingVent')?1:u.stun?.55:is('ShieldGuard')?.4:0,
-      fall:u.down?1:0,slump:is('OverheatShutdown')?1:u.stun?.7:0}
+      fall:u.down?1:0,slump:is('Collapse')||is('OverheatShutdown')?1:u.stun?.7:0}
     const quick={guard:26,aim:32,glide:18,hover:9,rise:10,crouch:22,slump:12,fall:u.down?13:8}
     for(const k of levels)this[k]=ease(this[k],goal[k],quick[k],dt)
     this.recoil=shooting&&u.attack.age>=u.attack.windup?clamp(1-(u.attack.age-u.attack.windup)/9):ease(this.recoil,0,12,dt)

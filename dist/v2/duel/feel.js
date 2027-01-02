@@ -12,9 +12,12 @@ const impacts={
 }
 export function impact({type,stage,weapon}){
   if(type==='guard'||type==='dead')return impacts[type]
+  if(type==='hit'&&bossHit[weapon])return bossHit[weapon]
   if(type==='hit')return stage>=3?impacts.finish:stage?impacts.strike:impacts[weapon]
   return null
 }
+const bossHit={fan:impacts.auto_shotgun,slam:impacts.finish,beam:impacts.railgun,rain:impacts.micro_missile_pod}
+const bossSound={fan:'auto_shotgun',slam:'smash',beam:'railgun',rain:'micro_missile_pod'}
 const plain={awaken:'awaken',boost:'boost',step:'step',land:'land',down:'down',block:'block'}
 // 열기 경고는 내 기체 것만 들린다.
 const warnings={redline:'redline',overheat:'overheat'}
@@ -34,7 +37,7 @@ export function react(events){
       if(mine||e.by===0)out.shake=Math.max(out.shake,i.shake)
       if(mine||e.by===0&&e.stage>0&&e.type!=='guard')out.buzz=Math.max(out.buzz,i.buzz)
     }
-    const name=i?.sound??(e.type==='fire'?e.weapon:plain[e.type]??(mine?warnings[e.type]:undefined))
+    const name=i?.sound??(e.type==='bossAttack'?bossSound[e.kind]:e.type==='fire'?e.weapon:plain[e.type]??(mine?warnings[e.type]:undefined))
     if(name)out.sounds.push({name,event:e})
   }
   return out

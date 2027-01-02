@@ -41,7 +41,7 @@ export function damage(u,hits,config,units){
       u.hp=Math.max(0,u.hp-damage)
       if(u.awaken&&before>u.hp){
         u.awaken.charge(before-u.hp,false)
-        units[hit.owner]?.awaken.charge(before-u.hp,true)
+        units[hit.owner]?.awaken?.charge(before-u.hp,true)
       }
       u.stagger+=stagger
       u.delay=config.ticks.staggerDecayDelay

@@ -39,7 +39,10 @@ function impacts(state){
   for(const [slot,ticks] of holds)view.hold(slot,ticks)
   if(size&&feel.shake&&!calm.matches)shake.hit(size)
   if(feel.buzz)buzz.play(ms)
-  for(const e of events)if(e.type==='block')view.spark(e)
+  for(const e of events){
+    if(e.type==='block')view.spark(e)
+    if(e.type==='bossAttack')view.fire(e)
+  }
   for(const {name,event} of sounds){
     const {gain,pan}=place(state,event)
     sound.play(name,event.tick,gain,pan)
@@ -94,7 +97,7 @@ const clock=new FixedClock(()=>{
     $('report').hidden=false
     const results={win:'승리',loss:'패배',draw:'무승부'}
     $('outcome').textContent=results[current.result]??(!current.unit.hp&&!current.enemy.hp?'동시 격파':current.unit.hp?'표적 격파':'기체 파손')
-    $('summary').textContent=current.supply?'최종 보급　아군 '+current.supply[0]+'%  /  상대 '+current.supply[1]+'%':''
+    $('summary').textContent=core.boss?'남은 보급 '+current.supply[0]+'% · 보스 HP '+Math.ceil(current.enemy.hp):current.supply?'최종 보급　아군 '+current.supply[0]+'%  /  상대 '+current.supply[1]+'%':''
     $('retry').textContent=current.supply?'다시 대전':'다시 훈련'
   }
 })
@@ -139,18 +142,23 @@ async function reload(){
   }
   problem(store.current?'수치 파일 오류 · 직전 설정으로 계속합니다':'전투를 시작할 수 없습니다',store.error)
 }
+const solo=()=>$('battle').value==='boss'
+const sizeOfTeam=()=>solo()?1:Number($('battle').value)
 function spawn(){
-  const teamSize=Number($('battle').value)
+  const boss=solo(),teamSize=sizeOfTeam()
   mode=teamSize?'bot':$('mode').value
   finished=false
   $('report').hidden=true
   $('hud').classList.toggle('match',!!teamSize)
   $('format').textContent=teamSize?teamSize+' 대 '+teamSize:''
-  $('versus').hidden=!teamSize
-  const styles=teamSize?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
+  $('versus').hidden=!teamSize||boss
+  $('boss-panel').hidden=!boss
+  $('hud').classList.toggle('boss',boss)
+  $('target').hidden=boss
+  const styles=teamSize&&!boss?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
   const awakening=store.current.awakening.enabled&&$('awakening').value==='on'
   $('awake-hint').hidden=!awakening
-  core=new CombatCore(store.current,{teamSize,styles,awakening,level:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
+  core=new CombatCore(store.current,{teamSize,boss,styles,awakening,level:boss?'normal':$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
   lives=teamSize?outlook(store.current,line(),teamSize).count:0
   previous=current=core.snapshot()
@@ -164,12 +172,14 @@ function spawn(){
   view?.calm()
 }
 const options=$('options')
-const choices=[...fields.flat().filter(Boolean),'battle','awakening','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
+const choices=[...fields.flat().filter(Boolean),'battle','boss-robot','awakening','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
 function setFields(){
-  const size=Number($('battle').value)
+  const size=sizeOfTeam()
   $('awakening').closest('div').hidden=!store.current.awakening.enabled
   $('mode-row').hidden=!!size
-  $('rules').hidden=$('opponent-row').hidden=$('arena-row').hidden=$('level-row').hidden=!size
+  $('arena-row').hidden=!size
+  $('boss-rules').hidden=$('boss-row').hidden=!solo()
+  $('rules').hidden=$('opponent-row').hidden=$('level-row').hidden=!size||solo()
   $('partner-row').hidden=$('rival-row').hidden=size!==2
   const emergency=$('frame').querySelector('[value="stripped_emergency"]')
   if(emergency){
@@ -203,13 +213,16 @@ function prepare(){
 }
 // 사진 로봇은 고른 뒤에 읽는다. 열지 못하면 출격하지 않고 다른 로봇을 고르게 한다.
 const crew=new Crew(async id=>{
+  // A boss needs its own rig even when it uses the player's photo.
+  if(id.startsWith('boss:'))id=id.slice(5)
   if(!id)return {actor:baseRobot(),missing:[]}
   const {body,slots}=await garage.open(Number(id))
   const actor=await unit(body,pose)
   return {actor,missing:await arm(actor,slots)}
 },({actor})=>disposeBody(actor.body))
 async function equip(){
-  const ids=(Number($('battle').value)?line():line().slice(0,1)).map(r=>r.robot)
+  const ids=(sizeOfTeam()?line():line().slice(0,1)).map(r=>r.robot)
+  if(solo())ids.push('boss:'+$('boss-robot').value)
   const found=await crew.gather(ids,(i,n)=>$('note').textContent='기체를 준비하고 있습니다.'+(n>1?' ('+i+'/'+n+')':''))
   const actors=found.robots.map(r=>r.actor)
   if(view)view.field(actors)
@@ -242,7 +255,7 @@ $('deploy').onclick=async()=>{
   }catch(e){
     console.error(e)
     $('note').textContent=/WebGL/i.test(e.message)?'3D 화면을 열 수 없습니다. WebGL을 지원하는 브라우저에서 여세요.'
-      :(Number($('battle').value)?seats[e.seat??0]+' ':'이 ')+'로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
+      :(e.seat===3?'보스 ':sizeOfTeam()?seats[e.seat??0]+' ':'이 ')+'로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
   }finally{busy=$('deploy').disabled=$('close').disabled=false}
 }
 $('close').onclick=()=>{sound.unlock();options.close('cancel')}
@@ -267,7 +280,7 @@ function face(id){
 function battleHud(state){
   const {unit,enemy,supply}=state
   hud.update(state,core,sight,{squad:lives?marks(unit.sortie,lives):'',
-    enemyName:supply?'상대 '+(enemy.slot===1?'01':'02')+' '+core.bots[enemy.slot].style.name:'훈련 표적'})
+    enemyName:core.boss?robotNames.get($('boss-robot').value):supply?'상대 '+(enemy.slot===1?'01':'02')+' '+core.bots[enemy.slot].style.name:'훈련 표적'})
   hud.portrait(face(line()[lives?unit.sortie:0].robot))
   hud.scan(state,core)
   if(!options.open)return
@@ -286,6 +299,9 @@ function threats(marks){
     arrow.hidden=!mark
     if(!mark)return
     arrow.className=mark.hot?'hot':''
+    if(mark.name)arrow.dataset.attack=mark.name
+    else delete arrow.dataset.attack
+    arrow.style.setProperty('--counter',-mark.angle+'rad')
     arrow.style.transform='rotate('+mark.angle+'rad)'
   })
 }
@@ -320,7 +336,7 @@ let cards=[]
 async function robots(){
   cards=await garage.list().catch(()=>[])
   for(const card of cards)robotNames.set(String(card.id),card.name)
-  for(const card of cards)for(const id of ['robot','robot2','robot3'])$(id).add(new Option([card.name,...(card.gear??[]).map(k=>gearNames[k]).filter(Boolean)].join(' · '),card.id))
+  for(const card of cards)for(const id of ['robot','robot2','robot3','boss-robot'])$(id).add(new Option([card.name,...(card.gear??[]).map(k=>gearNames[k]).filter(Boolean)].join(' · '),card.id))
   $('make').hidden=!!cards.length
 }
 function frame(now){
@@ -328,11 +344,12 @@ function frame(now){
   const state=interpolate(previous,current,alpha)
   const elapsed=last===undefined?16:now-last
   impacts(state)
-  const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0),core.arena)
+  const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0),core.arena,core.boss?.rules)
   threats(marks)
   last=now
   battleHud(state)
-  hud.place(label,sight)
+  if(core.boss)hud.placeBoss(label,state,marks)
+  else hud.place(label,sight)
   requestAnimationFrame(frame)
 }
 watchData(reload)

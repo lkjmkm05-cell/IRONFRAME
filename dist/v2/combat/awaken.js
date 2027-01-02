@@ -7,10 +7,10 @@ export class Awakening {
     this.left=this.readyTicks=this.troubleTicks=0
   }
   get full(){return this.gauge>=this.rules.capacity}
-  charge(hp,dealt){
+  charge(hp,dealt,perPoint){
     if(this.left||this.full)return
     const r=this.rules
-    this.gauge=Math.min(r.capacity,this.gauge+hp/(dealt?r.hp_dealt_per_point:r.hp_lost_per_point))
+    this.gauge=Math.min(r.capacity,this.gauge+hp/(perPoint??(dealt?r.hp_dealt_per_point:r.hp_lost_per_point)))
   }
   start(u,config){
     const {thermal:t,weapon:w}=u

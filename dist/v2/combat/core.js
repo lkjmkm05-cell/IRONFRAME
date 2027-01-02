@@ -89,6 +89,9 @@ export class CombatCore {
     this.time=this.serial=0
     this.result=null
     this.shots=[]
+    // What happened on the latest tick, for sound and effects. Nothing in the
+    // simulation reads this back, so it stays out of snapshot().
+    this.events=[]
     const frames=[frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
     this.supply=teamSize?new Supply(config,frames):null
     const gap=distance|| (teamSize?60:0)
@@ -135,16 +138,54 @@ export class CombatCore {
       if(score(this.units[other])+6<score(this.units[u.target]))u.target=other
     }
   }
+  emit(type,u,more){
+    const {x,y,z}=u.mover
+    this.events.push({type,tick:this.time,slot:u.slot,...more,x,y,z})
+  }
+  // Actions and heat states that began on this tick.
+  changes(before){
+    for(const [i,{state,airborne,redline}] of before.entries()){
+      const u=this.units[i],t=u.thermal
+      if(!u.hp)continue
+      if(t.state!==state){
+        if(t.state==='BoostDash'||t.state==='AerialAscent')this.emit('boost',u)
+        else if(t.state==='ChaffStep')this.emit('step',u)
+        else if(t.isOverheated)this.emit('overheat',u)
+      }
+      if(airborne&&!t.airborne)this.emit('land',u)
+      if(!redline&&t.isRedline)this.emit('redline',u)
+    }
+  }
+  // One attack is one event per tick, however many of its projectiles land.
+  resolve(u,config){
+    const alive=u.hp,{stun,down}=u,guard=u.thermal.isGuarding
+    damage(u,u.hits,config)
+    if(!alive)return
+    let by
+    for(const hit of new Set(u.hits)){
+      by=hit.owner
+      this.emit(guard?'guard':'hit',u,{by,weapon:hit.w.id,stage:hit.stage??0})
+    }
+    if(!u.hp)this.emit('dead',u,{by,stage:[...u.hits].at(-1)?.stage??0})
+    else if(u.down&&!down)this.emit('down',u,{by})
+    else if(u.stun>stun)this.emit('stun',u,{by})
+  }
   tick(command={},other){
+    this.events=[]
     if(this.result)return
     if(this.pending){this.config=this.pending;this.pending=null}
     const config=this.config
     this.time++
     const commands=[command,other]
+    const before=this.units.map(u=>({state:u.thermal.state,airborne:u.thermal.airborne,redline:u.thermal.isRedline}))
     const inputs=this.units.map((_,i)=>commands[i]??(this.supply?practiceCommand(this,i):{}))
     this.units.forEach((u,i)=>u.move(inputs[i],this.units[u.target],config))
-    if(!this.enemy)return
-    for(const [i,u] of this.units.entries())u.weapon.advance(u,this.units[u.target],this,i)
+    if(!this.enemy)return this.changes(before)
+    for(const [i,u] of this.units.entries()){
+      const sent=this.shots.length
+      u.weapon.advance(u,this.units[u.target],this,i)
+      if(this.shots.length>sent)this.emit('fire',u,{weapon:u.weapon.id})
+    }
     this.shots=this.shots.filter(b=>{
       const target=this.units[b.target]
       const miss=fly(b,target.previous,target.mover,target.cuttingHoming)
@@ -160,9 +201,10 @@ export class CombatCore {
         // Lying still is counted from the tick that meets the ground.
         if(!u.thermal.airborne&&!--u.down)u.rise=config.ticks.rise
       }else if(u.rise)u.rise--
-      else damage(u,u.hits,config)
+      else this.resolve(u,config)
       u.hits.length=0
     }
+    this.changes(before)
     if(this.supply)this.settle()
     if(!this.result&&this.units.length===4)this.retarget()
   }

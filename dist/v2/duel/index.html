@@ -33,6 +33,10 @@
 <div id="rival-row" hidden><dt>상대2</dt><dd><select id="rival" aria-label="두 번째 상대 프레임"></select></dd></div>
 <div id="mode-row"><dt>표적</dt><dd><select id="mode" aria-label="표적 행동"><option value="idle">정지</option><option value="walk">횡이동</option><option value="guard">가드</option><option value="attack">라이플 반격</option></select></dd></div>
 </dl>
+<dl class="fields" id="feel">
+<div><dt>소리</dt><dd><select id="volume" aria-label="소리 크기"><option value="0">끔</option><option value="0.3">작게</option><option value="0.6">보통</option><option value="1">크게</option></select></dd></div>
+<div><dt>효과</dt><dd><label><input type="checkbox" id="shake"> 화면 흔들림</label> <label><input type="checkbox" id="buzz"> 진동</label> <small id="shake-note"></small> <small id="buzz-note"></small></dd></div>
+</dl>
 <details><summary>시험 수치</summary><dl class="fields">
 <div><dt>위치</dt><dd id="position">0, 0, 0 m</dd></div>
 <div><dt>속도</dt><dd><span id="walk">—</span> / <span id="dash">—</span></dd></div>

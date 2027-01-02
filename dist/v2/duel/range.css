@@ -47,6 +47,10 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 #sight{position:absolute;left:0;top:0;padding:1px 8px;border-radius:4px;background:#07131bb8;font-size:13px;white-space:nowrap}
 #sight.sync{color:#7dffe9}#sight.direct{color:#ffc04d}#sight.far{color:#c3ccd1}#sight.safe{color:#fff}
 #actions .near{border:3px solid #fff;box-shadow:0 0 0 2px #07131b,0 0 14px 3px #fffc}
+#feel label{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin-right:12px;cursor:pointer}
+#feel input{width:20px;height:20px;margin:0;accent-color:#67e7d0}
+#feel input:disabled{opacity:.5}
+#feel small{color:#9fb6c0}
 #notice{position:absolute;left:50%;top:36%;transform:translateX(-50%);margin:0;padding:8px 16px;border:1px solid #ffd58a;border-radius:10px;background:#2b2413f0;color:#ffe6b5;font-size:13px;max-width:90vw}#notice:empty{display:none}
 #threats{position:absolute;inset:0}
 #threats i{position:absolute;left:50%;top:50%;width:0;height:0}

@@ -4,6 +4,7 @@ import {baseUnit} from '../play/unit.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
 import {hasten} from '../artic/gaze.js'
 import {arm,armBot} from './arsenal.js'
+import {Hold} from './feel.js'
 import {Stance,decorate,turn} from './stance.js'
 
 export {arm}
@@ -16,6 +17,7 @@ const looks={OverheatShutdown:[.62,.36,.32],LandingVent:[.95,.86,.72]}
 export class Puppet {
   constructor(scene,actor,foe,tone=[1,1,1]){
     this.foe=foe
+    this.hold=new Hold()
     this.tone=tone
     this.hero=new T.Group()
     // 기울일 때는 발이 아니라 몸 가운데를 중심으로 돈다.
@@ -45,6 +47,7 @@ export class Puppet {
   // 반환한 기체는 부른 쪽에서 정리한다.
   use(actor){
     const old=this.actor
+    this.hold.reset()
     if(old)this.tilt.remove(old.body)
     this.actor=actor
     this.stance=new Stance(actor.rig,actor.arms)
@@ -67,8 +70,13 @@ export class Puppet {
   }
   update(u,aim,range,dt){
     const shown=this.hero.visible=this.ring.visible=!!u?.hp
+    const s=this.stance,{hold}=this
+    if(!shown||s.warp!==u.warp)hold.reset()
     if(!shown)return
-    const s=this.stance.update(u,aim,range,dt)
+    // 멈춘 동안에도 위치는 계속 따라간다.
+    const attack=hold.delay(u.attack),still=hold.step(dt)
+    if(still)s.at={x:u.x,z:u.z}
+    else s.update(attack===u.attack?u:{...u,attack},aim,range,dt)
     this.hero.position.set(u.x,u.y,u.z)
     this.hero.rotation.y=s.yaw
     this.ring.position.set(u.x,.08,u.z)
@@ -76,7 +84,7 @@ export class Puppet {
     this.tilt.rotation.set(s.leanX*(1-s.fall)-1.48*s.fall,0,s.leanZ*(1-s.fall))
     this.tilt.position.y=centre*(1-s.fall)+.85*s.fall+.22*s.glide+1.1*s.hover-.03*s.crouch
     if(this.actor.arms?.blade)this.actor.blade.cutting=s.cutting
-    this.actor.apply(s.mode,s.t,dt)
+    if(!still)this.actor.apply(s.mode,s.t,dt)
     this.paint(u)
     this.shield.visible=s.guard>.05
     // 사진 방패가 있으면 막은 옅게 둔다.

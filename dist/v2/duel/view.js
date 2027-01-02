@@ -96,7 +96,7 @@ export function createView(canvas,actor){
     })
   }
   let ground,size='',w=0,h=0,ratio=0
-  function render(state,config,elapsed,running,sight){
+  function render(state,config,elapsed,running,sight,jolt){
     const {width,depth}=config.balance.metadata.arena_size_m
     if(size!==width+'x'+depth){
       if(ground){
@@ -126,6 +126,7 @@ export function createView(canvas,actor){
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
     camera.position.set(x-dx*17,y+lift,z-dz*17)
     camera.lookAt(x+dx*7,y+3+(e.y-y)*Math.min(.44,7/Math.max(1,state.range)),z+dz*7)
+    if(jolt){camera.translateX(jolt.x);camera.translateY(jolt.y)}
     aim.position.set(e.x,e.y+2.65,e.z)
     aim.quaternion.copy(camera.quaternion)
     aim.scale.setScalar(Math.max(1,state.range/60))
@@ -135,5 +136,7 @@ export function createView(canvas,actor){
     return {marks:threats(state,camera,angle),label:label(sight)}
   }
   function replace(next){disposeBody(puppets[0].use(next).body)}
-  return {render,replace}
+  function hold(slot,ticks){puppet(slot).hold.add(ticks)}
+  function calm(){for(const p of puppets)p?.hold.reset()}
+  return {render,replace,hold,calm}
 }

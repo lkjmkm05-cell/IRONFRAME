@@ -4,6 +4,8 @@ import {FixedClock,interpolate} from './clock.js'
 import {ConfigStore,readData,watchData} from './config-store.js'
 import {createView} from './view.js'
 import {Sight,sights} from './sight.js'
+import {Buzz,Shake,loadSettings,react,saveSettings} from './feel.js'
+import {Sound,place} from './sound.js'
 import {arm,baseRobot} from './puppet.js'
 import {unit} from '../play/unit.js'
 import {pose} from '../artic/motion.js'
@@ -15,6 +17,35 @@ const garage=hangar()
 let core,view,previous,current,last,running=false
 // 화면에 올라간 로봇. 빈 글자는 기본 기체다.
 let worn,sortied=false
+
+// 타격감. 끄거나 켜도 전투 결과는 같다.
+const feel=loadSettings(),sound=new Sound(),buzz=new Buzz(),shake=new Shake()
+const calm=matchMedia('(prefers-reduced-motion: reduce)')
+let events=[]
+sound.setVolume(feel.volume)
+function impacts(state){
+  const {holds,shake:size,buzz:ms,sounds}=react(events)
+  events=[]
+  for(const [slot,ticks] of holds)view.hold(slot,ticks)
+  if(size&&feel.shake&&!calm.matches)shake.hit(size)
+  if(feel.buzz)buzz.play(ms)
+  for(const {name,event} of sounds){
+    const {gain,pan}=place(state,event)
+    sound.play(name,event.tick,gain,pan)
+  }
+}
+function bindFeel(){
+  const save=()=>saveSettings(feel)
+  $('volume').value=[...$('volume').options].map(o=>o.value).reduce((a,b)=>Math.abs(b-feel.volume)<Math.abs(a-feel.volume)?b:a)
+  $('volume').onchange=()=>{feel.volume=Number($('volume').value);sound.setVolume(feel.volume);sound.unlock();sound.preview();save()}
+  $('buzz').checked=feel.buzz&&buzz.works;$('buzz').disabled=!buzz.works
+  $('buzz-note').textContent=buzz.works?'':'이 기기는 지원하지 않습니다'
+  $('buzz').onchange=()=>{feel.buzz=$('buzz').checked;save()}
+  const motion=()=>{$('shake').checked=feel.shake&&!calm.matches;$('shake').disabled=calm.matches;$('shake-note').textContent=calm.matches?'기기의 동작 줄이기가 켜져 있습니다':''}
+  motion();calm.addEventListener?.('change',motion)
+  $('shake').onchange=()=>{feel.shake=$('shake').checked;save()}
+}
+bindFeel()
 
 const states={WalkIdle:'지상',Airborne:'낙하',BoostDash:'대시',AerialAscent:'상승',ChaffStep:'채프 스텝',ShieldGuard:'가드',LandingVent:'착지 방열',OverheatShutdown:'오버히트'}
 const input=bindInput({pad:$('pad'),thumb:$('thumb'),buttons:[...document.querySelectorAll('[data-control]')],
@@ -38,11 +69,13 @@ const clock=new FixedClock(()=>{
   const {x,z}=command
   core.tick({...command,x:x*c-z*s,z:x*s+z*c},training())
   current=core.snapshot()
+  events.push(...core.events)
   look()
   if(current.unit.warp!==previous.unit.warp)input.clear()
   if(current.result||!current.unit.hp||!current.enemy.hp){
     finished=true
     input.clear()
+    if(current.result)sound.play(current.result,core.time)
     $('report').hidden=false
     const results={win:'승리',loss:'패배',draw:'무승부'}
     $('outcome').textContent=results[current.result]??(!current.unit.hp&&!current.enemy.hp?'동시 격파':current.unit.hp?'표적 격파':'기체 파손')
@@ -55,17 +88,20 @@ function pause(){
   if(!running)return
   running=false
   input.clear()
+  quiet()
   $('paused').hidden=false
 }
+function quiet(){sound.pause();buzz.stop()}
 function resume(){
   if(running||!core||!view||!sortied||options.open)return
   clock.reset()
   previous=current
   running=true
+  sound.resume()
   $('paused').hidden=true
 }
 $('pause').onclick=pause
-$('resume').onclick=resume
+$('resume').onclick=()=>{sound.unlock();resume()}
 window.addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 
@@ -103,6 +139,10 @@ function spawn(){
   look()
   clock.reset()
   input.clear()
+  events=[]
+  shake.reset()
+  sound.reset()
+  view?.calm()
 }
 const options=$('options')
 const choices=['robot','battle','frame','weapon','mode','distance','opponent','partner','rival']
@@ -125,6 +165,7 @@ function prepare(){
   saved=choices.map(id=>$(id).value)
   running=false
   input.clear()
+  quiet()
   setFields()
   $('note').textContent=''
   $('close').hidden=!sortied
@@ -160,6 +201,8 @@ function tell(text){
 let busy=false
 $('deploy').onclick=async()=>{
   if(busy)return
+  // 휴대전화는 손으로 누른 순간에만 소리를 켤 수 있다.
+  sound.unlock()
   busy=$('deploy').disabled=$('close').disabled=true
   $('note').textContent='기체를 준비하고 있습니다.'
   try{
@@ -172,7 +215,7 @@ $('deploy').onclick=async()=>{
       :'이 로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
   }finally{busy=$('deploy').disabled=$('close').disabled=false}
 }
-$('close').onclick=()=>options.close('cancel')
+$('close').onclick=()=>{sound.unlock();options.close('cancel')}
 options.oncancel=e=>{e.preventDefault();if(sortied&&!busy)options.close('cancel')}
 options.onclose=()=>{
   if(options.returnValue==='deploy')spawn()
@@ -259,7 +302,9 @@ async function robots(){
 function frame(now){
   const alpha=running?clock.advance(now):1
   const state=interpolate(previous,current,alpha)
-  const {marks,label}=view.render(state,core.config,last===undefined?16:now-last,running,sight.state)
+  const elapsed=last===undefined?16:now-last
+  impacts(state)
+  const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0))
   threats(marks)
   caption(label)
   last=now

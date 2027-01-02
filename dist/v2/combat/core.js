@@ -67,9 +67,9 @@ class Fighter {
   }
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal
-    const {hp,maxHp,stagger,stun,flash,weapon}=this
+    const {hp,maxHp,stagger,stun,flash,weapon}=this,a=weapon.attack
     return {shield:this.shield,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
-      melee:!!weapon.attack?.melee,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
+      melee:!!a?.melee,attack:a&&{melee:a.melee,age:a.age,travel:a.travel,windup:a.hit.w.ticks.windup},target:this.target,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
       redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}
   }
 }
@@ -161,6 +161,6 @@ export class CombatCore {
     const others=this.units.filter(u=>u!==this.player&&u!==this.enemy).map(u=>u.snapshot())
     return {tick:this.time,unit,enemy,others,range,sync:synced(this.config.weapons[this.player.weapon.id],range),
       supply:this.supply?.display(),result:this.result,
-      shots:this.shots.map(b=>({...b.p,id:b.id,owner:b.owner,dir:{...b.dir},weapon:b.w.id}))}
+      shots:this.shots.map(b=>({...b.p,id:b.id,owner:b.owner,target:b.target,dir:{...b.dir},weapon:b.w.id}))}
   }
 }

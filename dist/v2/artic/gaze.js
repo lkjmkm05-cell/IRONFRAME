@@ -147,6 +147,6 @@ ${face.tiles.map((t,i)=>`  if(abs(id-${t.layer}.)<.5){
   vec3 gazeA=texture2D(gazeMap,shotA).rgb,gazeB=texture2D(gazeMap,shotB).rgb;
 ${f?`  gazeA=${closer('gazeA','shotA','vShot.x')};gazeB=${closer('gazeB','shotB','vShot.y')};`:''}
   vec3 gazeRing=vGaze.x*vGaze.y>.5?mix(gazeA+vTone.rgb*vTone.a,gazeB-vTone.rgb*(1.-vTone.a),vTone.a):vGaze.x>.5?gazeA:gazeB;
-  diffuseColor.rgb=mix(diffuseColor.rgb,max(gazeRing,0.),vGaze.z);
-${top<0?'':'  diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(gazeMap,vGazeC.xy/vGazeC.z).rgb,vGaze.w);'}`)
+  diffuseColor.rgb=mix(diffuseColor.rgb,max(gazeRing,0.)*diffuse,vGaze.z);
+${top<0?'':'  diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(gazeMap,vGazeC.xy/vGazeC.z).rgb*diffuse,vGaze.w);'}`)
 }

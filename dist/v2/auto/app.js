@@ -435,11 +435,11 @@ function robot(card){
   }
   const date=new Date(card.made)
   info.textContent=[(date.getMonth()+1)+'월 '+date.getDate()+'일',...card.gear.map(k=>names[k])].join(' · ')
-  const go=button('전투',()=>launch(card))
+  const go=button('대전',()=>{location.href='../duel/?robot='+card.id})
   go.className='main'
   const row=document.createElement('div')
   row.className='row'
-  row.append(go,button('무기',()=>launch(card,true)),button('관절',()=>mend(card)),button('지우기',b=>{
+  row.append(go,button('드론전',()=>launch(card)),button('무기',()=>launch(card,true)),button('관절',()=>mend(card)),button('지우기',b=>{
     if(b.dataset.sure)return erase(card)
     b.dataset.sure='1';b.textContent='정말 지우기'
     b.setAttribute('aria-label',card.name+' 정말 지우기. 되돌릴 수 없습니다')

@@ -57,7 +57,7 @@ export function slash(rig,phase,m){
   m.handR.premultiply(swing)
 }
 // 팔을 어깨부터 차례로 목표 방향까지 돌린다. 목표는 기체 좌표의 회전이다.
-function steer(rig,m,side,goals,amount){
+export function steer(rig,m,side,goals,amount){
   const spin=(id,goal,pin,at)=>{
     const now=new T.Quaternion().setFromRotationMatrix(m[id])
     m[id]=new T.Matrix4().makeRotationFromQuaternion(now.slerp(goal,amount))
@@ -69,7 +69,7 @@ function steer(rig,m,side,goals,amount){
   spin('fore'+side,goals.fore,b,b.clone().applyMatrix4(m['arm'+side]))
   spin('hand'+side,goals.hand,c,c.clone().applyMatrix4(m['fore'+side]))
 }
-const along=(rig,from,to,direction)=>new T.Quaternion().setFromUnitVectors(
+export const along=(rig,from,to,direction)=>new T.Quaternion().setFromUnitVectors(
   new T.Vector3(...rig.pins[to]).sub(new T.Vector3(...rig.pins[from])).normalize(),direction.normalize())
 // 총구가 향할 방향. 기체보다 낮게 떠 있는 드론을 조금 내려다본다.
 const sight=yaw=>new T.Quaternion().setFromEuler(new T.Euler(.13,yaw,0,'YXZ'))

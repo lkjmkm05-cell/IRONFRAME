@@ -1,8 +1,9 @@
 import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
+import {disposeBody} from '../play/view.js'
+import {Puppet,baseRobot} from './puppet.js'
 
-const unitHeight=5.3
-// One Three.js unit is one metre. The arena is a greybox until stage 4.
+// One Three.js unit is one metre.
 function buildGround(scene,width,depth){
   const group=new T.Group()
   const floor=new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshStandardMaterial({color:0x22333f,roughness:.9}))
@@ -30,41 +31,33 @@ function buildGround(scene,width,depth){
   scene.add(group)
   return group
 }
-function buildUnit(scene){
-  const unit=new T.Group(),armour=new T.MeshStandardMaterial({color:0xd7e3e8,roughness:.55})
-  const body=new T.Mesh(new T.CapsuleGeometry(1,unitHeight-2,6,16),armour)
-  body.position.y=unitHeight/2
-  const visor=new T.Mesh(new T.BoxGeometry(1.1,.35,.4),new T.MeshBasicMaterial({color:0x5ff0cf}))
-  visor.position.set(0,unitHeight-1.1,.85)
-  const nose=new T.Mesh(new T.ConeGeometry(.5,1.2,3),new T.MeshBasicMaterial({color:0x5ff0cf}))
-  nose.rotation.x=Math.PI/2;nose.position.set(0,.12,2.2)
-  unit.add(body,visor,nose);scene.add(unit)
-  return unit
+// 화면 밖에 있는 상대와 나를 향해 오는 탄의 방향. 0은 화면 위쪽(앞), 양수는 오른쪽이다.
+const eye=new T.Vector3()
+function threats(state,camera,forward){
+  const {unit}=state,marks=[]
+  const add=(p,hot)=>{
+    eye.set(p.x,p.y+2.65,p.z).project(camera)
+    if(eye.z<1&&Math.abs(eye.x)<.96&&Math.abs(eye.y)<.96)return
+    const dx=p.x-unit.x,dz=p.z-unit.z
+    marks.push({hot,angle:Math.atan2(dx*Math.cos(forward)+dz*Math.sin(forward),dx*Math.sin(forward)-dz*Math.cos(forward))})
+  }
+  for(const u of [state.enemy,...state.others])if(u.slot%2&&u.hp)add(u,false)
+  const near=state.shots.filter(b=>b.target===unit.slot).map(b=>({...b,d:Math.hypot(b.x-unit.x,b.y-unit.y,b.z-unit.z)})).filter(b=>b.d<70).sort((a,b)=>a.d-b.d)
+  for(const b of near.slice(0,2))add(b,true)
+  return marks
 }
 
-function buildShadow(scene){
-  const mark=new T.Mesh(new T.RingGeometry(1.1,1.35,40),new T.MeshBasicMaterial({color:0x5ff0cf,transparent:true,opacity:.6,depthWrite:false}))
-  mark.rotation.x=-Math.PI/2;mark.position.y=.08
-  scene.add(mark)
-  return mark
-}
-const tint={OverheatShutdown:0x9a3a30,LandingVent:0xe7b36a,ShieldGuard:0x7fb4ff,ChaffStep:0xa8fff0}
-
-export function createView(canvas){
+export function createView(canvas,actor){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.3,450)
   scene.background=new T.Color(0x0f1f2b)
   scene.fog=new T.FogExp2(0x0f1f2b,.0028)
   scene.add(new T.HemisphereLight(0xe8f6ff,0x53616b,2))
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
-  const unit=buildUnit(scene),shadow=buildShadow(scene),quality=new Quality()
-  const enemy=buildUnit(scene),pool=[]
-  const reserves=[buildUnit(scene),buildUnit(scene)]
-  const bubbles=Array.from({length:4},()=>{
-    const mesh=new T.Mesh(new T.SphereGeometry(3.3,24,16),new T.MeshBasicMaterial({color:0x73e7ff,transparent:true,opacity:.23,depthWrite:false}))
-    scene.add(mesh)
-    return mesh
-  })
+  const quality=new Quality(),pool=[]
+  // 봇의 기체는 처음 나올 때 한 번만 만든다.
+  const puppets=[new Puppet(scene,actor,false)]
+  const puppet=slot=>puppets[slot]??=new Puppet(scene,baseRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
   const bolt=new T.SphereGeometry(1,8,6)
   const aim=new T.Mesh(new T.RingGeometry(3.1,3.3,48),new T.MeshBasicMaterial({color:0xff955a,side:T.DoubleSide}))
   scene.add(aim)
@@ -86,7 +79,7 @@ export function createView(canvas){
     })
   }
   let ground,size='',w=0,h=0,ratio=0
-  function render(state,config,elapsed){
+  function render(state,config,elapsed,running){
     const {width,depth}=config.balance.metadata.arena_size_m
     if(size!==width+'x'+depth){
       if(ground){
@@ -102,29 +95,14 @@ export function createView(canvas){
       renderer.setPixelRatio(R);renderer.setSize(W,H,false)
       camera.aspect=W/H;camera.updateProjectionMatrix()
     }
-    const {x,y,z,yaw,redline}=state.unit,action=state.unit.state
-    unit.position.set(x,y,z);unit.rotation.y=yaw
-    unit.children[0].material.color.setHex(tint[action]??(redline?0xffb08a:0xd7e3e8))
-    shadow.position.x=x;shadow.position.z=z
-    const e=state.enemy
-    enemy.position.set(e.x,e.y,e.z)
-    enemy.rotation.y=Math.atan2(x-e.x,z-e.z)
-    enemy.children[0].material.color.setHex(e.flash?0xffffff:e.stun?0xffcf55:tint[e.state]??0xfa6941)
-    enemy.visible=aim.visible=e.hp>0
-    if(state.unit.flash)unit.children[0].material.color.setHex(0xff6961)
-    reserves.forEach((mesh,i)=>{
-      const u=state.others[i]
-      mesh.visible=!!u?.hp
-      if(!mesh.visible)return
-      mesh.position.set(u.x,u.y,u.z)
-      mesh.rotation.y=u.yaw
-      mesh.children[0].material.color.setHex(u.flash?0xffffff:u.slot%2?0xfa6941:0x25d7bc)
-    })
-    bubbles.forEach(b=>b.visible=false)
-    for(const u of [state.unit,e,...state.others])if(u.shield){
-      bubbles[u.slot].visible=true
-      bubbles[u.slot].position.set(u.x,u.y+2.65,u.z)
+    const {x,y,z}=state.unit,e=state.enemy,dt=running?Math.min(.1,elapsed/1000):0
+    const all=[state.unit,e,...state.others],bySlot=new Map(all.map(u=>[u.slot,u]))
+    for(const [slot,p] of puppets.entries())if(p&&!bySlot.has(slot))p.update(null)
+    for(const u of all){
+      const v=bySlot.get(u.target)??(u.slot%2?state.unit:e)
+      puppet(u.slot).update(u,Math.atan2(v.x-u.x,v.z-u.z),Math.hypot(v.x-u.x,v.y-u.y,v.z-u.z),dt)
     }
+    aim.visible=e.hp>0
     effects(state.shots)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
@@ -133,7 +111,11 @@ export function createView(canvas){
     aim.position.set(e.x,e.y+2.65,e.z)
     aim.quaternion.copy(camera.quaternion)
     aim.scale.setScalar(Math.max(1,state.range/85))
+    camera.updateMatrixWorld()
+    for(const u of all)puppet(u.slot).look(camera,dt)
     renderer.render(scene,camera)
+    return threats(state,camera,angle)
   }
-  return {render}
+  function replace(next){disposeBody(puppets[0].use(next).body)}
+  return {render,replace}
 }

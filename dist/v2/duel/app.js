@@ -3,10 +3,17 @@ import {bindInput} from './input.js'
 import {FixedClock,interpolate} from './clock.js'
 import {ConfigStore,readData,watchData} from './config-store.js'
 import {createView} from './view.js'
+import {baseRobot} from './puppet.js'
+import {unit} from '../play/unit.js'
+import {pose} from '../artic/motion.js'
+import {hangar} from '../auto/hangar.js'
 
 const $=id=>document.getElementById(id)
 const store=new ConfigStore(readData)
+const garage=hangar()
 let core,view,previous,current,last,running=false
+// 화면에 올라간 로봇. 빈 글자는 기본 기체다.
+let worn,sortied=false
 
 const states={WalkIdle:'지상',Airborne:'낙하',BoostDash:'대시',AerialAscent:'상승',ChaffStep:'채프 스텝',ShieldGuard:'가드',LandingVent:'착지 방열',OverheatShutdown:'오버히트'}
 const input=bindInput({pad:$('pad'),thumb:$('thumb'),buttons:[...document.querySelectorAll('[data-control]')],
@@ -48,7 +55,7 @@ function pause(){
   $('paused').hidden=false
 }
 function resume(){
-  if(running||!core||!view||options.open)return
+  if(running||!core||!view||!sortied||options.open)return
   clock.reset()
   previous=current
   running=true
@@ -93,7 +100,7 @@ function spawn(){
   input.clear()
 }
 const options=$('options')
-const choices=['battle','frame','weapon','mode','distance','opponent','partner','rival']
+const choices=['robot','battle','frame','weapon','mode','distance','opponent','partner','rival']
 function setFields(){
   const size=Number($('battle').value)
   $('mode-row').hidden=!!size
@@ -107,16 +114,53 @@ function setFields(){
 }
 $('battle').onchange=setFields
 let saved
-$('setup').onclick=()=>{
+$('setup').onclick=prepare
+function prepare(){
+  if(!core)return
   saved=choices.map(id=>$(id).value)
   running=false
   input.clear()
   setFields()
+  $('note').textContent=''
+  $('close').hidden=!sortied
+  $('paused').hidden=true
+  options.returnValue=''
   options.showModal()
 }
-$('deploy').onclick=()=>options.close('deploy')
+// 사진 로봇은 고른 뒤에 읽는다. 열지 못하면 출격하지 않고 다른 로봇을 고르게 한다.
+async function equip(){
+  const id=$('robot').value
+  if(view&&id===worn)return
+  let actor=null
+  if(id){
+    const {body}=await garage.open(Number(id))
+    actor=await unit(body,pose)
+  }
+  actor??=baseRobot()
+  if(view)view.replace(actor)
+  else{
+    view=createView($('world'),actor)
+    requestAnimationFrame(frame)
+  }
+  worn=id
+}
+let busy=false
+$('deploy').onclick=async()=>{
+  if(busy)return
+  busy=$('deploy').disabled=$('close').disabled=true
+  $('note').textContent='기체를 준비하고 있습니다.'
+  try{
+    await equip()
+    sortied=true
+    options.close('deploy')
+  }catch(e){
+    console.error(e)
+    $('note').textContent=/WebGL/i.test(e.message)?'3D 화면을 열 수 없습니다. WebGL을 지원하는 브라우저에서 여세요.'
+      :'이 로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
+  }finally{busy=$('deploy').disabled=$('close').disabled=false}
+}
 $('close').onclick=()=>options.close('cancel')
-options.oncancel=e=>{e.preventDefault();options.close('cancel')}
+options.oncancel=e=>{e.preventDefault();if(sortied&&!busy)options.close('cancel')}
 options.onclose=()=>{
   if(options.returnValue==='deploy')spawn()
   else choices.forEach((id,i)=>$(id).value=saved[i])
@@ -144,7 +188,7 @@ function combatHud({unit,enemy,range,sync,supply}){
   }
   $('range').textContent=range.toFixed(1)+' m'
   $('lock').textContent=sync?'동기화':'비동기'
-  $('ammo').textContent=names[core.player.weapon.id]+'  '+unit.ammo
+  $('ammo').textContent=names[core.player.weapon.id]+'  '+unit.ammo+' / '+core.config.weapons[core.player.weapon.id].magazine
   $('reload').textContent=unit.reload?'장전 '+(unit.reload/60).toFixed(1)+'초':unit.cooldown?'대기':'준비'
 }
 function showUnit({x,y,z,state,heat,redline}){
@@ -154,6 +198,21 @@ function showUnit({x,y,z,state,heat,redline}){
   $('heat-fill').style.transform='scaleX('+share+')'
   $('heat').className=state==='OverheatShutdown'?'overheat':redline?'redline':''
 }
+const arrows=Array.from({length:4},()=>{
+  const arrow=document.createElement('i')
+  arrow.hidden=true
+  $('threats').append(arrow)
+  return arrow
+})
+function threats(marks){
+  arrows.forEach((arrow,i)=>{
+    const mark=marks[i]
+    arrow.hidden=!mark
+    if(!mark)return
+    arrow.className=mark.hot?'hot':''
+    arrow.style.transform='rotate('+mark.angle+'rad)'
+  })
+}
 function start(){
   for(const f of store.current.balance.frames){
     $('frame').add(new Option(f.display_name,f.id))
@@ -161,19 +220,21 @@ function start(){
   }
   for(const [id,name] of Object.entries(names))$('weapon').add(new Option(name,id))
   spawn()
-  try{view=createView($('world'))}
-  catch(e){
-    console.error(e)
-    $('hint').textContent='WebGL을 지원하는 브라우저가 필요합니다'
-    return
-  }
-  running=true
-  requestAnimationFrame(frame)
+  prepare()
+}
+// 만든 로봇을 최근에 쓴 순서로 보여 준다. 저장소를 못 열어도 기본 기체로 대전할 수 있다.
+async function robots(){
+  const cards=await garage.list().catch(()=>[])
+  for(const card of cards)$('robot').add(new Option(card.name,card.id))
+  const asked=new URLSearchParams(location.search).get('robot')
+  const pick=cards.find(c=>String(c.id)===asked)??cards[0]
+  if(pick)$('robot').value=pick.id
+  $('make').hidden=!!cards.length
 }
 function frame(now){
   const alpha=running?clock.advance(now):1
   const state=interpolate(previous,current,alpha)
-  view.render(state,core.config,last===undefined?16:now-last)
+  threats(view.render(state,core.config,last===undefined?16:now-last,running))
   last=now
   if(options.open)$('tick').textContent=current.tick
   showUnit(state.unit)
@@ -181,4 +242,4 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 watchData(reload)
-reload()
+robots().then(reload)

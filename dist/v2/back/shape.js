@@ -3,6 +3,7 @@
 import {W, N, proj} from './depth.js'
 import {put} from './place.js'
 import {lean} from './lean.js'
+import {carve, rejoin} from './trim.js'
 
 // 목 위의 머리에 드는 새 면과, 몸 모형에서 머리 자리에 있는 면
 export const above = (c, low) => c[1] > (Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : low)
@@ -695,6 +696,15 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
       }
     }
     return {...same, X: Float32Array.from(X2), J: Uint32Array.from(J2), C: Uint8Array.from(C2)}
+  }
+  // 사진 한 장에서라도 배경 앞에 놓이는 새 점. 턱 밑의 어두운 안쪽은 배경으로 잘못 나뉠 때가 많아 사진을 믿지 않는다
+  const stray = p => {
+    if (p[1] < info.low + 0.006 && Math.abs(p[0] + 0.001) < 0.06) return false
+    const q = inv(p)
+    return L.cams.some((c, i) => {
+      const [x, y] = proj(c, q)
+      return photoBg(i, x, y) === 1
+    })
   }
   const flipper = MQ => {
     const v = [1, MQ[0], MQ[1]],
@@ -1436,6 +1446,7 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
         paint.set(f, out)
         return out
       }
+    rejoin(pos, gone, still, f => !!colour(f))
     const A = model({gone, X, J}),
       B = model({gone: still, X, J: up}),
       kept = f => f >= B.src.length,
@@ -1481,7 +1492,7 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
     return {miss: miss / n, off: off / n, dark: dark / n, still, up: up.concat(down.filter((_, t) => [0, 1, 2].some(k => need[down[t - (t % 3) + k]])))}
   }
 
-  const first = mirror(assemble()),
+  const first = carve(mirror(assemble()), stray),
     flip = first.even ? flipper(first.plane) : p => p,
     full = shell(first, solid(flip), flip),
     {X, J, C} = lean(full, want),

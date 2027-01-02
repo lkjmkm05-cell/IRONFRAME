@@ -6,6 +6,7 @@ import {sort,fade} from '../dist/v2/back/turn.js'
 import {settle,canon,centre,pack,fits} from '../dist/v2/back/build.js'
 import {scope} from '../dist/v2/back/depth.js'
 import {visible,put} from '../dist/v2/back/place.js'
+import {carve,rejoin} from '../dist/v2/back/trim.js'
 import {crew} from '../dist/v2/back/pool.js'
 import {room} from '../dist/v2/back/run.js'
 import {placeRear,rearOverall,rearInput} from '../dist/v2/auto/session.js'
@@ -132,6 +133,20 @@ test('새 머리를 목에서 머리와 가슴으로 나누고 안 보일 면의
   assert.deepEqual([...pack({X,J,C,gone:[1,1,0],low:.19},P,frame).head],[0,1,2,3,4,5])
 })
 
+test('사진의 배경 앞에 놓인 새 면만 깎고 경계에 걸친 면은 남긴다',()=>{
+  const X=Float32Array.from([0,0,0,1,0,0,0,1,0,5,0,0,5,1,0]),made={X,J:Uint32Array.from([0,1,2,1,2,3,2,3,4]),keep:7},out=carve(made,p=>p[0]>3)
+  assert.deepEqual([...out.J],[0,1,2,1,2,3]);assert.equal(out.keep,7);assert.equal(made.J.length,9)
+})
+test('등판의 옛 면은 사진에 찍힌 큰 덩어리만 되살린다',()=>{
+  // 한 변이 .01인 네모 칸을 이어 붙인 판 세 장: 찍힌 큰 판, 찍힌 작은 조각, 찍히지 않은 큰 판
+  const P=[],own=[],sheet=(n,at,who)=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++){const a=at+x*.01,b=y*.01,c=a+.01,d=b+.01;P.push(a,b,0,c,b,0,c,d,0,a,b,0,c,d,0,a,d,0);own.push(who,who)}}
+  sheet(10,-.3,'big');sheet(3,0,'small');sheet(10,.2,'unseen')
+  const n=own.length,gone=new Uint8Array(n).fill(1),still=new Uint8Array(n)
+  gone[0]=0
+  // 큰 판에서 몇 면이 안 찍혔어도 둘레를 따라 함께 되살아난다.
+  rejoin(Float32Array.from(P),gone,still,f=>own[f]!=='unseen'&&![51,90,128].includes(f))
+  own.forEach((who,f)=>assert.equal(still[f],who==='big'?0:1,who+f))
+})
 test('일을 나눠 맡기고 순서대로 돌려받으며 한 번에 정한 수만 돌린다',async()=>{
   let busy=0,peak=0
   const port=()=>{const p={postMessage({share,job}){if(share)return queueMicrotask(()=>p.onmessage({data:{result:true}}));peak=Math.max(peak,++busy);setTimeout(()=>{busy--;p.onmessage({data:job===7?{error:'안 됨'}:{result:job*2}})},2)}};return p}

@@ -12,13 +12,28 @@ export function beamEnd(origin,dir,range,towers){
   return add(origin,dir,range*Math.min(1,meets(origin,end,towers)))
 }
 export class Boss {
-  constructor(config,seed,slot,z,target){
-    const r=this.rules=config.boss
+  constructor(config,seed,slot,z,target,level='normal',opponents=[target]){
+    const base=config.boss,difficulty=base.difficulty[level]
+    const ticks=sec=>Math.max(1,Math.round(sec*TICK_RATE))
+    const coop=opponents.length>1
+    const r=this.rules={
+      ...base,collapse:coop?ticks(base.team_collapse_sec):base.collapse,
+      interval:base.interval_sec.map(sec=>ticks(sec*difficulty.interval_mult*(coop?base.team_interval_mult:1))),
+      attacks:Object.fromEntries(Object.entries(base.attacks).map(([id,a])=>[id,{
+        ...a,warning:ticks(a.warning_sec*difficulty.warning_mult),recovery:coop?ticks(a.recovery_sec*base.team_recovery_mult):a.recovery,
+        ...(id==='fan'?{count:difficulty.fan_count}:id==='rain'?{count:difficulty.rain_count}:null)
+      }]))
+    }
+    this.opponents=opponents
+    this.coop=coop
+    this.fanLock=ticks(base.team_fan_lock_sec)
+    this.focusCount=0
+    this.warningId=0
     this.slot=slot
     this.target=target
     this.boss=true
     this.rng=random(seed)
-    this.hp=this.maxHp=r.max_hp
+    this.hp=this.maxHp=this.coop?r.team_max_hp:r.max_hp
     this.radius=r.radius_m
     this.mover={x:0,y:0,z,yaw:0,warp:0}
     this.hits=[]
@@ -39,7 +54,7 @@ export class Boss {
     let x=(target.x-p.x)/d,z=(target.z-p.z)/d,first=Infinity,obstacle
     // Close directly when screened or near the arena boundary. Else
     // alternate diagonal approaches between attacks at the same walk speed.
-    const angle=this.flank*this.rules.approach_angle_deg*Math.PI/180
+    const angle=this.flank*(this.coop?this.rules.team_approach_angle_deg:this.rules.approach_angle_deg)*Math.PI/180
     if(this.wait&&d>this.rules.slam.radius_m&&!blocked(p,target,towers)&&
       Math.abs(p.x)<this.bounds.width/2-this.radius-2&&Math.abs(p.z)<this.bounds.depth/2-this.radius-2){
       const c=Math.cos(angle),s=Math.sin(angle)
@@ -69,12 +84,34 @@ export class Boss {
       (k!=='slam'||flat(this.mover,target)<=r.slam.radius_m)&&(k!==this.last||this.repeats<r.repeat_limit))
     if(options.length)this.begin(options[Math.floor(this.rng()*options.length)],target)
   }
-  begin(kind,target){
+  eligibleTargets(core){
+    const living=this.opponents.filter(slot=>core.units[slot].hp>0)
+    return this.focusCount<2||living.length<2?living:living.filter(slot=>slot!==this.lastTarget)
+  }
+  chooseTeam(core,eligible){
+    const available=eligible.flatMap(slot=>{
+      const to=core.units[slot].mover
+      const attacks=kinds.slice(0,this.phase+1).filter(k=>
+        (k!=='slam'||flat(this.mover,to)<=this.rules.slam.radius_m)&&(k!==this.last||this.repeats<this.rules.repeat_limit))
+      return attacks.map(kind=>({slot,kind}))
+    })
+    if(!available.length)return
+    const weight=this.rules.team_attack_weight
+    const total=available.reduce((sum,pick)=>sum+weight[pick.kind],0)
+    let roll=this.rng()*total
+    const {slot,kind}=available.find(pick=>(roll-=weight[pick.kind])<0)
+    this.target=slot
+    this.focusCount=slot===this.lastTarget?this.focusCount+1:1
+    this.lastTarget=slot
+    this.begin(kind,core.units[slot].mover,core.time)
+    core.emit('bossWarning',this,{kind,target:slot})
+  }
+  begin(kind,target,tick=0){
     const w=this.rules.attacks[kind]
     this.repeats=this.last===kind?this.repeats+1:1
     this.last=kind
     this.flank*=-1
-    this.action={w,age:0,sent:0,aim:position(target),dir:horizontal(this.mover,target)}
+    this.action={w,id:++this.warningId,tick,age:0,sent:0,aim:position(target),dir:horizontal(this.mover,target)}
   }
   advance(core){
     const p=this.mover,r=this.rules,target=core.units[this.target],to=target.mover
@@ -91,14 +128,33 @@ export class Boss {
     }
     if(this.recovery){this.recovery--;return}
     if(!this.action){
-      this.walk({...to,radius:target.radius},core.towers)
-      p.yaw=Math.atan2(to.x-p.x,to.z-p.z)
-      if(this.wait){this.wait--;return}
-      this.choose(to)
+      if(this.coop){
+        const eligible=this.eligibleTargets(core)
+        const closest=eligible.map(slot=>core.units[slot]).sort((a,b)=>flat(a.mover,p)-flat(b.mover,p))[0]
+        if(!closest)return
+        this.walk({...closest.mover,radius:closest.radius},core.towers)
+        p.yaw=Math.atan2(closest.mover.x-p.x,closest.mover.z-p.z)
+        if(this.wait){this.wait--;return}
+        this.chooseTeam(core,eligible)
+      }else{
+        this.walk({...to,radius:target.radius},core.towers)
+        p.yaw=Math.atan2(to.x-p.x,to.z-p.z)
+        if(this.wait){this.wait--;return}
+        this.choose(to)
+      }
       return
     }
     const a=this.action,w=a.w
     a.age++
+    if(this.coop&&a.age<w.warning&&(w.id==='rain'||w.id==='fan'&&a.age<=w.warning-this.fanLock)){
+      this.walk({...to,radius:target.radius},core.towers)
+      p.yaw=Math.atan2(to.x-p.x,to.z-p.z)
+    }
+    if(this.coop&&w.id==='fan'&&a.age<=w.warning-this.fanLock){
+      const ahead=(this.fanLock+flat(p,to)/w.speed_mps*TICK_RATE)*r.team_fan_lead_mult
+      a.aim=add(to,diff(to,target.previous??to),ahead)
+      a.dir=horizontal(p,a.aim)
+    }
     if(w.id==='rain'||w.id==='beam'&&a.age<=w.warning-r.lock)a.dir=horizontal(p,to)
     if(a.age<w.warning)return
     const elapsed=a.age-w.warning
@@ -112,10 +168,16 @@ export class Boss {
     }else if(w.id==='fan'){
       for(let i=0;i<w.count;i++)this.launch(core,a.aim,w.count===1?0:(i/(w.count-1)-.5)*w.angle_deg*Math.PI/180)
     }else if(w.id==='slam'){
-      if(flat(p,to)<=w.radius_m&&to.y<w.clearance_m&&!blocked(p,to,core.towers))target.hits.push(this.hit())
+      for(const slot of this.opponents){
+        const u=core.units[slot],at=u.mover
+        if(flat(p,at)<=w.radius_m&&at.y<w.clearance_m&&!blocked(p,at,core.towers))u.hits.push(this.hit())
+      }
     }else{
-      const end=beamEnd(p,a.dir,w.range_m,core.towers),ground={...to,y:0}
-      if(!blocked(p,to,core.towers)&&separation(p,end,ground,ground)<=w.width_m/2+target.radius)target.hits.push(this.hit())
+      const end=beamEnd(p,a.dir,w.range_m,core.towers)
+      for(const slot of this.opponents){
+        const u=core.units[slot],at=u.mover,ground={...at,y:0}
+        if(!blocked(p,at,core.towers)&&separation(p,end,ground,ground)<=w.width_m/2+u.radius)u.hits.push(this.hit())
+      }
     }
     core.emit('bossAttack',this,w.id==='beam'?{kind:w.id,end:beamEnd(p,a.dir,w.range_m,core.towers),width:w.width_m}:{kind:w.id})
     this.action=null
@@ -164,6 +226,11 @@ export class Boss {
     this.action=null
     this.recovery=0
     this.wait=this.rules.interval[this.phase-1]
+  }
+  telegraph(){
+    const a=this.action
+    if(!a)return null
+    return {id:a.id,kind:a.w.id,dir:a.dir,target:this.target,fireAt:a.tick+a.w.warning}
   }
   snapshot(){
     const a=this.action,r=this.rules,last=r.attacks[this.last]

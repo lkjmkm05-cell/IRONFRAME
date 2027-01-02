@@ -1,6 +1,6 @@
 // Plays one seat with the same commands a person has. Level and style change
 // only when it notices things and what it decides, never the unit itself.
-import {meets} from './arena.js'
+import {blocked,meets} from './arena.js'
 import {diff,length} from './ballistics.js'
 import {TICK_RATE} from './config.js'
 
@@ -43,6 +43,8 @@ export class Bot {
     const move=this.walk(core,u,foe,to,r,hidden)
     const out={x:move.x,z:move.z}
     if(u.stun||u.down||t.isOverheated)return out
+    const evasive=core.boss?.coop&&this.bossEvasion(core,u,foe)
+    if(evasive)return evasive
     const danger=this.defend(core,u,foe,r)
     if(danger){
       if(danger.guard)out.guard=true
@@ -58,6 +60,51 @@ export class Bot {
       if(t.free)out.pressed=['boost']
     }
     return out
+  }
+  bossEvasion(core,u,foe){
+    const cue=foe.telegraph
+    if(!cue)return null
+    const me=u.mover,thermal=u.thermal,rules=core.boss.rules
+    const distance=Math.hypot(me.x-foe.x,me.z-foe.z)||1
+    const away={x:(me.x-foe.x)/distance,z:(me.z-foe.z)/distance}
+    const until=cue.fireAt-core.time
+    const clear=(v,reach)=>{
+      const end={x:me.x+v.x*reach,z:me.z+v.z*reach}
+      const bounds=core.config.balance.metadata.arena_size_m
+      return Math.abs(end.x)<=bounds.width/2-u.radius&&Math.abs(end.z)<=bounds.depth/2-u.radius&&
+        meets(me,end,core.towers,u.radius)===Infinity
+    }
+    const across=(dir,reach)=>{
+      const offset=(me.x-foe.x)*-dir.z+(me.z-foe.z)*dir.x
+      const side=Math.abs(offset)>.1?Math.sign(offset):this.side
+      const v={x:-dir.z*side,z:dir.x*side}
+      return clear(v,reach)?v:{x:-v.x,z:-v.z}
+    }
+    if(cue.kind==='slam'){
+      if(until<0||distance>rules.slam.radius_m+1||blocked(foe,me,core.towers))return null
+      if(thermal.state==='AerialAscent')return {boost:true}
+      const run=distance+Math.max(0,until-4)*core.config.balance.base_movement.boost_dash_speed_mps/TICK_RATE>rules.slam.radius_m+1
+      if(run&&clear(away,rules.slam.radius_m+2-distance)&&thermal.heat<75)
+        return {...away,boost:true,pressed:['boost']}
+      if(thermal.free||thermal.state==='ShieldGuard')return {boost:true,pressed:['boost']}
+      return away
+    }
+    if(cue.kind==='beam'){
+      if(until<0||blocked(foe,me,core.towers))return null
+      const dir=cue.target===this.slot?away:cue.dir
+      return across(dir,rules.beam.width_m/2+u.radius+1)
+    }
+    if(cue.target!==this.slot)return null
+    if(cue.kind==='fan'){
+      if(until+distance/rules.fan.speed_mps*TICK_RATE<0||blocked(foe,me,core.towers))return null
+      return across(cue.dir,Math.min(12,3+distance*.17))
+    }
+    // Move back during the launch so the later missiles can be cut together.
+    const afterVolley=until+rules.volley
+    if(afterVolley>=0)return clear(away,6)?away:across(away,6)
+    if(this.steppedFor===cue.id)return null
+    if(thermal.state==='ChaffStep'){this.steppedFor=cue.id;return null}
+    return {...across(away,core.config.ext.chaff_step.distance_m),pressed:['step']}
   }
   walk(core,u,foe,to,r,hidden){
     const {style}=this,me=u.mover,flat=Math.hypot(to.x,to.z)||1

@@ -143,9 +143,11 @@ async function reload(){
   problem(store.current?'수치 파일 오류 · 직전 설정으로 계속합니다':'전투를 시작할 수 없습니다',store.error)
 }
 const solo=()=>$('battle').value==='boss'
-const sizeOfTeam=()=>solo()?1:Number($('battle').value)
+const together=()=>$('battle').value==='boss-team'
+const bossMode=()=>solo()||together()
+const sizeOfTeam=()=>together()?2:solo()?1:Number($('battle').value)
 function spawn(){
-  const boss=solo(),teamSize=sizeOfTeam()
+  const boss=bossMode(),teamSize=sizeOfTeam()
   mode=teamSize?'bot':$('mode').value
   finished=false
   $('report').hidden=true
@@ -154,11 +156,13 @@ function spawn(){
   $('versus').hidden=!teamSize||boss
   $('boss-panel').hidden=!boss
   $('hud').classList.toggle('boss',boss)
+  $('hud').classList.toggle('coop',together())
   $('target').hidden=boss
-  const styles=teamSize&&!boss?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
+  const styles=boss?together()?[,,temper('partner-style')]:[]:
+    teamSize?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
   const awakening=store.current.awakening.enabled&&$('awakening').value==='on'
   $('awake-hint').hidden=!awakening
-  core=new CombatCore(store.current,{teamSize,boss,styles,awakening,level:boss?'normal':$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
+  core=new CombatCore(store.current,{teamSize,boss,styles,awakening,level:boss?$('boss-level').value:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
   lives=teamSize?outlook(store.current,line(),teamSize).count:0
   previous=current=core.snapshot()
@@ -172,15 +176,18 @@ function spawn(){
   view?.calm()
 }
 const options=$('options')
-const choices=[...fields.flat().filter(Boolean),'battle','boss-robot','awakening','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
+const choices=[...fields.flat().filter(Boolean),'battle','boss-robot','boss-level','awakening','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
 function setFields(){
   const size=sizeOfTeam()
+  options.classList.toggle('coop',together())
   $('awakening').closest('div').hidden=!store.current.awakening.enabled
   $('mode-row').hidden=!!size
   $('arena-row').hidden=!size
-  $('boss-rules').hidden=$('boss-row').hidden=!solo()
-  $('rules').hidden=$('opponent-row').hidden=$('level-row').hidden=!size||solo()
-  $('partner-row').hidden=$('rival-row').hidden=size!==2
+  $('boss-rules').hidden=$('boss-row').hidden=$('boss-level-row').hidden=!bossMode()
+  $('boss-supply-note').textContent=together()?'아군과 보급을 함께 씁니다. 보급이 0%면 패배합니다.':'내 보급이 0%면 패배합니다.'
+  $('rules').hidden=$('opponent-row').hidden=$('level-row').hidden=!size||bossMode()
+  $('partner-row').hidden=size!==2
+  $('rival-row').hidden=size!==2||bossMode()
   const emergency=$('frame').querySelector('[value="stripped_emergency"]')
   if(emergency){
     emergency.disabled=!!size
@@ -222,7 +229,7 @@ const crew=new Crew(async id=>{
 },({actor})=>disposeBody(actor.body))
 async function equip(){
   const ids=(sizeOfTeam()?line():line().slice(0,1)).map(r=>r.robot)
-  if(solo())ids.push('boss:'+$('boss-robot').value)
+  if(bossMode())ids.push('boss:'+$('boss-robot').value)
   const found=await crew.gather(ids,(i,n)=>$('note').textContent='기체를 준비하고 있습니다.'+(n>1?' ('+i+'/'+n+')':''))
   const actors=found.robots.map(r=>r.actor)
   if(view)view.field(actors)

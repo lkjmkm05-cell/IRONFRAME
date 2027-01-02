@@ -66,7 +66,9 @@ export class Warnings {
     this.fill.opacity=.72+.22*Math.cos(a.left*.33)
   }
   range(state,r){
-    return Math.max(r.slam.radius_m,Math.hypot(state.enemy.x-state.unit.x,state.enemy.z-state.unit.z)+15)
+    const {enemy,unit,others}=state
+    const target=enemy.target===unit.slot?unit:others?.find(u=>u.slot===enemy.target)??unit
+    return Math.max(r.slam.radius_m,Math.hypot(enemy.x-target.x,enemy.z-target.z)+15)
   }
   fire(event){
     if(event.kind!=='beam')return

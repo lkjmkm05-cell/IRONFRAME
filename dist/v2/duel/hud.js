@@ -104,7 +104,7 @@ export class Hud {
     level($('heat'),share)
     $('heat').className=down?'overheat':unit.redline?'redline':''
   }
-  boss({enemy:b,supply,range,hidden},r,name,sight){
+  boss({unit,enemy:b,others,supply,range,hidden},r,name,sight){
     text($('boss-phase'),b.phase+'단계')
     text($('boss-name'),name)
     text($('boss-hp'),Math.ceil(b.hp)+' / '+b.maxHp)
@@ -116,6 +116,12 @@ export class Hud {
     }
     text($('boss-supply'),'보급 '+supply[0]+'%')
     text($('boss-range'),hidden?'가림':sights[sight.state].label+' '+Math.round(range)+'m')
+    const ally=others[0]
+    $('boss-ally').hidden=!ally
+    if(ally){
+      text($('boss-ally-hp'),Math.ceil(ally.hp)+' / '+ally.maxHp)
+      text($('boss-ally-state'),ally.awakening?.left?'각성 '+seconds(ally.awakening.left):status(ally))
+    }
     text($('boss-status'),b.collapse?'무너짐 '+seconds(b.collapse):b.pause?'단계 전환':'충격 '+Math.floor(b.stagger)+' / '+r.stagger_threshold)
   }
   placeBoss(at,state,marks){
@@ -124,7 +130,8 @@ export class Hud {
     if(tag.hidden)return
     tag.className='telegraph'+(a.locked?' fixed':'')
     const split=innerWidth<innerHeight&&innerWidth<=700?'\n':' · '
-    text(tag,bossNames[a.kind]+split+(a.locked?'고정':a.left?seconds(a.left):'발사'))
+    const aimed=state.others.length&&a.kind!=='slam'?(state.enemy.target===state.unit.slot?'나 ':'아군 '):''
+    text(tag,bossNames[a.kind]+split+aimed+(a.locked?'고정':a.left?seconds(a.left):'발사'))
     const w=tag.offsetWidth,h=tag.offsetHeight
     const point={x:(at?.x??innerWidth/2)-w/2,y:(at?.y??innerHeight*.4)-h-3}
     if(split==='\n'){

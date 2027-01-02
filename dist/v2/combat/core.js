@@ -91,7 +91,7 @@ class Fighter {
 export class CombatCore {
   constructor(config,{frame='medium_standard',weapon='standard_rifle',distance=0,enemyWeapon='standard_rifle',
     boss=false,teamSize=boss?1:0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup,arena=null,level='normal',styles=[],seed=1,awakening=config.awakening.enabled}={}){
-    if(boss&&teamSize!==1)throw new RangeError('Solo boss requires one pilot')
+    if(boss&&teamSize===0)throw new RangeError('Boss requires a match')
     if(![0,1,2].includes(teamSize))throw new RangeError('Invalid team size')
     if(arena&&!config.arenas[arena])throw new RangeError('Invalid arena')
     if(!config.levels[level]||styles.some(s=>s&&!config.styles[s]))throw new RangeError('Invalid bot')
@@ -111,15 +111,18 @@ export class CombatCore {
     lineup??=[{frame,weapon}]
     const frames=[lineup[0].frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
     const gap=distance|| (teamSize?60:0)
-    if(boss)frames[1]=null
+    if(boss){
+      frames[1]=null
+      if(teamSize===2)frames.length=3
+    }
     const teams=[[0,2],[1,3]].map(ids=>ids.filter(i=>i<frames.length))
     this.teams=teams
     this.slots=frames.map((frame,i)=>({
       team:teams[0].includes(i)?0:1,frame,weapons:i?[styles[i]?config.styles[styles[i]].weapon:i===1?enemyWeapon:'standard_rifle']:lineup.map(r=>r.weapon),
-      x:teamSize===2?(i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
+      x:teamSize===2?(frame===null?0:i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
     for(const slot of this.slots)slot.targets=teams[1-slot.team]
     this.supply=teamSize?new Supply(config,[lineup.slice(0,2).map(r=>r.frame),...frames.slice(1)],this.slots.map(s=>s.team)):null
-    if(boss)this.boss=new Boss(config,seed,1,this.slots[1].z,0)
+    if(boss)this.boss=new Boss(config,seed,1,this.slots[1].z,0,level,teams[0])
     if(awakening)for(const [i,slot] of this.slots.entries()){
       if(slot.frame)slot.awaken=new Awakening(config.awakening,!teamSize&&!i)
     }
@@ -167,7 +170,8 @@ export class CombatCore {
   remember(){
     this.past.push(this.units.map(u=>{
       const a=u.weapon?.attack
-      return {...position(u.mover),guarded:u.guarded,stun:u.stun,state:u.thermal?.state,lunge:a?.melee&&a.age<a.travel?a.hit:null}
+      return {...position(u.mover),guarded:u.guarded,stun:u.stun,state:u.thermal?.state,lunge:a?.melee&&a.age<a.travel?a.hit:null,
+        ...(u.boss&&this.teams[0].length===2?{telegraph:u.telegraph()}:null)}
     }))
     if(this.past.length>61)this.past.shift()
   }
@@ -190,7 +194,7 @@ export class CombatCore {
   }
   retarget(){
     for(const u of this.units){
-      if(u.weapon.attack)continue
+      if(u.boss||u.weapon.attack)continue
       const score=v=>length(diff(u.mover,v.mover))+(v.guarded?400:0)+(this.hiddenFor(u.slot,v.slot)>=veiled?detour:0)
       for(const other of this.slots[u.slot].targets)
         if(other!==u.target&&score(this.units[other])+6<score(this.units[u.target]))u.target=other

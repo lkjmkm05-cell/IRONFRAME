@@ -71,7 +71,10 @@ const balanceRule=object({
 })
 const duration=number({min:1/TICK_RATE})
 const attack={warning_sec:duration,recovery_sec:duration,damage:positive}
+const bossDifficulty=object({warning_mult:positive,interval_mult:positive,fan_count:count,rain_count:count})
 const bossRule=object({
+  team_attack_weight:object({fan:count,slam:count,rain:count,beam:count}),
+  team_max_hp:count,team_collapse_sec:duration,team_approach_angle_deg:number({min:0,max:75}),team_fan_lock_sec:duration,team_fan_lead_mult:ratio,team_recovery_mult:number({above:0,max:1}),team_interval_mult:number({above:0,max:1}),difficulty:object({easy:bossDifficulty,normal:bossDifficulty,hard:bossDifficulty}),
   max_hp:count,radius_m:positive,height_m:positive,walk_speed_mps:positive,approach_angle_deg:number({min:0,max:75}),
   stagger_threshold:positive,collapse_sec:duration,decay_delay_sec:duration,decay_per_sec:positive,
   phase_pause_sec:duration,phase_hp_ratios:list(number({above:0,max:1})),interval_sec:list(duration),
@@ -169,6 +172,16 @@ function consistency(b,e){
     inExt.push('boss.damage: 한 번의 공격으로 응급 기체가 격파됩니다')
   if(beam.lock_sec>beam.warning_sec||Math.round(beam.lock_sec*TICK_RATE)*b.base_movement.walk_speed_mps/TICK_RATE<=beam.width_m/2+e.physics.unit_radius_m)
     inExt.push('boss.beam.lock_sec: 고정 후 걸어서 피할 수 있어야 합니다')
+  const {easy,normal,hard}=boss.difficulty
+  const countsMatch=normal.fan_count===fan.count&&normal.rain_count===rain.count&&
+    hard.fan_count===fan.count&&hard.rain_count===rain.count&&easy.fan_count<=fan.count&&easy.rain_count<=rain.count
+  if(!countsMatch)inExt.push('boss.difficulty: 탄 수가 기본 공격 수치와 맞지 않습니다')
+  for(const [id,d] of Object.entries(boss.difficulty)){
+    if(Math.round(fan.warning_sec*d.warning_mult*TICK_RATE)<Math.round(boss.team_fan_lock_sec*TICK_RATE))
+      inExt.push('boss.difficulty.'+id+': 부채꼴 알림이 방향 고정 시간보다 짧습니다')
+    if(Math.round(beam.warning_sec*d.warning_mult*TICK_RATE)<Math.round(beam.lock_sec*TICK_RATE))
+      inExt.push('boss.difficulty.'+id+': 광선 알림이 방향 고정 시간보다 짧습니다')
+  }
   if(hp.length!==2||hp[0]>=1||hp[0]<=hp[1]||boss.interval_sec.length!==3)
     inExt.push('boss.phase_hp_ratios: 세 단계의 HP 경계와 간격을 확인하세요')
   if(e.metadata.requires_balance_version!==b.metadata.balance_version)

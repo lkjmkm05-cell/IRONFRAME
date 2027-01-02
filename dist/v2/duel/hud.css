@@ -21,6 +21,13 @@
 .boss-detail{justify-content:space-between;color:#ffe6d7;margin-top:3px}
 #boss-supply{color:var(--mine)}
 #boss-status{color:#ffdf89}
+#boss-ally{color:#c9fff5;border-top:1px solid #94ceb947;padding-top:2px}
+@media(max-width:380px){
+ #options.coop .fields dd{min-width:0}
+ #options.coop .fields select{max-width:100%}
+ #options.coop #partner-row dd{flex-direction:column}
+ #options.coop #partner-row select{width:100%;flex-basis:auto}
+}
 #sight.telegraph{font-size:clamp(12px,2.65vmin,17px);color:#fff6e2;padding:3px 10px 3px 19px;border:1px solid #ffb35a;box-shadow:0 2px 6px #0006;background:repeating-linear-gradient(120deg,#ffbe52 0 4px,#361b12 4px 8px) left/12px 100% no-repeat,#391812ee}
 #sight.telegraph.fixed{border-color:#fff;background-color:#af2917}
 #threats i[data-attack]::after{position:absolute;content:attr(data-attack);top:calc(-1*min(27vh,38vw) + 32px);left:0;transform:translateX(-50%) rotate(var(--counter));font:700 12px system-ui;white-space:nowrap;color:white;background:#671e10ed;padding:3px 7px;border:1px solid #ffb35a}
@@ -33,6 +40,8 @@
  #boss-panel{width:calc(100vw - var(--x) - var(--xr));top:6px}
  #hud.boss #pilot,#hud.boss #radar{top:calc(var(--top) + 68px)}
  #hud.boss #menu{top:calc(var(--top) + 72px + var(--r))}
+ #hud.coop #pilot,#hud.coop #radar{top:calc(var(--top) + 87px)}
+ #hud.coop #menu{top:calc(var(--top) + 91px + var(--r))}
 }
 /* 막대는 왼쪽부터 찬다. 흰 막대는 방금 잃은 만큼을 잠깐 보여 준다. */
 .bar,.poise{--v:1;position:relative;overflow:hidden;background:#0a1a24d9;transform:skewX(-20deg)}

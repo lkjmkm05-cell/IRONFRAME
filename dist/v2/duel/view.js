@@ -43,7 +43,8 @@ function threats(state,camera,forward){
     eye.set(p.x,p.y+(p.boss?p.height/2:2.65),p.z).project(camera)
     if(eye.z<1&&Math.abs(eye.x)<.96&&Math.abs(eye.y)<.96)return
     const dx=p.x-unit.x,dz=p.z-unit.z
-    marks.push({hot,name:p.warning?bossNames[p.warning.kind]:undefined,angle:Math.atan2(dx*Math.cos(forward)+dz*Math.sin(forward),dx*Math.sin(forward)-dz*Math.cos(forward))})
+    const bossAim=state.others.length&&p.warning&&p.warning.kind!=='slam'?(p.target===unit.slot?' · 나':' · 아군'):''
+    marks.push({hot,name:p.warning?bossNames[p.warning.kind]+bossAim:undefined,angle:Math.atan2(dx*Math.cos(forward)+dz*Math.sin(forward),dx*Math.sin(forward)-dz*Math.cos(forward))})
   }
   for(const u of [state.enemy,...state.others])if(u.slot%2&&u.hp)add(u,false)
   const near=state.shots.filter(b=>b.target===unit.slot).map(b=>({...b,d:Math.hypot(b.x-unit.x,b.y-unit.y,b.z-unit.z)})).filter(b=>b.d<70).sort((a,b)=>a.d-b.d)

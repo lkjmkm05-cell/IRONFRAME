@@ -4,6 +4,8 @@ import {W, N, proj} from './depth.js'
 import {put} from './place.js'
 import {lean} from './lean.js'
 import {carve, rejoin} from './trim.js'
+import {horns} from './horns.js'
+import {repaint} from './repaint.js'
 
 // 목 위의 머리에 드는 새 면과, 몸 모형에서 머리 자리에 있는 면
 export const above = (c, low) => c[1] > (Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : low)
@@ -112,13 +114,12 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
     }
   const head = mid => Math.hypot(mid[0] + 0.001, mid[1] - 0.32, mid[2] - 0.03) < 0.13,
     cen = (M, f) => [0, 1, 2].map(k => (M.P[9 * f + k] + M.P[9 * f + 3 + k] + M.P[9 * f + 6 + k]) / 3)
-  const photoBg = (i, x, y) => {
-    const c = L.cams[i],
-      X = Math.round((c.x0 + (x + 0.5) / c.s) / 2),
+  const photoBg = (i, x, y, c = L.cams[i], r = 4) => {
+    const X = Math.round((c.x0 + (x + 0.5) / c.s) / 2),
       Y = Math.round((c.y0 + (y + 0.5) / c.s) / 2)
-    if (X < 4 || Y < 4 || X > mw - 5 || Y > mh - 5) return -1
+    if (X < r || Y < r || X >= mw - r || Y >= mh - r) return -1
     let n = 0
-    for (let a = -4; a < 5; a += 4) for (let b = -4; b < 5; b += 4) n += mk[i][(Y + a) * mw + X + b] ? 1 : 0
+    for (let a = -r; a <= r; a += r) for (let b = -r; b <= r; b += r) n += mk[i][(Y + a) * mw + X + b] ? 1 : 0
     return n === 0 ? 1 : n === 9 ? 0 : -1
   }
   function score(M) {
@@ -1500,5 +1501,46 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
   const {still, up, ...fact} = plate(done)
   // 색이 다르거나 밝기가 크게 다르면 원래 등판에 머리 같은 엉뚱한 것이 찍혀 있다
   if (fact.off < 0.3 && fact.dark < 0.1) Object.assign(done, {gone: still, J: Uint32Array.from(up)})
+  // 여러 사진의 색을 섞은 것이라 가려진 자리의 색이 얼룩으로 남는다. 완성된 모양을 보고 다시 칠한다
+  {
+    const whole = model(done)
+    done.C = repaint(
+      done,
+      LW.cams.map((c, i) => {
+        const at = X => proj(c, inv(X)),
+          p = back.photos[i]
+        return {
+          eye: put(pb, c.c),
+          at,
+          depth: draw(whole, at, W, W).z,
+          w: W,
+          h: W,
+          scale: 1 / sc,
+          edge: 5,
+          pick: (x, y) => {
+            const u = Math.round(c.x0 + (x + 0.5) / c.s),
+              v = Math.round(c.y0 + (y + 0.5) / c.s)
+            if (u < 2 || v < 2 || u > back.width - 3 || v > back.height - 3 || photoBg(i, x, y, c, 6) !== 0) return null
+            const q = 3 * (v * back.width + u)
+            return [0, 1, 2].map(k => p[q + k] * info.gain[k])
+          }
+        }
+      }),
+      // 머리 위쪽은 대체로 맞으므로, 뒤에 있는 날개처럼 아주 다른 색은 받지 않는다
+      p => p[1] < info.low + 0.02
+    )
+  }
+  Object.assign(
+    done,
+    horns(done, {
+      ...back,
+      cams: L.cams,
+      inv,
+      eyes: L.cams.map(c => put(pb, c.c)),
+      gain: info.gain,
+      pos,
+      mine: f => lab[f] === H || lab[f] === CH
+    })
+  )
   return {...done, back: fact, score: score(model(done)), before: score(model()), plane: first.plane, gain: info.gain, mirror: info.mirror}
 }

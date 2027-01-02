@@ -33,6 +33,13 @@ async function decode(file){
   }finally{source.close()}
 }
 
+function touches(field,size){
+  for(let i=0;i<field.length;i++)if(field[i]>0){
+    const z=i/(size*size)|0,y=(i/size|0)%size,x=i%size
+    if(!x||!y||!z||x===size-1||y===size-1||z===size-1)return true
+  }
+  return false
+}
 // 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
 export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut,matched,head='auto'}={}){
   matched??=align(input,issue?issue.slot-1:-1,progress)
@@ -46,18 +53,22 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   }
   const {views,solved,order,message,lost}=matched
   issue??=matched.issue
-  const extent=.68,step=2*extent/(size-1)
+  let extent=.68
   progress?.('정렬 검사',0)
   const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x),matched.eased&&eased)
   const {carving,alignment}=guarded
   // 정렬까지는 아홉 칸을 유지하고 형상과 색에는 통과한 시점만 보낸다.
   const projected=guarded.projected.flatMap((v,i)=>alignment.excluded===i+1?[]:[{...v,slot:i+1}])
-  const field=carve(carving,{size,extent,progress:x=>progress?.('윤곽 교차',x)})
-  for(let i=0;i<field.length;i++)if(field[i]>0){
-    const z=i/(size*size)|0,y=(i/size|0)%size,x=i%size
-    if(!x||!y||!z||x===size-1||y===size-1||z===size-1)
-      throw Error('자동 정렬 범위를 벗어났습니다. 구도와 사진 순서를 확인하세요.')
+  // 팔이나 날개를 벌린 폭이 키보다 넓은 기체는 공간을 넓혀 다시 만든다.
+  let field
+  for(const room of [.68,.8,.95]){
+    extent=room
+    field=carve(carving,{size,extent,progress:x=>progress?.('윤곽 교차',x)})
+    if(!touches(field,size))break
+    field=null
   }
+  if(!field)throw Error('자동 정렬 범위를 벗어났습니다. 구도와 사진 순서를 확인하세요.')
+  const step=2*extent/(size-1)
   // 윗면 사진이 빠졌거나 머리를 또렷이 찾지 못하면 윤곽 그대로 만든다.
   const mould=mouldHead(field,{size,extent},projected,head)
   const body=bodyFrame(field,{size,extent}),limbs=body&&measureArms(projected,body)

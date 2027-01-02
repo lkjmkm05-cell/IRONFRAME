@@ -102,6 +102,24 @@ test('짧은 다리를 팔로 잡지 않고 넓은 머리를 통째로 나눈다
   assert.ok(high[0]-low[0]>.25,'머리 폭 '+(high[0]-low[0]))
 })
 
+test('공처럼 둥근 몸은 뚜껑과 귀를 머리로, 바닥까지 닿는 팔을 다리와 따로 나눈다',()=>{
+  const cyan=[110,190,235],b=(x,y,z,a,c,d)=>[inBall([x,y,z],[a,c,d]),cyan]
+  // 배와 뚜껑 사이에 홈이 있고 귀는 떨어져 옆으로 나온다. 팔은 발 높이까지 벌어져 내려온다.
+  const round=[b(0,.1,0,.25,.25,.25),b(0,.3,0,.21,.14,.21),...two(s=>b(s*.24,.33,0,.1,.022,.07)),b(0,-.14,0,.1,.08,.09),
+    ...two(s=>b(s*.3,.15,0,.06,.06,.06)),...[0,1,2,3,4,5,6,7].flatMap(i=>two(s=>b(s*(.32+.022*i),.07-.066*i,0,.035,.05,.04))),
+    ...two(s=>b(s*.1,-.27,0,.05,.14,.06)),...two(s=>[inBox([s*.1,-.43,.04],[.06,.03,.1]),cyan])]
+  const packed=triangles(carve(shots(round),grid)),made=fit(packed),{pins,cuts,anatomy}=made.rig
+  assert.equal(anatomy.rear,null,'둥근 등은 등짐이 아니다')
+  for(const s of ['R','L']){
+    assert.ok(cuts[s].end<-.35,'팔을 손끝까지 따라간다 '+cuts[s].end)
+    assert.ok(Math.abs(pins['hand'+s][0])>.35&&Math.abs(pins['foot'+s][0])<.16,'손과 발이 섞이지 않는다')
+    for(const k of ['hand','thigh','shin','foot'])assert.ok(made.labels.includes(made.rig.keys.indexOf(k+s)),k+s)
+  }
+  const head=region(made,packed,'head')
+  assert.ok(head.low[0]<-.3&&head.high[0]>.3,'귀까지 머리다')
+  assert.ok(pins.head[1]>.1&&pins.head[1]<.3,'목 '+pins.head[1])
+})
+
 const pose=(a,e=.1,error=.5)=>({params:[0,0,0,a,e,0],error,matrix:new Float64Array(16)})
 const ring=skew=>[...Array.from({length:8},(_,i)=>pose(-i*Math.PI/4+(i===3?skew:0))),pose(0,Math.PI/2)]
 test('한 장이 25도 어긋난 것은 받아들이고 순서가 뒤바뀐 사진은 받아들이지 않는다',()=>{

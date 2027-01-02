@@ -13,7 +13,7 @@ export function turning(solved){
   const a=solved.slice(0,8).map(s=>s.params[3])
   return a.every((v,i)=>{
     const d=v-a[(i+1)%8]+(i===7?2*Math.PI:0)
-    return d>.2&&d<1.6
+    return d>.1&&d<1.6
   })
 }
 const sound=(views,solved,skip)=>Math.max(...errors(views,solved).filter((_,i)=>i!==skip))<=limit&&

@@ -60,7 +60,8 @@ export function divisions(rig){
     tree=split((x,y)=>{
       const [i,t]=place(y),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
       const gap=lo[j]+(hi[j]-lo[j])*t
-      return Math.min(y-cuts[s].end,sign*(x-gap))
+      // 팔 위로 떨어져 있는 귀나 뚜껑은 어깨 장갑이 아니다.
+      return Math.min(y-cuts[s].end,sign*(x-gap),a.armTop===undefined?height:a.armTop-y)
     },limb,tree)
   }
   const r=a.rear

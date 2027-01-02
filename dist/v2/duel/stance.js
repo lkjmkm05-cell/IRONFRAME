@@ -1,11 +1,13 @@
 // 전투 상태를 로봇의 자세로 바꾼다. 판정에는 관여하지 않고, 화면 없이 시험할 수 있다.
-import {Matrix4,Quaternion,Vector3} from '../../t.js'
+import {Euler,Matrix4,Quaternion,Vector3} from '../../t.js'
 import {solveLeg} from '../rig-trial/motion.js'
 import {steer,along} from '../equipment/mount.js'
 import {bodyHeight} from '../play/match.js'
 
 const TAU=Math.PI*2,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 export const turn=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const mix=(a,b,t)=>a+(b-a)*t
+const smooth=t=>{t=clamp(t);return t*t*(3-2*t)}
 const ease=(now,goal,rate,dt)=>goal+(now-goal)*Math.exp(-rate*dt)
 // 오버히트로 추진기가 꺼졌을 때만 걷는다. 발이 너무 빨리 돌지 않게 걸음 수를 제한한다.
 const cadence=2
@@ -19,13 +21,39 @@ export function strikeTime({age,travel,windup},range){
   return .24+.1975*Math.max(near,late)
 }
 
+// 주먹 시각을 0(시작), 1(타격), 2(회수 끝)로 바꾼다.
+const progress=t=>t<=.4375?t/.4375:1+(t-.4375)/.5525
 // 2타와 3타는 짧은 준비 뒤 판정 틱에 끝까지 뻗고, 회수하는 동안 거둔다.
 export const followTime=({age,travel,windup,recovery})=>age<travel?Math.min(1,age/(windup+1)):1+Math.min(1,(age-travel)/recovery)
 // 발차기 동작의 53%가 타격 시점이다.
 const kickTime=u=>u<=1?.1+.43125*u**1.5:.53125+.45*(u-1)
+// 왼주먹. 음수는 당긴 상태, 1은 끝까지 뻗은 상태다.
+const jabReach=u=>u<=.55?-.6*smooth(u/.55):u<=1?mix(-.6,1,((u-.55)/.45)**1.5):2-u
+
+// 칼의 방향과 날이 나아가는 방향으로 회전을 만든다.
+function facing(direction,edge){
+  const d=direction.normalize(),e=edge.addScaledVector(d,-edge.dot(d)).normalize()
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(d,e,d.clone().cross(e)))
+}
+// 손의 자리는 오른 어깨에서 잰 팔 길이의 비율이다. 타격 틱에 칼끝이 앞을 향한다.
+const radians=Math.PI/180
+export function cut(stage,u){
+  const s=smooth((u-.55)/.8),arc=Math.sin(Math.PI*s)
+  if(stage===3){
+    const pitch=mix(125,-62,s)*radians
+    return {at:new Vector3(mix(-.1,.14,s),mix(.62,-.5,s),mix(.16,.7,s)+.12*arc),twist:-.12+.3*s,
+      q:facing(new Vector3(0,Math.sin(pitch),Math.cos(pitch)),new Vector3(0,-Math.cos(pitch),Math.sin(pitch)))}
+  }
+  const way=stage===1?1:-1,yaw=way*mix(-110,75,s)*radians
+  return {at:new Vector3(way*mix(-.48,.5,s)+.04,stage===1?-.3:-.16,mix(.36,.56,s)+.24*arc),twist:way*mix(-.34,.38,s),
+    q:facing(new Vector3(Math.sin(yaw),.06,Math.cos(yaw)),new Vector3(way*Math.cos(yaw),0,-way*Math.sin(yaw)))}
+}
+const parry={at:new Vector3(.06,-.36,.62),q:facing(new Vector3(.6,.76,.22),new Vector3(0,0,1))}
 
 export class Stance {
-  constructor(rig){
+  // arms는 오른손에 든 것이다. 칼은 베고, 총을 들면 왼주먹과 발로 친다.
+  constructor(rig,arms={}){
+    this.arms=arms
     this.stride=Math.max(.5,bodyHeight*(rig.stride||.4))
     this.reset()
   }
@@ -33,6 +61,7 @@ export class Stance {
     this.warp=this.at=undefined
     this.vx=this.vz=this.walk=this.time=this.leanX=this.leanZ=this.recoil=this.jab=0
     this.mode='idle';this.t=0
+    this.stage=0;this.from=null;this.swing=null;this.cutting=null
     for(const k of levels)this[k]=0
   }
   // aim은 상대가 있는 방향, range는 상대까지의 거리다.
@@ -73,13 +102,27 @@ export class Stance {
     this.leanX=ease(this.leanX,clamp(ahead,-.45,1)*.42*amount,11,dt)
     this.leanZ=ease(this.leanZ,-clamp(side,-1,1)*.3*amount,11,dt)
 
-    // 왼팔은 대기 자세 위에 얹는다. 음수는 당긴 상태, 1은 끝까지 뻗은 상태다.
-    const follow=u.attack?.melee&&u.attack.stage>1?followTime(u.attack):0
-    this.jab=u.attack?.stage===2&&follow?follow<=1?-.6+1.6*follow**2:2-follow:ease(this.jab,0,20,dt)
-    if(follow){
-      this.mode=u.attack.stage===2?'idle':'kick'
-      this.t=u.attack.stage===2?this.idle||0:kickTime(follow)
-    }else if(u.attack?.melee){
+    const a=u.attack?.melee?u.attack:null,stage=a?a.stage??1:0
+    const phase=!a?0:stage>1?followTime(a):progress(strikeTime(a,range))
+    const {blade,gun}=this.arms
+    // 이어 치면 앞 동작이 멈춘 자리에서 다음 동작을 시작한다.
+    if(stage&&(stage!==this.stage||a.age<this.age))this.from={jab:this.jab,swing:this.swing}
+    this.stage=stage;this.age=a?.age
+    const jabbing=!blade&&(stage===2||stage===1&&gun)
+    this.jab=jabbing?mix(this.from.jab,jabReach(phase),smooth(phase/.4)):ease(this.jab,0,20,dt)
+    this.cutting=null
+    if(blade&&stage){
+      const next=cut(stage,phase),{swing}=this.from,k=smooth(phase/.4)
+      const weight=mix(swing?.weight??0,1,k)*(1-smooth((phase-1.4)/.6))
+      this.swing={...next,weight}
+      if(swing?.weight>.01)Object.assign(this.swing,{at:swing.at.clone().lerp(next.at,k),q:swing.q.clone().slerp(next.q,k),twist:mix(swing.twist,next.twist,k)})
+      if(phase>.62&&phase<1.4)this.cutting=this.time
+    }else if(this.swing)this.swing={...this.swing,weight:ease(this.swing.weight,0,20,dt)}
+    if(stage&&(blade||jabbing)){
+      this.mode='idle';this.t=this.idle||0
+    }else if(stage===3){
+      this.mode='kick';this.t=kickTime(phase)
+    }else if(a){
       const t=strikeTime(u.attack,range)
       this.t=this.mode==='punch'&&u.attack.age>1?Math.max(this.t,t):t
       this.mode='punch'
@@ -126,8 +169,20 @@ function plant(rig,m,s,offset,pitch,pole){
   m['foot'+s]=about(leg.end,new Matrix4().makeRotationX(pitch)).multiply(foot)
 }
 
+// 오른팔과 칼을 함께 옮긴다. 손목은 관절에서만 돈다.
+function wield(rig,m,{rest},{at,q},weight){
+  const [a,b,c]=['armR','foreR','handR'].map(id=>new Vector3(...rig.pins[id]))
+  const shoulder=a.clone().applyMatrix4(m.armR),reach=a.distanceTo(b)+b.distanceTo(c)
+  const arm=solveLeg(a,b,c,shoulder,shoulder.clone().addScaledVector(at,reach),new Vector3(-1,-.7,-.25))
+  const turned=x=>new Quaternion().setFromRotationMatrix(x)
+  steer(rig,m,'R',{arm:turned(arm.upper),fore:turned(arm.lower),hand:q.clone().multiply(rest)},weight)
+  if(!m.guardR)return
+  const now=turned(m.guardR),spin=now.clone().slerp(turned(m.armR),.34*weight).multiply(now.invert())
+  m.guardR=about(shoulder,new Matrix4().makeRotationFromQuaternion(spin)).multiply(m.guardR)
+}
+const level=new Quaternion()
 // 대기·걷기·주먹 동작 위에 얹는다. 모든 파츠는 관절을 중심으로만 돌아 모양이 늘어나지 않는다.
-export function decorate(rig,m,s){
+export function decorate(rig,m,s,arms=s.arms??{}){
   const H=rig.height,{crouch,rise,slump,guard,aim,recoil}=s,glide=Math.max(s.glide,.75*s.hover)
   // 발차기는 자체 다리 자세를 쓴다.
   const legs=s.mode==='kick'?0:Math.max(crouch,glide,rise)
@@ -144,9 +199,10 @@ export function decorate(rig,m,s){
   if(slump>.003)shiftAll(m,id=>upper.test(id),about(new Vector3(...rig.pins.chest).applyMatrix4(m.root),new Matrix4().makeRotationX(.2*slump)))
   if(slump>.003)m.head=about(new Vector3(...rig.pins.head).applyMatrix4(m.chest),new Matrix4().makeRotationX(.22*slump)).multiply(m.head)
   if(aim>.003){
-    const way=(x,y)=>new Vector3(x,y,1)
-    const fore=along(rig,'foreR','handR',way(.05,.04+.3*recoil))
-    steer(rig,m,'R',{arm:along(rig,'armR','foreR',way(-.14,-.75+.2*recoil)),fore,hand:fore},aim)
+    // 칼을 들면 빈 왼팔로 쏜다.
+    const side=arms.blade?'L':'R',k=arms.blade?-1:1,way=(x,y)=>new Vector3(k*x,y,1)
+    const fore=along(rig,'fore'+side,'hand'+side,way(.05,.04+.3*recoil))
+    steer(rig,m,side,{arm:along(rig,'arm'+side,'fore'+side,way(-.14,-.75+.2*recoil)),fore,hand:fore},aim)
   }
   if(Math.abs(s.jab)>.003){
     const reach=clamp(s.jab),back=clamp(-s.jab),amount=clamp(3*Math.abs(s.jab))
@@ -154,9 +210,24 @@ export function decorate(rig,m,s){
     const fore=along(rig,'foreL','handL',new Vector3(-.16*reach,.35*back+.03*reach,1))
     steer(rig,m,'L',{arm:along(rig,'armL','foreL',new Vector3(.3*back-.12*reach,-.75*back-.08*reach,1-1.7*back)),fore,hand:fore},amount)
   }
+  // 사진 방패는 세워서 앞을 막는다.
+  if(guard>.003&&arms.shield){
+    const fore=new Quaternion().setFromEuler(new Euler(-.12,-1.42,0,'YXZ'))
+    steer(rig,m,'L',{arm:along(rig,'armL','foreL',new Vector3(-.3,-.42,1)),fore,hand:fore},guard)
+  }
   if(guard>.003)for(const side of ['L','R']){
+    if(side==='L'?arms.shield:arms.blade||arms.gun)continue
     const k=side==='L'?1:-1,fore=along(rig,'fore'+side,'hand'+side,new Vector3(-.5*k,1,.34))
     steer(rig,m,side,{arm:along(rig,'arm'+side,'fore'+side,new Vector3(.02*k,-.6,1)),fore,hand:fore},guard)
   }
+  if(arms.blade){
+    const {swing}=s
+    if(swing?.weight>.003){
+      shiftAll(m,id=>upper.test(id),about(new Vector3(...rig.pins.chest).applyMatrix4(m.root),new Matrix4().makeRotationY(swing.twist*swing.weight)))
+      wield(rig,m,arms.blade,swing,swing.weight)
+    }
+    if(guard>.003)wield(rig,m,arms.blade,parry,guard)
+  }
+  arms.gun?.point(m,aim,level)
   return m
 }

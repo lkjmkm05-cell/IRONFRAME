@@ -1,7 +1,7 @@
 import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
 import {disposeBody} from '../play/view.js'
-import {Puppet,baseRobot} from './puppet.js'
+import {Puppet,botRobot} from './puppet.js'
 
 // One Three.js unit is one metre.
 function buildGround(scene,width,depth){
@@ -57,11 +57,15 @@ export function createView(canvas,actor){
   const quality=new Quality(),pool=[]
   // 봇의 기체는 처음 나올 때 한 번만 만든다.
   const puppets=[new Puppet(scene,actor,false)]
-  const puppet=slot=>puppets[slot]??=new Puppet(scene,baseRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
+  const puppet=slot=>puppets[slot]??=new Puppet(scene,botRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
   const bolt=new T.SphereGeometry(1,8,6)
   const aim=new T.Mesh(new T.RingGeometry(3.1,3.3,48),new T.MeshBasicMaterial({color:0xff955a,side:T.DoubleSide}))
   scene.add(aim)
-  function effects(shots){
+  // 탄은 총구에서 나타나 6틱 안에 실제 탄도와 합쳐진다. 판정은 바뀌지 않는다.
+  const flights=new Map(),merge=6
+  function effects(shots,dt){
+    const live=new Set(shots.map(b=>b.id))
+    for(const id of flights.keys())if(!live.has(id))flights.delete(id)
     while(pool.length<shots.length){
       const mesh=new T.Mesh(bolt,new T.MeshBasicMaterial())
       pool.push(mesh)
@@ -71,8 +75,12 @@ export function createView(canvas,actor){
       const b=shots[i]
       mesh.visible=!!b
       if(!b)return
+      let flight=flights.get(b.id)
+      if(flight)flight.age+=dt*60
+      else flights.set(b.id,flight={age:0,from:puppet(b.owner).muzzle()})
       mesh.position.set(b.x,b.y+2.65,b.z)
       mesh.lookAt(b.x+b.dir.x,b.y+2.65+b.dir.y,b.z+b.dir.z)
+      mesh.position.addScaledVector(flight.from,Math.max(0,1-flight.age/merge))
       mesh.material.color.setHex(b.owner%2?0xff7845:0x93ffeb)
       const r=b.weapon==='auto_shotgun'?.14:.27
       mesh.scale.set(r,r,b.weapon==='railgun'?3.2:1)
@@ -103,7 +111,7 @@ export function createView(canvas,actor){
       puppet(u.slot).update(u,Math.atan2(v.x-u.x,v.z-u.z),Math.hypot(v.x-u.x,v.y-u.y,v.z-u.z),dt)
     }
     aim.visible=e.hp>0
-    effects(state.shots)
+    effects(state.shots,dt)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
     camera.position.set(x-dx*17,y+lift,z-dz*17)

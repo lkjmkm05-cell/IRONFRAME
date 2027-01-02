@@ -3,9 +3,13 @@ import * as T from '../../t.js'
 import {baseUnit} from '../play/unit.js'
 import {createBaseRobotRig} from '../base-robot-rig.js'
 import {hasten} from '../artic/gaze.js'
+import {arm,armBot} from './arsenal.js'
 import {Stance,decorate,turn} from './stance.js'
 
+export {arm}
 export const baseRobot=()=>baseUnit(createBaseRobotRig())
+export const botRobot=()=>armBot(baseRobot())
+const reach=6 // 총구와 기체 중심의 최대 거리(m)
 const centre=2.65
 const looks={OverheatShutdown:[.62,.36,.32],LandingVent:[.95,.86,.72]}
 
@@ -43,7 +47,7 @@ export class Puppet {
     const old=this.actor
     if(old)this.tilt.remove(old.body)
     this.actor=actor
-    this.stance=new Stance(actor.rig)
+    this.stance=new Stance(actor.rig,actor.arms)
     actor.brace=(a,m)=>decorate(a.rig,m,this.stance)
     actor.body.position.y=-centre
     this.tilt.add(actor.body)
@@ -71,10 +75,12 @@ export class Puppet {
     // 쓰러지면 등을 대고 눕는다.
     this.tilt.rotation.set(s.leanX*(1-s.fall)-1.48*s.fall,0,s.leanZ*(1-s.fall))
     this.tilt.position.y=centre*(1-s.fall)+.85*s.fall+.22*s.glide+1.1*s.hover-.03*s.crouch
+    if(this.actor.arms?.blade)this.actor.blade.cutting=s.cutting
     this.actor.apply(s.mode,s.t,dt)
     this.paint(u)
     this.shield.visible=s.guard>.05
-    this.shield.material.opacity=(u.guarding?.38:.16)*s.guard
+    // 사진 방패가 있으면 막은 옅게 둔다.
+    this.shield.material.opacity=(u.guarding?.38:.16)*s.guard*(this.actor.arms?.shield?.35:1)
     this.bubble.visible=!!(u.shield||u.rise)
     const thrust=u.state==='AerialAscent'?1:Math.max(s.glide,.85*s.hover)
     for(const jet of this.jets){
@@ -83,6 +89,20 @@ export class Puppet {
       // 대시할 때는 뒤로, 상승할 때는 아래로, 떠서 이동할 때는 그 사이로 뿜는다.
       jet.rotation.x=u.state==='AerialAscent'?.15:.65+.5*s.glide
     }
+  }
+  // 탄이 나오는 자리. 기체 중심에서 잰 거리로 돌려준다.
+  muzzle(){
+    const {actor,hero}=this,{gun,blade}=actor.arms??{}
+    let at
+    if(gun)at=gun.muzzle()
+    else{
+      const side=blade?'L':'R',id=['hand','fore','arm'].map(k=>k+side).find(k=>actor.mounts.has(k))
+      if(!id)return new T.Vector3()
+      const mount=actor.mounts.get(id)
+      mount.updateWorldMatrix(true,false)
+      at=new T.Vector3(...actor.rig.pins[id]).applyMatrix4(mount.matrixWorld)
+    }
+    return at.sub(hero.position).sub(new T.Vector3(0,centre,0)).clampLength(0,reach)
   }
   // 방향별 사진과 뒷머리는 카메라가 보는 쪽에 맞춰 고른다.
   look(camera,dt){

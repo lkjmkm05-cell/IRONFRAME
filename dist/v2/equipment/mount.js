@@ -124,13 +124,13 @@ export function clearance(points,mesh,bulge,matrix,limit){
 function outside(actor,x){
   const list=[],p=new T.Vector3()
   const visit=(node,matrix)=>{
-    if(node.userData.gear)return
     const position=node.geometry?.attributes.position
     if(position)for(let i=0;i<position.count;i++){
       p.fromBufferAttribute(position,i).applyMatrix4(matrix)
       if(p.x>x)list.push(p.x,p.y,p.z)
     }
-    for(const child of node.children){child.updateMatrix();visit(child,matrix.clone().multiply(child.matrix))}
+    // 이미 붙인 무기는 몸이 아니다. updateMatrix를 부르면 맞춰 둔 각도도 사라진다.
+    for(const child of node.children){if(child.userData.gear)continue;child.updateMatrix();visit(child,matrix.clone().multiply(child.matrix))}
   }
   for(const piece of actor.body.children[0].children)visit(piece,new T.Matrix4())
   return list

@@ -3,7 +3,7 @@ import {bindInput} from './input.js'
 import {FixedClock,interpolate} from './clock.js'
 import {ConfigStore,readData,watchData} from './config-store.js'
 import {createView} from './view.js'
-import {baseRobot} from './puppet.js'
+import {arm,baseRobot} from './puppet.js'
 import {unit} from '../play/unit.js'
 import {pose} from '../artic/motion.js'
 import {hangar} from '../auto/hangar.js'
@@ -131,10 +131,11 @@ function prepare(){
 async function equip(){
   const id=$('robot').value
   if(view&&id===worn)return
-  let actor=null
+  let actor=null,missing=[]
   if(id){
-    const {body}=await garage.open(Number(id))
+    const {body,slots}=await garage.open(Number(id))
     actor=await unit(body,pose)
+    missing=await arm(actor,slots)
   }
   actor??=baseRobot()
   if(view)view.replace(actor)
@@ -143,6 +144,13 @@ async function equip(){
     requestAnimationFrame(frame)
   }
   worn=id
+  tell(missing.length?'불러오지 못한 무기를 빼고 출격했습니다: '+missing.join(', '):'')
+}
+let telling
+function tell(text){
+  clearTimeout(telling)
+  $('notice').textContent=text
+  if(text)telling=setTimeout(()=>$('notice').textContent='',6000)
 }
 let busy=false
 $('deploy').onclick=async()=>{
@@ -223,9 +231,10 @@ function start(){
   prepare()
 }
 // 만든 로봇을 최근에 쓴 순서로 보여 준다. 저장소를 못 열어도 기본 기체로 대전할 수 있다.
+const gearNames={blade:'칼',gun:'총',shield:'방패'}
 async function robots(){
   const cards=await garage.list().catch(()=>[])
-  for(const card of cards)$('robot').add(new Option(card.name,card.id))
+  for(const card of cards)$('robot').add(new Option([card.name,...(card.gear??[]).map(k=>gearNames[k]).filter(Boolean)].join(' · '),card.id))
   const asked=new URLSearchParams(location.search).get('robot')
   const pick=cards.find(c=>String(c.id)===asked)??cards[0]
   if(pick)$('robot').value=pick.id

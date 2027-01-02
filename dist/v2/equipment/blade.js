@@ -3,7 +3,7 @@ import {meleePose,weapons} from './melee.js'
 
 const V=(...p)=>new T.Vector3(...p)
 const plane=new T.Quaternion().setFromAxisAngle(V(0,1,0),-Math.PI/2)
-function coordinates(item,h){
+export function coordinates(item,h){
   const {u,v,flip,turn,scale,edgeU=flip?.76:.24,edgeV=.5}=item.adjust
   const {w,h:height}=item.mesh.box,l=Math.max(w,height)
   const size=h*scale*(item.type==='sheath'&&item.builtin?.59:item.type==='sheath'?.46:item.builtin?(item.kind==='saber'?.65:.78):.48)
@@ -31,7 +31,7 @@ function clip(mesh){
   })
   return cut
 }
-function place({mesh,id},m,at,q,{pin,stretch}){
+export function place({mesh,id},m,at,q,{pin,stretch}){
   const matrix=new T.Matrix4().compose(at,q.clone().multiply(plane),stretch)
   matrix.multiply(new T.Matrix4().makeTranslation(-pin.x,-pin.y,-pin.z))
   mesh.matrix.copy(m[id]).invert().multiply(matrix)
@@ -40,7 +40,7 @@ function place({mesh,id},m,at,q,{pin,stretch}){
 }
 
 // 기체 좌표의 실제 끝점과 안쪽 점을 이은 얇은 띠. 정지 중에는 표본을 추가하지 않는다.
-function ribbon(socket,color=0xabf5ff){
+export function ribbon(socket,color=0xabf5ff){
   const n=14,buffer=new T.BufferAttribute(new Float32Array(6*n),3)
   const g=new T.BufferGeometry(),indices=[]
   for(let i=2;i<2*n;i+=2)indices.push(i-2,i-1,i,i-1,i+1,i)
@@ -61,7 +61,7 @@ function ribbon(socket,color=0xabf5ff){
     buffer.needsUpdate=true;g.setDrawRange(0,(samples.length-1)*6)
   },dispose(){strip.removeFromParent();material.dispose();g.dispose()}}
 }
-function endPoint(item){
+export function endPoint(item){
   if(item.builtin)return V(.5,item.kind==='saber'?0:.046,0)
   const {position}=item.mesh,sign=item.adjust.flip?-1:1
   let index=0

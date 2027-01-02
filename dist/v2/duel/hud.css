@@ -5,6 +5,11 @@
 #hud b,#hud em{font-style:italic;font-weight:800}
 #hud section{isolation:isolate;text-shadow:0 1px 3px #000c}
 
+/* 경기 결과를 읽는 동안에는 전투용 입력과 표시가 링크를 가리지 않는다. */
+#hud.boss #report:not([hidden])~:is(#meters,#pad,#actions,#hint),
+#hud.boss:has(#report:not([hidden])) :is(#notice,#pause,#threats){display:none}
+#hud.boss #report{width:min(90vw,320px);padding:16px 12px;z-index:2}
+#hud.boss #summary{white-space:normal}
 #boss-panel{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);width:min(35vw,470px);padding:4px 10px 5px;background:linear-gradient(115deg,#291a1bea,#081523ec);border-top:2px solid #ff8153;border-radius:3px;font-size:clamp(11px,2.4vmin,14px);line-height:1.35}
 .boss-title,.boss-detail{display:flex;align-items:center;gap:6px;white-space:nowrap}
 #boss-phase{background:#ad4026;color:white;padding:1px 5px;font-weight:800}

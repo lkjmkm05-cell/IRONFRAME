@@ -92,7 +92,10 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
     if(iou<.85||error>.02*views[i].height)
       warnings.push((i+1)+'번 사진의 윤곽 차이가 큽니다. 촬영 각도와 배경 분리를 확인하세요.')
     if(!views[i].mm)warnings.push((i+1)+'번 사진에 환산 초점거리 정보가 없어 기본 화각을 사용했습니다.')
+    if(views[i].grazed)warnings.push(problem(slot,'grazed').message)
   })
+  const guess=views.find(v=>v?.guessed)
+  if(guess)warnings.push('사진에 렌즈 정보가 없거나 맞지 않아 윤곽으로 화각을 추정했습니다. 35 mm 환산 '+Math.round(guess.mm)+' mm입니다.')
   if(unknown>.05)warnings.push('색상을 확인할 수 없는 표면이 5%를 넘습니다.')
   return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue},reports}
 }
@@ -117,7 +120,8 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false,ski
     for(const view of views){
       const bad=foregroundIssue(view,view.slot)
       if(bad)issues.push(bad)
-      else all[view.slot-1]=view
+      view.grazed=bad?.code==='grazed'
+      if(!bad||bad.warning)all[view.slot-1]=view
     }
     try{return {views:all,issue:exclusions(issues),...info}}
     catch(error){error.views=views.filter(v=>v.mask);throw error}
@@ -160,7 +164,7 @@ export async function prepareNine(files,{ort,weights,progress,detailed=false,ski
     recut(ordered)
     for(const v of ordered)if(v){
       const bad=foregroundIssue(v,v.slot)
-      if(bad)throw Object.assign(Error(bad.message),{issues:[bad]})
+      if(bad&&!bad.warning)throw Object.assign(Error(bad.message),{issues:[bad]})
     }
     return ordered
   }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {closeUp,gaps,mend} from '../dist/v2/auto9/holes.js'
+import {closeUp,gaps,mend,mistaken} from '../dist/v2/auto9/holes.js'
 
 // 회색 배경 위의 흰 기체. 상자마다 마스크와 색을 따로 정한다.
 const width=120,height=160
@@ -52,4 +52,25 @@ test('확대 영역은 구멍을 가운데 두고 기체 키에 비례한다',()
   assert.equal(area.width,area.height)
   assert.ok(Math.abs(area.x+area.width/2-57.5)<1e-9)
   assert.ok(Math.abs(area.y+area.height/2-70)<1e-9)
+})
+
+test('작은 구멍은 배경에 없는 색이거나 비친 빛처럼 서서히 밝아질 때만 바로 메운다',async()=>{
+  // 흰 배경 앞의 하늘색 장갑
+  const w=200,h=300,mask=new Uint8Array(w*h),rgba=new Uint8ClampedArray(4*w*h).fill(250)
+  const put=(i,on,rgb)=>{mask[i]=on;rgba.set(rgb,4*i)}
+  for(let y=20;y<280;y++)for(let x=30;x<170;x++)put(y*w+x,1,[80,170,210])
+  const round=(cx,cy,paint)=>{
+    for(let y=cy-20;y<cy+20;y++)for(let x=cx-20;x<cx+20;x++)paint(y*w+x,Math.hypot(x-cx,y-cy))
+  }
+  const red=70*w+70,shine=140*w+70,real=210*w+70
+  round(70,70,(i,r)=>{if(r<3.5)put(i,0,[150,40,40])})
+  round(70,140,(i,r)=>{const t=Math.min(1,Math.max(0,(18-r)/15));rgba.set([80+170*t,170+80*t,210+40*t,255],4*i);if(r<3.5)mask[i]=0})
+  round(70,210,(i,r)=>{if(r<3.5)put(i,0,[250,250,250])})
+  const view={width:w,height:h,mask,rgba}
+  assert.deepEqual(mistaken(view).map(g=>g.sure),[true,true,false])
+  const calls=[],ask=p=>async()=>{calls.push(p);return ()=>p}
+  const kept=await mend(view,ask(.8))
+  assert.deepEqual([red,shine,real].map(i=>kept[i]),[1,1,0])
+  assert.equal(calls.length,1)
+  assert.equal((await mend(view,ask(.95)))[real],1)
 })

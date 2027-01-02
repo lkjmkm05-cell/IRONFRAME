@@ -12,13 +12,14 @@ export const reasons={
   bright:['밝음','사진이 너무 밝습니다. 빛을 줄여 다시 찍으세요.'],
   blur:['흔들림','사진이 흔들린 것 같습니다. 같은 자리에서 카메라를 고정하고 다시 찍으세요.'],
   clipped:['잘림','기체가 화면 가장자리에 닿았습니다. 조금 물러나 전체가 나오게 찍으세요.'],
+  grazed:['끝 잘림','기체 끝부분이 화면 가장자리에 살짝 닿았습니다. 끝이 조금 짧아질 수 있습니다.'],
   small:['작음','기체가 너무 작습니다. 전체가 보이도록 더 가까이에서 찍으세요.'],
   absent:['인식 실패','기체를 찾지 못했습니다. 장갑과 색이 다른 단색 배경에서 다시 찍으세요.'],
   alignment:['정렬 오류','다른 사진과 윤곽이 맞지 않습니다. 같은 자세로 각도를 확인해 다시 찍으세요.']
 }
 export function problem(slot,code,other){
   const [label,how]=code==='duplicate'?['중복',other+'번과 같은 사진입니다. 두 칸의 방향을 확인하고 중복된 사진을 바꾸세요.']:reasons[code]
-  return {slot,code,label,warning:['dark','bright','blur'].includes(code),message:slot+'번 '+how}
+  return {slot,code,label,warning:['dark','bright','blur','grazed'].includes(code),message:slot+'번 '+how}
 }
 export function inspectSet(rows){
   const sizes=new Map(),hashes=new Map(),issues=[]
@@ -52,8 +53,14 @@ export function foregroundIssue({width:w,height:h,mask},slot){
     count++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
   }
   if(count<30||count>w*h*.92)return problem(slot,'absent')
-  if(!left||!top||right===w-1||bottom===h-1)return problem(slot,'clipped')
+  // 날개 끝처럼 얇은 부분만 닿았으면 사진 한 장을 통째로 버리는 것보다 그대로 쓰는 편이 낫다.
+  let touching=0
+  for(let x=0;x<w;x++)touching+=mask[x]+mask[(h-1)*w+x]
+  for(let y=0;y<h;y++)touching+=mask[y*w]+mask[y*w+w-1]
+  const cut=touching>.02*Math.max(w,h)
+  if(cut)return problem(slot,'clipped')
   if(Math.max((right-left+1)/w,(bottom-top+1)/h)<.25||count<w*h*.012)return problem(slot,'small')
+  if(touching)return problem(slot,'grazed')
 }
 
 export function exclusions(issues){

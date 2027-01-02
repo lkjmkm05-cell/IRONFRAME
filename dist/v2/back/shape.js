@@ -6,6 +6,7 @@ import {lean} from './lean.js'
 import {carve, rejoin} from './trim.js'
 import {horns} from './horns.js'
 import {repaint} from './repaint.js'
+import {crown, far} from './crown.js'
 
 // 목 위의 머리에 드는 새 면과, 몸 모형에서 머리 자리에 있는 면
 export const above = (c, low) => c[1] > (Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : low)
@@ -717,8 +718,84 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
     }
   }
 
+  // 사진마다 머리가 찍힌 칸과, 그 경계에서 떨어진 거리. 머리의 색을 가릴 수 없으면 null
+  function crowns({X, J}) {
+    const list = LW.cams.map((c, i) => {
+      const core = new Uint8Array(N),
+        robot = new Uint8Array(N),
+        photo = back.photos[i],
+        spot = (x, y) => [Math.round(c.x0 + (x + 0.5) / c.s), Math.round(c.y0 + (y + 0.5) / c.s)]
+      for (const j of J) {
+        if (X[3 * j + 1] < info.low + 0.02 || X[3 * j + 1] > 0.35 || Math.abs(X[3 * j] + 0.001) > 0.045) continue
+        const [x, y] = proj(c, inv([X[3 * j], X[3 * j + 1], X[3 * j + 2]])).map(Math.round)
+        if (x > 1 && y > 1 && x < W - 2 && y < W - 2) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) core[(y + a) * W + x + b] = 1
+      }
+      for (let q = 0; q < N; q++) {
+        const [u, v] = spot(q % W, (q / W) | 0).map(v => v >> 1)
+        robot[q] = u >= 0 && v >= 0 && u < mw && v < mh && mk[i][v * mw + u] ? 1 : 0
+      }
+      const on = crown(
+        (x, y) => {
+          const [u, v] = spot(x, y)
+          if (u < 0 || v < 0 || u >= back.width || v >= back.height) return null
+          const q = 3 * (v * back.width + u)
+          return [photo[q], photo[q + 1], photo[q + 2]]
+        },
+        robot,
+        core
+      )
+      // 안쪽이면 음수, 바깥이면 양수
+      if (!on) return null
+      const o = far(on),
+        n = far(on.map(v => 1 - v))
+      return o.map((v, q) => v - n[q])
+    })
+    return list.every(Boolean) ? list : null
+  }
+
+  // 칸에 담은 거리를 조금 고르게 편다
+  function even(F, n) {
+    for (const d of [1, n[0], n[0] * n[1]]) {
+      const G = F.slice()
+      for (let q = 2 * d; q < F.length - 2 * d; q++) G[q] = (F[q - 2 * d] + 4 * F[q - d] + 6 * F[q] + 4 * F[q + d] + F[q + 2 * d]) / 16
+      F = G
+    }
+    return F
+  }
+  // 칸 사이의 값. 덩어리를 담은 상자 밖이면 null
+  function sample(G, X, {o, n, cell}) {
+    const g = X.map((v, k) => (v - o[k]) / cell - 0.5),
+      i = g.map(Math.floor),
+      f = g.map((v, k) => v - i[k])
+    if (i.some((v, k) => v < 0 || v >= n[k] - 1)) return null
+    let s = 0
+    for (let c = 0; c < 8; c++)
+      s +=
+        G[((i[2] + (c >> 2)) * n[1] + i[1] + ((c >> 1) & 1)) * n[0] + i[0] + (c & 1)] *
+        (c & 1 ? f[0] : 1 - f[0]) *
+        ((c >> 1) & 1 ? f[1] : 1 - f[1]) *
+        (c >> 2 ? f[2] : 1 - f[2])
+    return s
+  }
+
+  // 머리 옆으로 뻗은 짧은 뿔의 자리. 여기는 잰 그대로 둔다
+  const side = p => Math.abs(p[0] + 0.001) > 0.028 && (p[1] > info.low + 0.045 || (p[1] > info.low - 0.012 && p[2] > 0.06))
+
   // 3. 앞 사진과 뒤 사진이 모두 허락하는 꽉 찬 덩어리. 밖에 있는 면은 가짜이고, 빈 곳은 이 겉면으로 메운다
-  function solid(flip) {
+  function solid(flip, heads) {
+    // 머리 바로 아래의 아주 어두운 칸
+    const murky = (i, x, y) => {
+      const c = L.cams[i],
+        u = c.x0 + (x + 0.5) / c.s,
+        v = c.y0 + (y + 0.5) / c.s,
+        q = 3 * (Math.round(v) * back.width + Math.round(u))
+      if (!(back.photos[i][q] + back.photos[i][q + 1] + back.photos[i][q + 2] < 150)) return false
+      const w = LW.cams[i],
+        X = Math.round((u - w.x0) * w.s - 0.5),
+        Y = Math.round((v - w.y0) * w.s - 0.5)
+      for (let d = 4; d < 90; d += 4) if (X >= 0 && X < W && Y - d >= 0 && Y - d < W && heads[i][(Y - d) * W + X] < 0) return true
+      return false
+    }
     const cell = 0.002,
       o = [-0.14, 0.17, -0.1],
       n = [140, 150, 125],
@@ -761,7 +838,8 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
           const I = inv(X)
           for (let i = 0; i < 4; i++) {
             const [a, b] = proj(L.cams[i], I)
-            if (photoBg(i, Math.round(a), Math.round(b)) === 1) {
+            // 턱 밑의 어두운 안쪽은 배경으로 잘못 나뉠 때가 많다. 깎으면 목에 구멍이 난다
+            if (!(heads && X[1] < info.low + 0.006 && Math.abs(X[0] + 0.001) < 0.075 && murky(i, a, b)) && photoBg(i, Math.round(a), Math.round(b)) === 1) {
               kill('뒤' + i)
               break
             }
@@ -787,6 +865,49 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
             }
           }
         }
+    // 사진에 머리가 찍힌 자리에서 머리보다 앞에 있는 칸은 비었다. 어깨가 머리 옆으로 부풀어 오르지 않는다
+    let M = null
+    if (heads) {
+      M = new Uint8Array(NV)
+      const spots = LW.cams.map(() => new Float32Array(3 * NV)),
+        ZH = LW.cams.map(() => new Float32Array(N).fill(1e9))
+      for (let z = 0; z < n[2]; z++)
+        for (let y = 0; y < n[1]; y++)
+          for (let x = 0; x < n[0]; x++) {
+            const q = id(x, y, z)
+            if (!V[q]) continue
+            const I = inv(at(x, y, z))
+            let all = true
+            LW.cams.forEach((c, i) => {
+              const [a, b, d] = proj(c, I),
+                u = Math.round(a),
+                v = Math.round(b)
+              spots[i].set([u, v, d], 3 * q)
+              if (!(u >= 0 && v >= 0 && u < W && v < W && heads[i][v * W + u] < 2)) all = false
+            })
+            if (!all) continue
+            M[q] = 1
+            LW.cams.forEach((_, i) => {
+              const u = spots[i][3 * q],
+                v = spots[i][3 * q + 1],
+                d = spots[i][3 * q + 2]
+              for (let a = Math.max(0, v - 3); a <= Math.min(W - 1, v + 3); a++)
+                for (let b = Math.max(0, u - 3); b <= Math.min(W - 1, u + 3); b++) if (d < ZH[i][a * W + b]) ZH[i][a * W + b] = d
+            })
+          }
+      for (let q = 0; q < NV; q++) {
+        if (!V[q] || M[q] || side(at(q % n[0], ((q / n[0]) | 0) % n[1], (q / n[0] / n[1]) | 0))) continue
+        for (let i = 0; i < 4; i++) {
+          const u = spots[i][3 * q],
+            v = spots[i][3 * q + 1]
+          if (u < 0 || v < 0 || u >= W || v >= W || heads[i][v * W + u] > -3) continue
+          if (spots[i][3 * q + 2] < ZH[i][v * W + u]) {
+            V[q] = 0
+            break
+          }
+        }
+      }
+    }
     // 머리는 좌우가 같다: 반대쪽에 없는 혹은 한쪽 사진이 못 본 자리일 뿐이다
     {
       const U = V.slice()
@@ -877,37 +998,81 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
       inn = dist(0),
       F = new Float32Array(NV)
     for (let q = 0; q < NV; q++) F[q] = (V[q] ? -(inn[q] - 0.5) : out[q] - 0.5) * cell
-    return {o, n, cell, F}
+    return {o, n, cell, F, M}
+  }
+
+  // 전체의 일부(share)도 안 되는 떨어진 조각을 뺀다. spare인 점이 든 조각은 둔다
+  function lumps(J, m, share, spare) {
+    const up = Int32Array.from({length: m}, (_, i) => i),
+      root = x => {
+        while (up[x] !== x) x = up[x] = up[up[x]]
+        return x
+      },
+      count = new Map(),
+      safe = new Set()
+    for (let t = 0; t < J.length; t += 3) {
+      up[root(J[t])] = root(J[t + 1])
+      up[root(J[t + 1])] = root(J[t + 2])
+    }
+    for (let t = 0; t < J.length; t += 3) count.set(root(J[t]), (count.get(root(J[t])) ?? 0) + 1)
+    for (const v of J) if (spare(v)) safe.add(root(v))
+    return Uint32Array.from(J.filter(v => safe.has(root(v)) || count.get(root(v)) > (share * J.length) / 3))
+  }
+
+  // 머리의 깊이가 옆으로 번져 생긴 면을 바로잡는다. 덩어리에서 조금 나온 점은 겉면으로 당기고, 많이 나온 점은 뺀다. 빈 자리는 덩어리의 겉면이 메운다
+  function trust(made, box) {
+    const {J} = made,
+      X = made.X.slice(),
+      {o, n, cell, M} = box,
+      F = even(box.F, n),
+      bad = new Uint8Array(X.length / 3),
+      // 머리의 칸에서 세 칸 안
+      crest = p => {
+        const g = p.map((v, k) => Math.round((v - o[k]) / cell - 0.5))
+        if (g.some((v, k) => v < 3 || v > n[k] - 4)) return false
+        for (let z = -3; z < 4; z += 1.5) for (let y = -3; y < 4; y += 1.5) for (let x = -3; x < 4; x += 1.5) if (M[((g[2] + (z | 0)) * n[1] + g[1] + (y | 0)) * n[0] + g[0] + (x | 0)]) return true
+        return false
+      }
+    for (let i = 0; i < bad.length; i++) {
+      const p = [X[3 * i], X[3 * i + 1], X[3 * i + 2]],
+        f = sample(F, p, box)
+      // 머리 옆으로 뻗은 뿔은 여기서 다루지 않는다
+      if (f === null || side(p)) continue
+      if (f <= 0) continue
+      if (f > (crest(p) ? 0.007 : 0.0015)) {
+        bad[i] = 1
+        continue
+      }
+      for (let it = 0; it < 3; it++) {
+        const v = sample(F, p, box),
+          d = [0, 1, 2].map(k => {
+            const s = e => sample(F, p.map((t, j) => t + (j === k ? e : 0)), box)
+            return (s(cell) ?? 0) - (s(-cell) ?? 0)
+          }),
+          l = Math.hypot(...d)
+        if (v === null || v <= 0 || !l) break
+        for (let k = 0; k < 3; k++) p[k] -= (v * d[k]) / l
+      }
+      X.set(p, 3 * i)
+    }
+    const kept = []
+    // 당기면서 길게 늘어난 면은 머리와 어깨 사이를 잘못 잇던 것이다
+    const long = (A, a, b) => Math.hypot(A[3 * a] - A[3 * b], A[3 * a + 1] - A[3 * b + 1], A[3 * a + 2] - A[3 * b + 2])
+    for (let t = 0; t < J.length; t += 3) {
+      const v = [J[t], J[t + 1], J[t + 2]]
+      if (v.some(i => bad[i]) || v.some((i, k) => long(X, i, v[(k + 1) % 3]) > 2.5 * long(made.X, i, v[(k + 1) % 3]) + 0.0005)) continue
+      kept.push(...v)
+    }
+    return {...made, X, J: lumps(kept, bad.length, 0.015, i => side([X[3 * i], X[3 * i + 1], X[3 * i + 2]]))}
   }
 
   // 4. 덩어리 밖의 면을 지우고, 덩어리의 겉면을 조금 안쪽에 깔아 구멍을 메운다
-  function shell({X: NX, J: NJ, C: NC, gone: gone0}, {o, n, cell, F}, flip) {
+  function shell({X: NX, J: NJ, C: NC, gone: gone0}, {o, n, cell, F, M}, flip) {
     const INS = 0.0018,
       OUTL = 0.002,
       RAW = F.slice()
-    // 조금 고르게 편다
-    {
-      const ax = [1, n[0], n[0] * n[1]]
-      for (const d of ax) {
-        const G = F.slice()
-        for (let q = 2 * d; q < F.length - 2 * d; q++) G[q] = (F[q - 2 * d] + 4 * F[q - d] + 6 * F[q] + 4 * F[q + d] + F[q + 2 * d]) / 16
-        F = G
-      }
-    }
-    const val = (G, X) => {
-      const g = X.map((v, k) => (v - o[k]) / cell - 0.5),
-        i = g.map(Math.floor),
-        f = g.map((v, k) => v - i[k])
-      if (i.some((v, k) => v < 0 || v >= n[k] - 1)) return null
-      let s = 0
-      for (let c = 0; c < 8; c++)
-        s +=
-          G[((i[2] + (c >> 2)) * n[1] + i[1] + ((c >> 1) & 1)) * n[0] + i[0] + (c & 1)] *
-          (c & 1 ? f[0] : 1 - f[0]) *
-          ((c >> 1) & 1 ? f[1] : 1 - f[1]) *
-          (c >> 2 ? f[2] : 1 - f[2])
-      return s
-    }
+    F = even(F, n)
+    const val = (G, X) => sample(G, X, {o, n, cell})
     const hk = (x, y, z, s) => (Math.floor(x / s) + 500) * 1e6 + (Math.floor(y / s) + 500) * 1e3 + Math.floor(z / s) + 500,
       near = new Map()
     for (let i = 0; i < NX.length; i += 3) {
@@ -1082,7 +1247,9 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
     const own = i => {
       const X = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]
       if (nearest(X, 0.005) >= 0) return true
-      if (X[2] < -0.055 || X[1] < 0.19 || Math.abs(X[0] + 0.001) > (X[1] > 0.25 ? 0.062 : 0.085)) return false
+      // 머리를 가려냈으면 어깨의 겉면도 믿을 만하다. 빠진 어깨까지 넓게 메운다
+      const wide = M && X[2] > -0.07 && X[1] > 0.19 && X[1] < info.low + 0.02 && Math.abs(X[0] + 0.001) < (X[1] > info.low - 0.01 ? 0.07 : 0.08)
+      if (!wide && (X[2] < -0.055 || X[1] < 0.19 || Math.abs(X[0] + 0.001) > (X[1] > 0.25 ? 0.062 : 0.085))) return false
       let d = 9,
         l = -1
       for (let x = -1; x < 2; x++)
@@ -1095,7 +1262,7 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
                 l = b
               }
             }
-      return l === H || l === CH || (l < 0 && Math.abs(X[0]) < 0.06)
+      return l === H || l === CH || (l < 0 && Math.abs(X[0]) < 0.06) || wide
     }
     const ok = Uint8Array.from({length: P.length / 3}, (_, i) => (own(i) ? 1 : 0))
     let J = []
@@ -1495,7 +1662,9 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
 
   const first = carve(mirror(assemble()), stray),
     flip = first.even ? flipper(first.plane) : p => p,
-    full = shell(first, solid(flip), flip),
+    heads = crowns(first),
+    block = solid(flip, heads),
+    full = shell(heads ? trust(first, block) : first, block, flip),
     {X, J, C} = lean(full, want),
     done = {X, J, C, gone: full.gone, low: info.low}
   const {still, up, ...fact} = plate(done)

@@ -64,7 +64,7 @@ export class Weapons {
       while(a.sent<count&&Math.floor(a.sent*active/count)<=age-windup){
         const spread=count===1?0:(a.sent/(count-1)-.5)*w.spread_full_angle_deg*Math.PI/180
         const b=projectile(w,u.mover,target.mover,speed,spread)
-        core.shots.push({...b,owner,id:++core.serial,hit:a.hit})
+        core.shots.push({...b,owner,target:target.slot,id:++core.serial,hit:a.hit})
         a.sent++
       }
     }

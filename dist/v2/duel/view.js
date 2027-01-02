@@ -59,6 +59,12 @@ export function createView(canvas){
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
   const unit=buildUnit(scene),shadow=buildShadow(scene),quality=new Quality()
   const enemy=buildUnit(scene),pool=[]
+  const reserves=[buildUnit(scene),buildUnit(scene)]
+  const bubbles=Array.from({length:4},()=>{
+    const mesh=new T.Mesh(new T.SphereGeometry(3.3,24,16),new T.MeshBasicMaterial({color:0x73e7ff,transparent:true,opacity:.23,depthWrite:false}))
+    scene.add(mesh)
+    return mesh
+  })
   const bolt=new T.SphereGeometry(1,8,6)
   const aim=new T.Mesh(new T.RingGeometry(3.1,3.3,48),new T.MeshBasicMaterial({color:0xff955a,side:T.DoubleSide}))
   scene.add(aim)
@@ -74,7 +80,7 @@ export function createView(canvas){
       if(!b)return
       mesh.position.set(b.x,b.y+2.65,b.z)
       mesh.lookAt(b.x+b.dir.x,b.y+2.65+b.dir.y,b.z+b.dir.z)
-      mesh.material.color.setHex(b.owner?0xff7845:0x93ffeb)
+      mesh.material.color.setHex(b.owner%2?0xff7845:0x93ffeb)
       const r=b.weapon==='auto_shotgun'?.14:.27
       mesh.scale.set(r,r,b.weapon==='railgun'?3.2:1)
     })
@@ -106,6 +112,19 @@ export function createView(canvas){
     enemy.children[0].material.color.setHex(e.flash?0xffffff:e.stun?0xffcf55:tint[e.state]??0xfa6941)
     enemy.visible=aim.visible=e.hp>0
     if(state.unit.flash)unit.children[0].material.color.setHex(0xff6961)
+    reserves.forEach((mesh,i)=>{
+      const u=state.others[i]
+      mesh.visible=!!u?.hp
+      if(!mesh.visible)return
+      mesh.position.set(u.x,u.y,u.z)
+      mesh.rotation.y=u.yaw
+      mesh.children[0].material.color.setHex(u.flash?0xffffff:u.slot%2?0xfa6941:0x25d7bc)
+    })
+    bubbles.forEach(b=>b.visible=false)
+    for(const u of [state.unit,e,...state.others])if(u.shield){
+      bubbles[u.slot].visible=true
+      bubbles[u.slot].position.set(u.x,u.y+2.65,u.z)
+    }
     effects(state.shots)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)

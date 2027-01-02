@@ -95,8 +95,7 @@ export function fit(packed,head){
     if(low>pin[1]&&low<pin[1]+.08*rig.height)pin[1]=low
     const drop=Math.min(.12*rig.height,Math.max(0,pin[1]-low))
     pin[0]=head.x;pin[2]=mid(head.front,head.back)
-    rig.anatomy.face={drop,half:.62*head.width,tip:(head.kind==='long'?.25:.62)*head.width,front:head.front-pin[2]+.2*head.width,back:head.back-pin[2],
-      rear:head.kind==='round'?head.back-pin[2]-.15*head.width:undefined}
+    rig.anatomy.face={drop,half:.62*head.width,tip:(head.kind==='long'?.25:.62)*head.width,front:head.front-pin[2]+.2*head.width,back:head.back-pin[2]}
   }
   let labels=classify(packed,rig)
   const whole=oneWing(packed,rig,labels)

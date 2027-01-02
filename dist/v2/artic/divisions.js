@@ -21,7 +21,8 @@ function leg(s,p){
   return above(p['shin'+s][1],'thigh'+s,above(p['foot'+s][1],'shin'+s,'foot'+s))
 }
 
-// 사진에서 머리의 자리를 잰 기체. 얼굴보다 앞에 있는 것은 가슴, 둥근 머리의 뒤에 있는 것은 등짐이다.
+// 사진에서 머리의 자리를 잰 기체. 얼굴보다 앞에 있는 것은 가슴이다.
+// 머리 뒤에 붙은 면은 머리로 둔다. 등짐으로 떼면 뒷머리 사진으로 만든 머리가 그 면에 가려 자리를 찾지 못한다.
 // 목보다 아래로 내려온 얼굴은 얼굴 두께 안에서만 머리로 본다.
 // 머리 앞이 비어 있으면 여러 면에 걸친 단면의 뚜껑이 빈 곳을 가로지르므로 평면 하나씩 차례로 자른다.
 function face({face:f,headHalf},{head:[x0,y0,z0]},trunk){
@@ -31,7 +32,7 @@ function face({face:f,headHalf},{head:[x0,y0,z0]},trunk){
     const deep=split((x,y,z)=>f.front+z0-z,back===undefined?'head':split((x,y,z)=>z-z0-back,'head','chest'),'chest')
     return split((x,y)=>x0+wide(y)-x,split((x,y)=>x-x0+wide(y),deep,'chest'),'chest')
   }
-  return above(y0,block(headHalf,f.rear),f.drop?above(y0-f.drop,block(f.half,f.back,f.tip),trunk):trunk)
+  return above(y0,block(headHalf),f.drop?above(y0-f.drop,block(f.half,f.back,f.tip),trunk):trunk)
 }
 
 export function divisions(rig){

@@ -56,11 +56,6 @@ function shoot(parts,slot){
 const shots=options=>[1,2,3,4,5,6,7,8,9].map(slot=>shoot(robot(options),slot))
 const at=(field,x,y,z)=>{const n=v=>Math.round((v+grid.extent)/step);return field[(n(z)*grid.size+n(y))*grid.size+n(x)]}
 const front=(field,y)=>{for(let z=.3;z>-.3;z-=step/2)if(at(field,0,y,z)>0)return z}
-const ghost=field=>{ // 머리와 어깨 사이, 비스듬한 사진에서는 얼굴에 가려 비어 보이는 곳
-  let n=0
-  for(let x=-.1;x<=.1;x+=step)for(let y=.27;y<.31;y+=step)for(let z=.05;z<.12;z+=step)if(Math.abs(x)>.05&&at(field,x,y,z)>0)n++
-  return n
-}
 const plain=shots(),crested=shots({crest:true}),clear=shots({shoulders:false})
 const hull=views=>carve(views,grid)
 
@@ -73,6 +68,8 @@ test('어깨에 가린 머리는 얼굴 앞의 채움을 깎아 몸 가운데에
   assert(Math.abs(mould.x)<.01&&Math.abs(mould.front-.045)<.02&&mould.back<-.02)
   assert(Math.abs(front(field,.24)-.045)<.025,'얼굴이 제자리로 온다')
   assert(at(field,0,.25,0)>0,'머리는 남는다')
+  const slope=[.19,.17,.15,.13].map(y=>front(field,y))
+  assert(slope.every((z,i)=>!i||z>slope[i-1])&&slope[0]<.05&&slope[3]>.12,'턱 앞은 가슴까지 비스듬히 낮아진다 '+slope)
   assert.equal(front(field,.05),chest)
   assert.equal(at(field,.19,.25,.1),pad,'어깨는 그대로다')
 })
@@ -114,8 +111,6 @@ test('목보다 내려온 얼굴은 머리로, 그 앞뒤와 옆은 가슴으로
   rig.anatomy.face.tip=.01
   assert.equal(classifier(rig)(.03,.19,.04),'chest','뾰족한 턱 옆')
   assert.equal(classifier(rig)(.03,.245,.04),'head')
-  rig.anatomy.face.rear=-.07
-  assert.equal(classifier(rig)(0,.3,-.2),'chest','둥근 머리 뒤의 등짐')
 })
 test('화면에서 고른 틀이 복원과 관절 나누기까지 전해진다',async()=>{
   const read=f=>readFile(new URL('../dist/v2/'+f,import.meta.url),'utf8')

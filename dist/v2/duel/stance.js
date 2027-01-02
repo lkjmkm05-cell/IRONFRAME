@@ -7,9 +7,9 @@ import {bodyHeight} from '../play/match.js'
 const TAU=Math.PI*2,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 export const turn=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const ease=(now,goal,rate,dt)=>goal+(now-goal)*Math.exp(-rate*dt)
-// 걷기 속도(12m/s)에 보폭을 그대로 맞추면 발이 1초에 네 번 넘게 돈다.
+// 오버히트로 추진기가 꺼졌을 때만 걷는다. 발이 너무 빨리 돌지 않게 걸음 수를 제한한다.
 const cadence=2
-const levels=['guard','aim','glide','rise','crouch','slump']
+const levels=['guard','aim','glide','hover','rise','crouch','slump']
 
 // 주먹을 뒤로 당긴 채 돌진하다가 닿을 때쯤 뻗는다. 타격 뒤에는 회수 동작을 끝까지 보여 준다.
 export function strikeTime({age,travel,windup},range){
@@ -48,21 +48,23 @@ export class Stance {
     const is=name=>u.state===name,shooting=!!u.attack&&!u.attack.melee
     const dash=is('BoostDash')||is('ChaffStep')
     const moving=speed>1.2&&!u.stun&&(ground||dash)&&!is('ShieldGuard')&&!is('LandingVent')
-    // 이동하는 쪽을 보고 걷다가, 공격하거나 막을 때는 상대를 본다.
+    // 평소에는 바닥에서 떠서 이동한다. 판정 위치는 바닥 그대로다.
+    const hovering=moving&&ground&&!is('OverheatShutdown')&&!u.melee
+    // 이동하는 쪽을 보고 나아가다가, 공격하거나 막을 때는 상대를 본다.
     const face=u.attack||u.guarding||is('ShieldGuard')||is('ChaffStep')||!moving?aim:u.yaw
     this.yaw=turn(this.yaw+turn(face-this.yaw)*(1-Math.exp(-15*dt)))
 
-    const goal={guard:is('ShieldGuard')?1:0,aim:shooting?1:0,glide:dash||u.melee&&u.attack?.age<u.attack?.travel?1:0,
+    const goal={guard:is('ShieldGuard')?1:0,aim:shooting?1:0,glide:dash||u.melee&&u.attack?.age<u.attack?.travel?1:0,hover:hovering?1:0,
       rise:!ground&&!dash&&!u.melee?1:0,crouch:is('LandingVent')?1:u.stun?.55:is('ShieldGuard')?.4:0,
       slump:is('OverheatShutdown')?1:u.stun?.7:0}
-    const quick={guard:26,aim:32,glide:18,rise:10,crouch:22,slump:12}
+    const quick={guard:26,aim:32,glide:18,hover:9,rise:10,crouch:22,slump:12}
     for(const k of levels)this[k]=ease(this[k],goal[k],quick[k],dt)
     this.recoil=shooting&&u.attack.age>=u.attack.windup?clamp(1-(u.attack.age-u.attack.windup)/9):ease(this.recoil,0,12,dt)
 
     // 몸은 나아가는 쪽으로 기운다. 앞으로는 크게, 옆과 뒤로는 작게.
     const c=Math.cos(this.yaw),s=Math.sin(this.yaw)
     const ahead=(this.vx*s+this.vz*c)/28,side=(this.vx*c-this.vz*s)/28
-    const amount=dash||u.melee?1:.35
+    const amount=dash||u.melee||hovering?1:.35
     this.leanX=ease(this.leanX,clamp(ahead,-.45,1)*.42*amount,11,dt)
     this.leanZ=ease(this.leanZ,-clamp(side,-1,1)*.3*amount,11,dt)
 
@@ -70,7 +72,7 @@ export class Stance {
       const t=strikeTime(u.attack,range)
       this.t=this.mode==='punch'&&u.attack.age>1?Math.max(this.t,t):t
       this.mode='punch'
-    }else if(moving&&!dash){
+    }else if(moving&&!dash&&!hovering){
       const along=this.vx*s+this.vz*c<-.25*speed?-1:1
       this.walk+=along*Math.min(cadence*dt,Math.hypot(dx,dz)/this.stride)
       this.walk-=Math.floor(this.walk)
@@ -78,7 +80,7 @@ export class Stance {
     }else{
       this.mode='idle'
       // 공중과 대시에서는 숨 쉬는 동작을 멈춘다.
-      if(ground&&!dash)this.idle=((this.idle||0)+dt/3.2)%1
+      if(ground&&!dash&&!hovering)this.idle=((this.idle||0)+dt/3.2)%1
       this.t=this.idle||0
     }
     return this
@@ -115,7 +117,7 @@ function plant(rig,m,s,offset,pitch,pole){
 
 // 대기·걷기·주먹 동작 위에 얹는다. 모든 파츠는 관절을 중심으로만 돌아 모양이 늘어나지 않는다.
 export function decorate(rig,m,s){
-  const H=rig.height,{crouch,glide,rise,slump,guard,aim,recoil}=s
+  const H=rig.height,{crouch,rise,slump,guard,aim,recoil}=s,glide=Math.max(s.glide,.75*s.hover)
   const legs=Math.max(crouch,glide,rise)
   if(legs>.003){
     const drop=.075*H*crouch

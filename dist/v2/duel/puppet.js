@@ -69,18 +69,18 @@ export class Puppet {
     this.hero.rotation.y=s.yaw
     this.ring.position.set(u.x,.08,u.z)
     this.tilt.rotation.set(s.leanX,0,s.leanZ)
-    this.tilt.position.y=centre+.22*s.glide-.03*s.crouch
+    this.tilt.position.y=centre+.22*s.glide+1.1*s.hover-.03*s.crouch
     this.actor.apply(s.mode,s.t,dt)
     this.paint(u)
     this.shield.visible=s.guard>.05
     this.shield.material.opacity=(u.guarding?.38:.16)*s.guard
     this.bubble.visible=!!u.shield
-    const thrust=u.state==='AerialAscent'?1:s.glide
+    const thrust=u.state==='AerialAscent'?1:Math.max(s.glide,.85*s.hover)
     for(const jet of this.jets){
       jet.visible=thrust>.08
       jet.scale.setScalar(Math.max(.01,thrust*(.9+.1*Math.sin(s.time*70))))
-      // 대시할 때는 뒤로, 상승할 때는 아래로 뿜는다.
-      jet.rotation.x=u.state==='AerialAscent'?.15:1.15
+      // 대시할 때는 뒤로, 상승할 때는 아래로, 떠서 이동할 때는 그 사이로 뿜는다.
+      jet.rotation.x=u.state==='AerialAscent'?.15:.65+.5*s.glide
     }
   }
   // 방향별 사진과 뒷머리는 카메라가 보는 쪽에 맞춰 고른다.

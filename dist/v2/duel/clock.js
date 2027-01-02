@@ -28,5 +28,8 @@ export function interpolate(previous,current,alpha){
   const a=previous.unit,b=current.unit
   if(a.warp!==b.warp)return current
   const turn=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
-  return {...current,unit:{...b,x:mix(a.x,b.x,alpha),y:mix(a.y,b.y,alpha),z:mix(a.z,b.z,alpha),yaw:a.yaw+turn*alpha}}
+  const last=new Map((previous.shots??[]).map(b=>[b.id,b]))
+  const blend=(p,q)=>p?{...q,x:mix(p.x,q.x,alpha),y:mix(p.y,q.y,alpha),z:mix(p.z,q.z,alpha)}:q
+  return {...current,enemy:blend(previous.enemy,current.enemy),
+    shots:current.shots?.map(b=>blend(last.get(b.id),b)),unit:{...b,x:mix(a.x,b.x,alpha),y:mix(a.y,b.y,alpha),z:mix(a.z,b.z,alpha),yaw:a.yaw+turn*alpha}}
 }

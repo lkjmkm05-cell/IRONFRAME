@@ -58,6 +58,27 @@ export function createView(canvas){
   scene.add(new T.HemisphereLight(0xe8f6ff,0x53616b,2))
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
   const unit=buildUnit(scene),shadow=buildShadow(scene),quality=new Quality()
+  const enemy=buildUnit(scene),pool=[]
+  const bolt=new T.SphereGeometry(1,8,6)
+  const aim=new T.Mesh(new T.RingGeometry(3.1,3.3,48),new T.MeshBasicMaterial({color:0xff955a,side:T.DoubleSide}))
+  scene.add(aim)
+  function effects(shots){
+    while(pool.length<shots.length){
+      const mesh=new T.Mesh(bolt,new T.MeshBasicMaterial())
+      pool.push(mesh)
+      scene.add(mesh)
+    }
+    pool.forEach((mesh,i)=>{
+      const b=shots[i]
+      mesh.visible=!!b
+      if(!b)return
+      mesh.position.set(b.x,b.y+2.65,b.z)
+      mesh.lookAt(b.x+b.dir.x,b.y+2.65+b.dir.y,b.z+b.dir.z)
+      mesh.material.color.setHex(b.owner?0xff7845:0x93ffeb)
+      const r=b.weapon==='auto_shotgun'?.14:.27
+      mesh.scale.set(r,r,b.weapon==='railgun'?3.2:1)
+    })
+  }
   let ground,size='',w=0,h=0,ratio=0
   function render(state,config,elapsed){
     const {width,depth}=config.balance.metadata.arena_size_m
@@ -79,7 +100,20 @@ export function createView(canvas){
     unit.position.set(x,y,z);unit.rotation.y=yaw
     unit.children[0].material.color.setHex(tint[action]??(redline?0xffb08a:0xd7e3e8))
     shadow.position.x=x;shadow.position.z=z
-    camera.position.set(x,11+y*.8,z+22);camera.lookAt(x,3.5+y*.8,z-8)
+    const e=state.enemy
+    enemy.position.set(e.x,e.y,e.z)
+    enemy.rotation.y=Math.atan2(x-e.x,z-e.z)
+    enemy.children[0].material.color.setHex(e.flash?0xffffff:e.stun?0xffcf55:tint[e.state]??0xfa6941)
+    enemy.visible=aim.visible=e.hp>0
+    if(state.unit.flash)unit.children[0].material.color.setHex(0xff6961)
+    effects(state.shots)
+    const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
+    const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
+    camera.position.set(x-dx*17,y+lift,z-dz*17)
+    camera.lookAt(x+dx*7,y+3+(e.y-y)*Math.min(.44,7/Math.max(1,state.range)),z+dz*7)
+    aim.position.set(e.x,e.y+2.65,e.z)
+    aim.quaternion.copy(camera.quaternion)
+    aim.scale.setScalar(Math.max(1,state.range/85))
     renderer.render(scene,camera)
   }
   return {render}

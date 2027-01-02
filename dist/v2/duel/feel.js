@@ -15,7 +15,7 @@ export function impact({type,stage,weapon}){
   if(type==='hit')return stage>=3?impacts.finish:stage?impacts.strike:impacts[weapon]
   return null
 }
-const plain={boost:'boost',step:'step',land:'land',down:'down'}
+const plain={boost:'boost',step:'step',land:'land',down:'down',block:'block'}
 // 열기 경고는 내 기체 것만 들린다.
 const warnings={redline:'redline',overheat:'overheat'}
 

@@ -1,4 +1,5 @@
 import {TICK_RATE} from './config.js'
+import {blocked,push} from './arena.js'
 import {add,diff,direction,length,projectile,synced,turn,separation} from './ballistics.js'
 
 export class Weapons {
@@ -19,7 +20,7 @@ export class Weapons {
     for(const kind of ['fire','melee'])if(this.cooldown[kind])this.cooldown[kind]--
     if(this.reload&&!--this.reload)this.ammo=config.weapons[this.id].magazine
   }
-  start(kind,u,target,config){
+  start(kind,u,target,config,towers=[]){
     const t=u.thermal,melee=kind==='melee'
     const since=this.chained,{chainMin,chainMax,syncLungeMax}=config.ticks
     const stage=melee&&since>=chainMin&&since<=chainMax&&this.attack.stage<config.strikes.length?this.attack.stage+1:1
@@ -34,7 +35,7 @@ export class Weapons {
     t.addHeat(w.heat_per_use,'action')
     if(t.isOverheated)return true
     const aim=diff(target.mover,u.mover)
-    const track=melee&&synced(w,length(aim))
+    const track=melee&&synced(w,length(aim))&&!blocked(u.mover,target.mover,towers)
     this.attack={hit,melee,stage,age:0,sent:0,dir:direction(aim),track,
       travel:track&&stage===1?syncLungeMax:w.ticks.windup+w.ticks.active}
     if(melee)t.rest()
@@ -56,8 +57,9 @@ export class Weapons {
         const {width,depth}=core.config.balance.metadata.arena_size_m,r=core.config.ext.physics.unit_radius_m
         for(const [axis,limit] of [['x',width/2-r],['z',depth/2-r]])
           end[axis]=Math.max(-limit,Math.min(limit,end[axis]))
+        push(end,core.towers,r)
         end.y=Math.min(core.config.ext.physics.max_altitude_m,Math.max(0,end.y))
-        if(age>=windup&&separation(old,end,target.previous,target.mover)<=r+w.projectile_radius_m){
+        if(age>=windup&&separation(old,end,target.previous,target.mover)<=r+w.projectile_radius_m&&!blocked(end,target.mover,core.towers)){
           target.hits.push(a.hit)
           a.travel=a.age
           // A long lunge outlasts its cooldown. Without this, a fresh strike
@@ -72,10 +74,11 @@ export class Weapons {
     }
     if(age>=windup&&age<windup+active){
       const count=w.projectile_count,velocity=diff(target.mover,target.previous)
+      const hidden=blocked(u.mover,target.mover,core.towers)
       const speed=add({x:0,y:0,z:0},velocity,TICK_RATE)
       while(a.sent<count&&Math.floor(a.sent*active/count)<=age-windup){
         const spread=count===1?0:(a.sent/(count-1)-.5)*w.spread_full_angle_deg*Math.PI/180
-        const b=projectile(w,u.mover,target.mover,speed,spread)
+        const b=projectile(w,u.mover,target.mover,speed,spread,hidden)
         core.shots.push({...b,owner,target:target.slot,id:++core.serial,hit:a.hit})
         a.sent++
       }

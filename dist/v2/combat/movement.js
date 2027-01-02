@@ -1,5 +1,6 @@
 // Position of one unit. The thermal state decides what movement is allowed.
 import {TICK_RATE} from './config.js'
+import {push} from './arena.js'
 
 const clamp=(v,limit)=>Math.max(-limit,Math.min(limit,v))
 
@@ -20,7 +21,7 @@ export class Mover {
     }
   }
   // phase is the action that owns this tick, even if it ended on it.
-  advance(phase,thermal,stick,config){
+  advance(phase,thermal,stick,config,towers=[]){
     const {balance,ext}=config,walk=balance.base_movement.walk_speed_mps/TICK_RATE
     let dx=0,dz=0
     const go=speed=>{if(stick){dx=stick.x*speed;dz=stick.z*speed;this.yaw=Math.atan2(dx,dz)}}
@@ -41,6 +42,7 @@ export class Mover {
     const {width,depth}=balance.metadata.arena_size_m,radius=ext.physics.unit_radius_m
     this.x=clamp(this.x+dx,width/2-radius)
     this.z=clamp(this.z+dz,depth/2-radius)
+    push(this,towers,radius)
     if(thermal.airborne)this.fly(phase,thermal,ext.physics)
   }
   fly(phase,thermal,physics){

@@ -207,7 +207,7 @@ test('a killing blow does not leave a body that can rise',()=>{
 test('targets on the ground come last and bots finish their chain',()=>{
   const c=new CombatCore(config,{teamSize:2})
   c.enemy.hits.push(fists);c.tick({},{});assert.equal(c.enemy.slot,3)
-  const b=new CombatCore(config,{teamSize:1,distance:10})
+  const b=new CombatCore(config,{teamSize:1,distance:10,styles:[,'rusher']})
   let stage=0
   for(let i=0;i<600&&stage<3;i++){b.tick({});stage=Math.max(stage,b.enemy.weapon.attack?.stage??0)}
   assert.equal(stage,3)

@@ -1,4 +1,5 @@
 import {TICK_RATE} from './config.js'
+import {meets} from './arena.js'
 
 const dt=1/TICK_RATE
 export const length=p=>Math.hypot(p.x,p.y,p.z)
@@ -21,9 +22,10 @@ export function separation(a,b,c,d){
   return length(add(r,v,t))
 }
 export const synced=(w,r)=>r>=w.fcs_sync_min_m&&r<=w.fcs_sync_max_m
-export function projectile(w,start,target,velocity,spread=0){
+// A shot fired at a hidden target flies straight.
+export function projectile(w,start,target,velocity,spread=0,hidden=false){
   let aim=diff(target,start)
-  const sync=synced(w,length(aim))
+  const sync=!hidden&&synced(w,length(aim))
   if(sync&&w.tracking_strength==='weak_pre_fire'){
     const offset=aim
     for(let i=0;i<6;i++)aim=add(offset,velocity,length(aim)/w.speed_initial_mps)
@@ -32,13 +34,22 @@ export function projectile(w,start,target,velocity,spread=0){
   return {p:position(start),dir:{x:d.x*c-d.z*s,y:d.y,z:d.z*c+d.x*s},
     speed:w.speed_initial_mps,left:w.unsync_max_range_m,w,guided:sync&&w.turn_rate_deg_per_sec>0}
 }
-export function fly(b,previous,target,cut){
+// Only the part of the path in front of a tower can touch the target.
+export function fly(b,previous,target,cut,towers=[]){
   const w=b.w
   if(cut)b.guided=false
   if(b.guided)b.dir=turn(b.dir,direction(diff(target,b.p)),w.turn_rate_deg_per_sec*Math.PI/180*dt)
   b.speed=Math.min(w.speed_max_mps,b.speed+w.accel_mps2*dt)
-  const distance=Math.min(b.left,b.speed*dt),old=b.p
+  let distance=Math.min(b.left,b.speed*dt)
+  const old=b.p
   b.p=add(old,b.dir,distance)
   b.left-=distance
+  const wall=towers.length?meets(old,b.p,towers):Infinity
+  if(wall<Infinity){
+    distance*=wall
+    b.p=add(old,b.dir,distance)
+    b.left=0
+    b.wall=true
+  }
   return separation(old,b.p,previous,add(previous,diff(target,previous),distance/(b.speed*dt)))
 }

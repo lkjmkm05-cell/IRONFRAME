@@ -5,12 +5,14 @@ import {synced} from '../combat/ballistics.js'
 export const sights={
   sync:{label:'동기화',color:0x7dffe9},
   direct:{label:'직사',color:0xffc04d},
+  veil:{label:'가림',color:0xcdb8ff},
   far:{label:'사거리 밖',color:0xb4bec4,top:1.9},
   safe:{label:'보호',color:0xffffff}
 }
 // 너무 가까워 동기화가 풀린 경우도 직사다.
-export function sightOf(weapon,range,target){
+export function sightOf(weapon,range,target,hidden=false){
   if(target.down||target.shield||target.rise)return 'safe'
+  if(hidden)return 'veil'
   if(range>weapon.unsync_max_range_m)return 'far'
   return synced(weapon,range)?'sync':'direct'
 }
@@ -26,8 +28,8 @@ class Steady {
 }
 export class Sight {
   // 한 틱마다 부른다. 표적이 바뀌거나 재출격하면 기다리지 않고 새로 시작한다.
-  tick({enemy,range},weapon,melee){
-    const state=sightOf(weapon,range,enemy),near=enemy.hp>0&&synced(melee,range)
+  tick({enemy,range,hidden},weapon,melee){
+    const state=sightOf(weapon,range,enemy,hidden),near=enemy.hp>0&&!hidden&&synced(melee,range)
     const key=enemy.slot+':'+enemy.warp
     if(key!==this.key){
       this.key=key
@@ -45,6 +47,8 @@ const corner=(x,y)=>[[x,y,x-Math.sign(x)*1.05,y-Math.sign(y)*.3],[x,y,x-Math.sig
 export const shapes={
   sync:{arcs:[[2.95,3.25,0,TAU]],bars:[[3.5,3.5],[-3.5,3.5],[-3.5,-3.5],[3.5,-3.5]].flatMap(p=>corner(...p))},
   direct:{arcs:Array.from({length:10},(_,i)=>[2.95,3.25,i*TAU/10,(i+.52)*TAU/10]),bars:[]},
+  // 위아래가 잘린 고리와 가로 막대
+  veil:{arcs:[[2.95,3.25,0,.75],[2.95,3.25,TAU-.75,TAU],[2.95,3.25,Math.PI-.75,Math.PI+.75]],bars:[[-1.5,-.16,1.5,.16]]},
   far:{arcs:[],bars:[[-1.25,-.16,1.25,.16],[-.16,-1.25,.16,1.25]]},
   safe:{arcs:[[2.3,2.6,0,TAU],[3.1,3.4,0,TAU]],bars:[]}
 }

@@ -42,6 +42,8 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 .seat dd{flex:1;display:flex;flex-wrap:wrap;gap:4px}
 .seat select{flex:1 1 40%;min-width:0;max-width:none}
 .seat select:first-child{flex-basis:100%}
+.pair dd{flex:1;display:flex;gap:4px}.pair select{flex:1 1 40%;min-width:0;max-width:none}
+#options dt{width:42px;flex:none}
 .seat.same select:not(:first-child){display:none}
 #outlook{color:#d8fff5;font-size:13px}
 #squad{font-style:normal;font-size:1.2em;line-height:1;letter-spacing:1px;color:#fff;white-space:nowrap}
@@ -53,7 +55,7 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 #options button{touch-action:manipulation}
 .leave{display:grid;place-items:center;min-height:48px;padding:0 16px;border:1px solid #6b8896;border-radius:10px;color:inherit;text-decoration:none;font-weight:650;pointer-events:auto}
 #sight{position:absolute;left:0;top:0;padding:1px 8px;border-radius:4px;background:#07131bb8;font-size:13px;white-space:nowrap}
-#sight.sync{color:#7dffe9}#sight.direct{color:#ffc04d}#sight.far{color:#c3ccd1}#sight.safe{color:#fff}
+#sight.sync{color:#7dffe9}#sight.direct{color:#ffc04d}#sight.veil{color:#d9c9ff}#sight.far{color:#c3ccd1}#sight.safe{color:#fff}
 #actions .near{border:3px solid #fff;box-shadow:0 0 0 2px #07131b,0 0 14px 3px #fffc}
 #feel label{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin-right:12px;cursor:pointer}
 #feel input{width:20px;height:20px;margin:0;accent-color:#67e7d0}

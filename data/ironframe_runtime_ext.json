@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "ext_version": "0.2.0",
+    "ext_version": "0.3.0",
     "requires_balance_version": "0.1.0-prototype",
     "notes": "v1.1 실행 확장 수치. 확정 balance JSON에 없는 값만 둔다. 초기 튜닝 가능."
   },
@@ -9,7 +9,8 @@
     "jump_initial_speed_mps": 13.0,
     "ascent_speed_mps": 15.0,
     "max_altitude_m": 35.0,
-    "unit_radius_m": 1.0
+    "unit_radius_m": 1.0,
+    "unit_height_m": 5.3
   },
   "timing": {
     "input_buffer_sec": 0.12,
@@ -46,6 +47,45 @@
   "supply": {
     "team_supply_pool": 100.0,
     "stripped_hp_ratio": 0.45
+  },
+  "arenas": [
+    {
+      "id": "pillar_plaza",
+      "name": "기둥 광장",
+      "tower_height_m": 42.0,
+      "towers": [
+        { "x_m": 10, "z_m": 20, "radius_m": 3 },
+        { "x_m": 38, "z_m": 30, "radius_m": 5 },
+        { "x_m": 34, "z_m": 78, "radius_m": 6 },
+        { "x_m": 70, "z_m": 0, "radius_m": 7 },
+        { "x_m": 84, "z_m": 52, "radius_m": 6 }
+      ]
+    },
+    {
+      "id": "downtown",
+      "name": "도심",
+      "tower_height_m": 42.0,
+      "towers": [
+        { "x_m": 48, "z_m": 0, "radius_m": 10 },
+        { "x_m": 42, "z_m": 58, "radius_m": 8 },
+        { "x_m": 92, "z_m": 36, "radius_m": 9 },
+        { "x_m": 0, "z_m": 61, "radius_m": 6 },
+        { "x_m": 86, "z_m": 92, "radius_m": 8 }
+      ]
+    }
+  ],
+  "bots": {
+    "levels": [
+      { "id": "easy", "name": "쉬움", "reaction_sec": 0.6, "dodge": 0.25, "guard": 0.0, "fire_gap_mult": 3.3, "weave_sec": 2.5, "combo": 1, "step_link": false, "heat_limit": 55.0, "punish": false, "hide": "never" },
+      { "id": "normal", "name": "보통", "reaction_sec": 0.4, "dodge": 0.6, "guard": 0.3, "fire_gap_mult": 1.7, "weave_sec": 1.5, "combo": 3, "step_link": false, "heat_limit": 65.0, "punish": false, "hide": "reload" },
+      { "id": "hard", "name": "어려움", "reaction_sec": 0.25, "dodge": 0.75, "guard": 0.6, "fire_gap_mult": 1.0, "weave_sec": 0.7, "combo": 3, "step_link": true, "heat_limit": 78.0, "punish": true, "hide": "danger" }
+    ],
+    "styles": [
+      { "id": "balanced", "name": "균형형", "weapon": "standard_rifle", "near_m": 40.0, "far_m": 80.0, "melee_m": 18.0, "pace": { "easy": 2.9, "normal": 3, "hard": 4.8 } },
+      { "id": "rusher", "name": "돌격형", "weapon": "auto_shotgun", "near_m": 12.0, "far_m": 30.0, "melee_m": 26.0, "pace": { "easy": 1.4, "normal": 2.2, "hard": 2.2 } },
+      { "id": "bombard", "name": "포격형", "weapon": "micro_missile_pod", "near_m": 60.0, "far_m": 110.0, "melee_m": 30.0, "pace": { "easy": 0.5, "normal": 0.67, "hard": 0.5 } },
+      { "id": "sniper", "name": "저격형", "weapon": "railgun", "near_m": 95.0, "far_m": 150.0, "melee_m": 14.0, "pace": { "easy": 0.65, "normal": 0.95, "hard": 1.35 } }
+    ]
   },
   "frames": [
     { "id": "medium_standard", "max_hp": 650, "supply_weight": 45.0 },

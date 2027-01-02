@@ -60,7 +60,7 @@ test('the same robot in every seat plays exactly like the match without a lineup
   for(const teamSize of [1,2])for(const frame of frames){
     const run=lineup=>{
       const c=match({teamSize,frame,lineup}),out=[]
-      while(!c.result&&c.time<7200){c.tick(practiceCommand(c,0));out.push(JSON.stringify(c.snapshot()))}
+      while(!c.result&&c.time<18000){c.tick(practiceCommand(c,0));out.push(JSON.stringify(c.snapshot()))}
       assert.ok(c.result)
       return out
     }

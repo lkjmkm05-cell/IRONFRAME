@@ -2,6 +2,8 @@
 // The rules follow combat_balance.schema.json v1.0.0. The copy supplied with
 // the project stops inside redline_system, so the rules from there on are
 // derived from the v0.1.0-prototype data and are equally strict.
+import {layoutIssues,mirror} from './arena.js'
+
 export const TICK_RATE=60
 export const blade='pile_bunker_blade'
 export const files={balance:'ironframe_combat_balance.json',ext:'ironframe_runtime_ext.json'}
@@ -28,6 +30,10 @@ const optional=rule=>Object.assign((v,path,issues)=>rule(v,path,issues),{optiona
 const list=rule=>(v,path,issues)=>{
   if(!Array.isArray(v)||!v.length)issues.push(path+': 비어 있지 않은 배열이 필요합니다')
   else v.forEach((x,i)=>rule(x,path+'['+i+']',issues))
+}
+const table=rule=>(v,path,issues)=>{
+  if(!v||typeof v!=='object'||Array.isArray(v))issues.push(path+': 객체가 필요합니다')
+  else for(const [key,x] of Object.entries(v))rule(x,path+'.'+key,issues)
 }
 const object=fields=>(v,path,issues)=>{
   if(!v||typeof v!=='object'||Array.isArray(v)){issues.push((path||'전체')+': 객체가 필요합니다');return}
@@ -65,7 +71,7 @@ const balanceRule=object({
 })
 const extRule=object({
   metadata:object({ext_version:text,requires_balance_version:text,notes:optional(text)}),
-  physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive}),
+  physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive,unit_height_m:positive}),
   timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
   boost_dash:object({min_active_sec:zeroUp}),
   chaff_step:object({distance_m:positive}),
@@ -74,6 +80,12 @@ const extRule=object({
   down:object({max_chain_hits:count,duration_sec:positive,rise_protect_sec:zeroUp,fall_speed_mps:zeroUp}),
   stagger:object({threshold:positive,decay_delay_sec:zeroUp,decay_per_sec:zeroUp}),
   supply:object({team_supply_pool:positive,stripped_hp_ratio:number({above:0,max:1})}),
+  arenas:list(object({id:text,name:text,tower_height_m:positive,
+    towers:list(object({x_m:zeroUp,z_m:zeroUp,radius_m:positive}))})),
+  bots:object({
+    levels:list(object({id:text,name:text,reaction_sec:number({min:0,max:1}),dodge:ratio,guard:ratio,fire_gap_mult:positive,weave_sec:positive,
+      combo:count,step_link:flag,heat_limit:positive,punish:flag,hide:oneOf('never','reload','danger')})),
+    styles:list(object({id:text,name:text,weapon:text,near_m:zeroUp,far_m:positive,melee_m:zeroUp,pace:table(positive)}))}),
   frames:list(object({id:text,max_hp:count,supply_weight:positive})),
   weapons:list(object({id:text,projectile_count:count,damage:zeroUp,stagger:zeroUp,guard_heat_per_use:zeroUp,
     windup_sec:zeroUp,active_sec:positive,recovery_sec:zeroUp,cooldown_sec:zeroUp,
@@ -108,7 +120,21 @@ function consistency(b,e){
     if(new Set(items.map(x=>x.id)).size!==items.length)issues.push(path+': id가 중복됩니다')
   }
   unique(b.frames,'frames',inBalance);unique(b.weapons,'weapons',inBalance)
-  unique(e.frames,'frames',inExt);unique(e.weapons,'weapons',inExt)
+  unique(e.frames,'frames',inExt);unique(e.weapons,'weapons',inExt);unique(e.arenas,'arenas',inExt)
+  const {levels,styles}=e.bots
+  unique(levels,'bots.levels',inExt);unique(styles,'bots.styles',inExt)
+  levels.slice(1).forEach((l,i)=>{
+    if(l.reaction_sec>=levels[i].reaction_sec)inExt.push('bots.levels.'+l.id+'.reaction_sec: 앞 난이도보다 짧아야 합니다')
+  })
+  if(!levels.some(l=>l.id==='normal'))inExt.push('bots.levels: normal이 필요합니다')
+  for(const s of styles){
+    if(Object.keys(s.pace).sort().join()!==levels.map(l=>l.id).sort().join())inExt.push('bots.styles.'+s.id+'.pace: 난이도마다 값이 하나씩 필요합니다')
+    const w=b.weapons.find(w=>w.id===s.weapon)
+    if(!w||w.category==='melee')inExt.push('bots.styles.'+s.id+'.weapon: 사격 무장이 아닙니다')
+    else if(s.near_m<w.fcs_sync_min_m||s.far_m>w.fcs_sync_max_m||s.near_m>=s.far_m)
+      inExt.push('bots.styles.'+s.id+'.near_m: 무장의 동기화 거리를 벗어났습니다')
+  }
+  for(const a of e.arenas)inExt.push(...layoutIssues(a,b.metadata.arena_size_m,e.physics).map(x=>'arenas.'+a.id+'.'+x))
 
   if(e.metadata.requires_balance_version!==b.metadata.balance_version)
     inExt.push('metadata.requires_balance_version: 원본 버전 '+b.metadata.balance_version+'과 다릅니다')
@@ -172,7 +198,10 @@ export function createConfig(balanceText,extText){
   // The first strike is the weapon itself. Follow-ups replace only its own numbers.
   const strikes=[weapons[blade],...ext.melee.followups.map(f=>({...weapons[blade],...f,ticks:{...weapons[blade].ticks,
     windup:tick(f.windup_sec),active:tick(f.active_sec),recovery:tick(f.recovery_sec)}}))]
-  return freeze({balance,ext,frames,weapons,strikes,ticks:{
+  const arenas=Object.fromEntries(ext.arenas.map(a=>[a.id,{id:a.id,name:a.name,height:a.tower_height_m,towers:mirror(a.towers)}]))
+  return freeze({balance,ext,frames,weapons,strikes,arenas,
+    levels:Object.fromEntries(ext.bots.levels.map(l=>[l.id,{...l,reaction:tick(l.reaction_sec),weave:tick(l.weave_sec)}])),
+    styles:Object.fromEntries(ext.bots.styles.map(s=>[s.id,s])),ticks:{
     dashStartup:tick(heat.boost_dash.startup_sec),dashMinActive:tick(ext.boost_dash.min_active_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),
     inputBuffer:tick(ext.timing.input_buffer_sec),homingCut:tick(heat.chaff_step.homing_cut_window_sec),
     chaffStep:tick(heat.chaff_step.duration_sec),groundCoolDelay:tick(heat.cooling.ground_passive_cool_delay_sec),

@@ -1,6 +1,7 @@
 import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
 import {Puppet,botRobot} from './puppet.js'
+import {Sparks,Towers} from './scenery.js'
 import {reticle,sights} from './sight.js'
 
 // One Three.js unit is one metre.
@@ -95,8 +96,9 @@ export function createView(canvas,actors){
       mesh.scale.set(r,r,b.weapon==='railgun'?3.2:1)
     })
   }
-  let ground,size='',w=0,h=0,ratio=0
-  function render(state,config,elapsed,running,sight,jolt){
+  const sparks=new Sparks(scene)
+  let ground,towers,arena,size='',w=0,h=0,ratio=0
+  function render(state,config,elapsed,running,sight,jolt,place=null){
     const {width,depth}=config.balance.metadata.arena_size_m
     if(size!==width+'x'+depth){
       if(ground){
@@ -104,6 +106,11 @@ export function createView(canvas,actors){
         ground.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
       }
       ground=buildGround(scene,width,depth);size=width+'x'+depth
+    }
+    if(!towers||arena!==place){
+      if(towers){scene.remove(towers.group);towers.dispose()}
+      towers=new Towers(arena=place)
+      scene.add(towers.group)
     }
     quality.sample(elapsed)
     const W=canvas.clientWidth,H=canvas.clientHeight,R=quality.scale(devicePixelRatio).world
@@ -122,8 +129,10 @@ export function createView(canvas,actors){
       puppet(u.slot).update(u,Math.atan2(v.x-u.x,v.z-u.z),Math.hypot(v.x-u.x,v.y-u.y,v.z-u.z),dt)
     }
     aim.visible=e.hp>0
-    mark.show(sight,state.range)
+    // 가려진 상대까지의 거리는 고리의 크기와 밝기로도 알리지 않는다.
+    mark.show(sight,sight==='veil'?60:state.range)
     effects(state.shots,dt)
+    sparks.tick(dt)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
     camera.position.set(x-dx*17,y+lift,z-dz*17)
@@ -131,9 +140,10 @@ export function createView(canvas,actors){
     if(jolt){camera.translateX(jolt.x);camera.translateY(jolt.y)}
     aim.position.set(e.x,e.y+2.65,e.z)
     aim.quaternion.copy(camera.quaternion)
-    aim.scale.setScalar(Math.max(1,state.range/60))
+    aim.scale.setScalar(sight==='veil'?state.range/60:Math.max(1,state.range/60))
     camera.updateMatrixWorld()
     for(const u of all)puppet(u.slot).look(camera,dt)
+    towers.reveal(camera.position,state.unit)
     renderer.render(scene,camera)
     return {marks:threats(state,camera,angle),label:label(sight)}
   }
@@ -151,6 +161,6 @@ export function createView(canvas,actors){
   }
   field(actors)
   function hold(slot,ticks){puppet(slot).hold.add(ticks)}
-  function calm(){for(const p of puppets)p?.hold.reset()}
-  return {render,field,hold,calm,memory:renderer.info.memory}
+  function calm(){for(const p of puppets)p?.hold.reset();sparks.reset()}
+  return {spark:p=>sparks.add(p),render,field,hold,calm,memory:renderer.info.memory}
 }

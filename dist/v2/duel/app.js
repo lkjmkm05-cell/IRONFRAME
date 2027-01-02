@@ -24,6 +24,9 @@ const squad=()=>fields.map(([robot,frame,weapon])=>({robot:$(robot).value,frame:
 const line=()=>lineup(squad())
 const robotNames=new Map([['','기본 기체']])
 let lives=0
+const pick=list=>list[Math.floor(Math.random()*list.length)]
+// 봇의 성격은 출격할 때마다 정한다. 무작위는 여기서만 고르고 전투에는 결과만 넘긴다.
+const temper=id=>$(id).value||pick(Object.keys(store.current.styles))
 
 // 타격감. 끄거나 켜도 전투 결과는 같다.
 const feel=loadSettings(),sound=new Sound(),buzz=new Buzz(),shake=new Shake()
@@ -32,14 +35,15 @@ let events=[]
 sound.setVolume(feel.volume)
 function impacts(state){
   const {holds,shake:size,buzz:ms,sounds}=react(events)
-  events=[]
   for(const [slot,ticks] of holds)view.hold(slot,ticks)
   if(size&&feel.shake&&!calm.matches)shake.hit(size)
   if(feel.buzz)buzz.play(ms)
+  for(const e of events)if(e.type==='block')view.spark(e)
   for(const {name,event} of sounds){
     const {gain,pan}=place(state,event)
     sound.play(name,event.tick,gain,pan)
   }
+  events=[]
 }
 function bindFeel(){
   const save=()=>saveSettings(feel)
@@ -143,7 +147,8 @@ function spawn(){
   $('hud').classList.toggle('match',!!teamSize)
   $('format').textContent=teamSize?teamSize+' 대 '+teamSize:''
   for(const id of ['ours','theirs'])$(id).hidden=!teamSize
-  core=new CombatCore(store.current,{teamSize,frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
+  const styles=teamSize?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
+  core=new CombatCore(store.current,{teamSize,styles,level:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
   lives=teamSize?outlook(store.current,line(),teamSize).count:0
   previous=current=core.snapshot()
@@ -157,11 +162,11 @@ function spawn(){
   view?.calm()
 }
 const options=$('options')
-const choices=[...fields.flat().filter(Boolean),'battle','mode','distance','opponent','partner','rival']
+const choices=[...fields.flat().filter(Boolean),'battle','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
 function setFields(){
   const size=Number($('battle').value)
   $('mode-row').hidden=!!size
-  $('rules').hidden=$('opponent-row').hidden=!size
+  $('rules').hidden=$('opponent-row').hidden=$('arena-row').hidden=$('level-row').hidden=!size
   $('partner-row').hidden=$('rival-row').hidden=size!==2
   const emergency=$('frame').querySelector('[value="stripped_emergency"]')
   if(emergency){
@@ -247,11 +252,11 @@ options.onclose=()=>{
   resume()
 }
 $('retry').onclick=spawn
-function combatHud({unit,enemy,range,supply}){
+function combatHud({unit,enemy,range,supply,hidden}){
   const label=(u,name)=>name+(u.frame==='stripped_emergency'?' · 응급':'')
   $('pilot-name').textContent=label(unit,'내 기체')
   $('squad').textContent=lives?marks(unit.sortie,lives):''
-  $('target-name').textContent=label(enemy,supply?'상대 '+(enemy.slot===1?'01':'02'):'훈련 표적')
+  $('target-name').textContent=label(enemy,supply?'상대 '+(enemy.slot===1?'01':'02')+' '+core.bots[enemy.slot].style.name:'훈련 표적')
   if(supply){
     for(const [i,id] of ['ours','theirs'].entries()){
       const value=supply[i]
@@ -265,7 +270,8 @@ function combatHud({unit,enemy,range,supply}){
     $(bar).value=u.hp/u.maxHp
     $(action).textContent=u.shield?'재출격 보호 '+(u.shield/60).toFixed(1)+'초':u.rise?'기상 보호 '+(u.rise/60).toFixed(1)+'초':status(u)+' · 충격 '+Math.floor(u.stagger)
   }
-  $('range').textContent=range.toFixed(1)+' m'
+  // 가려진 상대까지의 거리는 알려 주지 않는다.
+  $('range').textContent=sight.state==='veil'||hidden?'— m':range.toFixed(1)+' m'
   $('lock').textContent=enemy.hp?sights[sight.state].label:''
   melee.classList.toggle('near',sight.near)
   $('ammo').textContent=names[core.player.weapon.id]+'  '+unit.ammo+' / '+core.config.weapons[core.player.weapon.id].magazine
@@ -308,6 +314,15 @@ function start(){
     $('frame').add(new Option(f.display_name,f.id))
     if(!f.is_emergency_mode)for(const id of ['frame2','opponent','partner','rival'])$(id).add(new Option(f.display_name,f.id))
   }
+  for(const a of Object.values(store.current.arenas))$('arena').add(new Option(a.name,a.id))
+  $('arena').add(new Option('평지',''))
+  $('arena').selectedIndex=0
+  for(const l of Object.values(store.current.levels))$('level').add(new Option(l.name,l.id,false,l.id==='normal'))
+  for(const id of ['opponent-style','partner-style','rival-style']){
+    for(const s of Object.values(store.current.styles))$(id).add(new Option(s.name,s.id))
+    $(id).add(new Option('무작위',''))
+    $(id).selectedIndex=0
+  }
   for(const [id,name] of Object.entries(names))for(const box of ['weapon','weapon2','weapon3'])$(box).add(new Option(name,id))
   const options=id=>[...$(id).options].map(o=>o.value)
   loadSquad(cards,new URLSearchParams(location.search).get('robot'),options('frame2'),options('weapon')).forEach((seat,i)=>{
@@ -333,7 +348,7 @@ function frame(now){
   const state=interpolate(previous,current,alpha)
   const elapsed=last===undefined?16:now-last
   impacts(state)
-  const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0))
+  const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0),core.arena)
   threats(marks)
   caption(label)
   last=now

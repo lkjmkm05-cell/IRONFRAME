@@ -1,6 +1,7 @@
 // 소리 파일 없이 Web Audio로 만든다. 한 소리는 여러 겹으로 이루어진다.
 // 겹: [파형, 시작 주파수, 끝 주파수, 길이(초), 크기, 늦춤(초)]. noise는 걸러 낸 잡음이라 작게 들리므로 두 배로 낸다.
 export const sounds={
+  awaken:[['noise',360,4800,.45,.55,0],['sine',85,720,.48,.5,0],['triangle',1360,410,.32,.28,.12]],
   standard_rifle:[['sawtooth',920,180,.12,.3,0],['noise',3200,700,.09,.3,0]],
   auto_shotgun:[['noise',1700,260,.24,.62,0],['triangle',170,55,.16,.5,0]],
   railgun:[['sawtooth',2400,90,.34,.24,0],['noise',5200,500,.3,.34,0],['sine',95,38,.4,.6,0]],
@@ -23,7 +24,7 @@ export const sounds={
   loss:[['triangle',392,392,.22,.34,0],['triangle',311,311,.22,.34,.2],['triangle',233,220,.6,.38,.4]],
   draw:[['triangle',440,440,.2,.3,0],['triangle',440,440,.45,.3,.24]]
 }
-const important=new Set(['kill','win','loss','draw','overheat','down'])
+const important=new Set(['awaken','kill','win','loss','draw','overheat','down'])
 export const limit=16,repeat=3
 
 export class Sound {

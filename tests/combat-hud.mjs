@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {blips,reach} from '../dist/v2/duel/radar.js'
-import {dodge,fireGauge,status} from '../dist/v2/duel/hud.js'
+import {dodge,fitPlate,fireGauge,status} from '../dist/v2/duel/hud.js'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' '+b)
 const unit={slot:0,hp:650,x:10,z:20},foe=(x,z,slot=1)=>({slot,hp:650,x,z})
@@ -51,6 +51,14 @@ test('the plate goes below a small button rather than over the ring',()=>{
   const pause=[{left:412,right:460,top:66,bottom:114,fixed:''}]
   assert.deepEqual(dodge(302,87,116,57,pause,568,300),{x:302,y:115})
   assert.deepEqual(dodge(302,87,116,57,pause,568,200),{x:295,y:87})
+})
+test('small portrait enemy plate avoids the awakening button and both meters',()=>{
+  const blocks=[{left:254,top:261,right:302,bottom:309},{left:54,top:333,right:266,bottom:375}]
+  for(let y=200;y<400;y+=5){
+    const p=fitPlate({x:196,y},116,70,blocks,320,568)
+    assert.ok(p.x>=0&&p.x+116<=320&&p.y>=0&&p.y+70<=568)
+    for(const b of blocks)assert.ok(p.x+116<=b.left||p.x>=b.right||p.y+70<=b.top||p.y>=b.bottom)
+  }
 })
 test('each button keeps its control, its name and a readable icon',()=>{
   const page=fs.readFileSync(new URL('../dist/v2/duel/index.html',import.meta.url),'utf8')

@@ -1,8 +1,20 @@
 {
   "metadata": {
-    "ext_version": "0.3.0",
+    "ext_version": "0.4.0",
     "requires_balance_version": "0.1.0-prototype",
     "notes": "v1.1 실행 확장 수치. 확정 balance JSON에 없는 값만 둔다. 초기 튜닝 가능."
+  },
+  "awakening": {
+    "enabled": true,
+    "capacity": 100,
+    "hp_lost_per_point": 8,
+    "hp_dealt_per_point": 16,
+    "duration_sec": 8,
+    "action_heat_mult": 0.5,
+    "dash_speed_mult": 1.1,
+    "easy_delay_sec": 5,
+    "trigger_heat": 70,
+    "trigger_hp_ratio": 0.5
   },
   "physics": {
     "gravity_mps2": 22.0,

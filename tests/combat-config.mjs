@@ -71,10 +71,10 @@ test('a good save is offered once and a bad save keeps the last good config',asy
   const first=await store.reload()
   assert.equal(first,true)
   assert.equal(store.current.balance.base_movement.boost_dash_speed_mps,28)
-  files.balance=edited(b=>{b.base_movement.boost_dash_speed_mps=40})[0]
+  files.balance=edited(b=>{b.base_movement.boost_dash_speed_mps=29})[0]
   assert.equal(await store.reload(),true)
   const good=store.current
-  assert.equal(good.balance.base_movement.boost_dash_speed_mps,40)
+  assert.equal(good.balance.base_movement.boost_dash_speed_mps,29)
   for(const broken of [balance.slice(0,900),edited(b=>{b.redline_system.extra_landing_recovery_sec=.2})[0]]){
     files.balance=broken
     assert.equal(await store.reload(),false)

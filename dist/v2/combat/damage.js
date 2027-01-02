@@ -18,7 +18,7 @@ function fall(u,config){
 }
 
 // Resolve each volley against the same guard state, even if it causes shutdown.
-export function damage(u,hits,config){
+export function damage(u,hits,config,units){
   if(!hits.length||!u.hp)return
   const t=u.thermal,guard=t.isGuarding
   u.flash=7
@@ -37,7 +37,12 @@ export function damage(u,hits,config){
         hit.heated=true
         t.receiveHit()
       }
+      const before=u.hp
       u.hp=Math.max(0,u.hp-damage)
+      if(u.awaken&&before>u.hp){
+        u.awaken.charge(before-u.hp,false)
+        units[hit.owner]?.awaken.charge(before-u.hp,true)
+      }
       u.stagger+=stagger
       u.delay=config.ticks.staggerDecayDelay
     }

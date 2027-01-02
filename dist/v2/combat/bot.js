@@ -184,4 +184,8 @@ export class Bot {
     return {pressed:[kind]}
   }
 }
-export const practiceCommand=(core,i)=>core.bots[i].command(core)
+export function practiceCommand(core,i){
+  const bot=core.bots[i],u=core.units[i],command=bot.command(core)
+  if(u.awaken?.wants(u,bot.level))return {...command,pressed:[...(command.pressed??[]),'awaken']}
+  return command
+}

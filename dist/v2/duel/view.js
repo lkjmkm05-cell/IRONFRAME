@@ -1,4 +1,5 @@
 import * as T from '../../t.js'
+import {blocked} from '../combat/arena.js'
 import {Quality} from '../../performance.js'
 import {Puppet,botRobot} from './puppet.js'
 import {Sparks,Towers} from './scenery.js'
@@ -57,6 +58,20 @@ export function createView(canvas,actors){
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
   const quality=new Quality(),pool=[]
   // 봇의 기체는 처음 나올 때 한 번만 만든다.
+  // A single soft radial texture shared by the four seats. Depth testing
+  // keeps the halo behind the robot, and a tower hides the entire halo.
+  const glow=document.createElement('canvas')
+  glow.width=glow.height=128
+  const ctx=glow.getContext('2d'),ramp=ctx.createRadialGradient(64,64,0,64,64,64)
+  for(const [r,color] of [[0,'#fff4aecc'],[.46,'#ffc34d99'],[.74,'#ff942b44'],[1,'#ff861000']])ramp.addColorStop(r,color)
+  ctx.fillStyle=ramp;ctx.fillRect(0,0,128,128)
+  const halo=new T.SpriteMaterial({map:new T.CanvasTexture(glow),blending:T.AdditiveBlending,depthWrite:false})
+  const lights=Array.from({length:4},()=>{
+    const light=new T.Sprite(halo)
+    light.scale.set(7,8.6,1)
+    scene.add(light)
+    return light
+  })
   const puppets=[new Puppet(scene,actors[0],false)]
   let lineup=actors
   const puppet=slot=>puppets[slot]??=new Puppet(scene,botRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
@@ -130,7 +145,13 @@ export function createView(canvas,actors){
     if(puppets[0].actor!==mine)puppets[0].use(mine)
     const all=[state.unit,e,...state.others],bySlot=new Map(all.map(u=>[u.slot,u]))
     for(const [slot,p] of puppets.entries())if(p&&!bySlot.has(slot))p.update(null)
+    for(const light of lights)light.visible=false
     for(const u of all){
+      if(u.awakening?.left&&(!place||!blocked(state.unit,u,place.towers))){
+        const light=lights[u.slot]
+        light.visible=true
+        light.position.set(u.x,u.y+2.65,u.z)
+      }
       const v=bySlot.get(u.target)??(u.slot%2?state.unit:e)
       puppet(u.slot).update(u,Math.atan2(v.x-u.x,v.z-u.z),Math.hypot(v.x-u.x,v.y-u.y,v.z-u.z),dt)
     }

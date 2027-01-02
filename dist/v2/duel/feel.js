@@ -15,7 +15,7 @@ export function impact({type,stage,weapon}){
   if(type==='hit')return stage>=3?impacts.finish:stage?impacts.strike:impacts[weapon]
   return null
 }
-const plain={boost:'boost',step:'step',land:'land',down:'down',block:'block'}
+const plain={awaken:'awaken',boost:'boost',step:'step',land:'land',down:'down',block:'block'}
 // 열기 경고는 내 기체 것만 들린다.
 const warnings={redline:'redline',overheat:'overheat'}
 
@@ -25,6 +25,10 @@ export function react(events){
   const hold=(slot,ticks)=>{if(slot!==undefined)out.holds.set(slot,Math.max(ticks,out.holds.get(slot)??0))}
   for(const e of events){
     const i=impact(e),mine=e.slot===0
+    if(mine&&e.type==='awaken'){
+      out.shake=Math.max(out.shake,strength.strong)
+      out.buzz=Math.max(out.buzz,60)
+    }
     if(i){
       hold(e.slot,i.hold);hold(e.by,i.hold)
       if(mine||e.by===0)out.shake=Math.max(out.shake,i.shake)

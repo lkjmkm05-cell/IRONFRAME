@@ -36,7 +36,7 @@ export function overall(previous,stage,fraction=0){
 }
 
 // 뒷머리를 만드는 단계가 전체에서 차지하는 시간
-const rearStages={'배경':[0,.04],'자리':[.04,.13],'깊이':[.13,.37],'맞춤':[.37,.52],'목 둘레':[.52,.88],'다듬기':[.88,1]}
+const rearStages={'배경':[0,.04],'자리':[.04,.13],'깊이':[.13,.37],'맞춤':[.37,.52],'목 둘레':[.52,.88],'다듬기':[.88,1],'무늬':[.52,.8],'색':[.8,1]}
 export const rearSlots=['바로 뒤','오른쪽 뒤','왼쪽 뒤','더 위에서']
 export function rearOverall(previous,stage,fraction=0){
   const [a,b]=rearStages[stage]??[0,0]

@@ -1,7 +1,7 @@
 // Signed distance to the nearest opposite pixel centre, offset by half a
 // pixel so the zero crossing falls on the edge. A background border lets us
 // interpolate even when a foreground pixel touches the edge of the image.
-function distanceImage({width, height, mask}) {
+export function distanceImage({width, height, mask}) {
   const w = width + 2, h = height + 2
   const bits = new Uint8Array(w * h)
   for (let y = 0; y < height; ++y) {

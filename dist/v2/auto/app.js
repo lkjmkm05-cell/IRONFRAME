@@ -4,6 +4,7 @@ import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {bodyAngles,rearAngles,angle} from './angles.js'
+import {recolour} from './recolour.js'
 import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
 import {rebuildHead} from '../back/run.js'
 import {receive} from './frame.js'
@@ -283,10 +284,12 @@ function start(){
     diagnosis=issue?[issue]:[]
     refresh()
     result={...rest,photos:originals(photos,images),face,rear:rear.every(Boolean)?rear.slice():null}
+    const used=rest.summary.head?.kind
+    text('headNote',used?'이번 로봇에는 '+(used==='long'?'긴':'둥근')+' 머리 틀을 썼습니다. 어색하면 바꿔서 다시 만드세요.':'이번 로봇은 틀 없이 사진 윤곽대로 만들었습니다.')
     showResult(images)
     prepareBattle(portrait(images[0]))
   }
-  try{run.postMessage({files,skip})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
+  try{run.postMessage({files,skip,head:$('headShape').value})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
 }
 // 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
 function prepareBattle(thumb){
@@ -337,12 +340,18 @@ async function addRear(source){
   try{
     const input=rearInput(body,source,source.rear)
     run=rearRun=rebuildHead(input,(stage,f)=>{if(rearRun===run)show(rearOverall(progress,stage,f))})
-    const skipped=new Promise(ok=>{$('rearSkip').onclick=()=>ok(null)})
+    const halted=new Promise(ok=>{$('rearSkip').onclick=()=>ok(null)})
     $('rearSkip').hidden=false
-    const done=await Promise.race([run.done,skipped])
+    const done=await Promise.race([run.done,halted])
     if(result!==source||rearRun!==run)return
-    if(done){
-      rigged={...body,rear:done.made}
+    if(done?.shots){
+      show(rearOverall(progress,'색'))
+      run=rearRun=recolour(source,done.shots)
+      const painted=await Promise.race([run.done,halted])
+      if(result!==source||rearRun!==run)return
+      if(painted)rigged={...body,...painted}
+    }else if(done)rigged={...body,rear:done.made}
+    if(rigged!==body){
       if(made)store(garage.body(made,rigged))
     }
   }catch(error){

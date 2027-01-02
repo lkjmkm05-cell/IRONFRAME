@@ -221,7 +221,7 @@ function update(params,base,images,w,h,focals,pass,stages,order,quick){
   return totals
 }
 
-export function orbit(views,{rounds=42,progress,exclude=-1,quick=false}={}){
+export function orbit(views,{rounds=42,progress,exclude=-1,quick=false,top=PI/2}={}){
   if(!Number.isInteger(rounds)||rounds<2)throw Error("정렬 반복 횟수를 확인하세요.")
   if(views.length!==9)throw Error('촬영 순서대로 정면부터 8장과 윗면 1장이 필요합니다.')
   const {width:w,height:h}=views.find((_,i)=>i!==exclude)
@@ -233,7 +233,7 @@ export function orbit(views,{rounds=42,progress,exclude=-1,quick=false}={}){
   const mean=ring.reduce((s,v)=>s+v.span,0)/ring.length
   const base=images.map(({cx,cy,span},j)=>{
     const i=order[j]
-    return [cx,cy,log(i===8?mean:.65*span+.35*mean),i===8?0:-i*PI/4,i===8?PI/2:.12,0]
+    return [cx,cy,log(i===8?mean:.65*span+.35*mean),i===8?0:-i*PI/4,i===8?top:.12,0]
   })
   const params=base.map(p=>p.slice())
   let totals

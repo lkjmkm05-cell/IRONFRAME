@@ -2,6 +2,7 @@ import {angles,inspectAlignment} from './guard.js'
 import {problem} from '../auto/checks.js'
 import {orbit} from './orbit.js'
 import {lens} from './lens.js'
+import {ease} from './ease.js'
 
 const identity=Array.from({length:9},(_,i)=>i)
 export const reorder=(items,order)=>order.map(i=>items[i])
@@ -114,6 +115,9 @@ export function align(views,exclude=-1,progress,solve=orbit){
       if(reliable(views,refit))return {views,solved:refit,order:identity,issue:problem(i+1,'alignment')}
     }
   }
+  // 바꾼 순서로도 맞지 않으면 각도가 조금 어긋난 사진과 윗면에만 찍힌 부품을 받아들여 본다.
+  const other=exclude<0?ease(views,solve):null
+  if(other)return {views:other.views,solved:other.solved,order:identity,eased:true,lost:other.lost}
   const suspect=ranked.slice(0,2).flatMap(c=>c.order.flatMap((v,i)=>i!==v?[i+1]:[]))
   if(!best.message){
     const {values}=errors(views,solved)

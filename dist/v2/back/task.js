@@ -8,11 +8,12 @@ import {scope, depth} from './depth.js'
 import {complete} from './fill.js'
 import {merge} from './fuse.js'
 import {seat} from './place.js'
+import {align} from './align.js'
 
 const kept = {}
 let chair
 const jobs = {
-  features: ({gray, i, n, least}) => sift(gray, i, n, least),
+  features: ({gray, i, n, least, turn}) => sift(gray, i, n, least, turn),
   match: ({a, b}) => match(a, b),
   meet,
   // 처음 두 장을 바꿔 가며 푼다. 이어지지 않으면 그 출발점만 버린다.
@@ -39,7 +40,8 @@ const jobs = {
     return merge(job)
   },
   begin: job => (chair ??= seat(kept.seat)).begin(job),
-  again: job => chair.again(job)
+  again: job => chair.again(job),
+  align
 }
 const answer =
   port =>

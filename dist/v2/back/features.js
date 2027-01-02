@@ -44,8 +44,9 @@ export function aff(R, n) {
   return [d(X, u), d(X, v), d(Y, u), d(Y, v)]
 }
 const Z = 0.85
-function sift(src, i, n, least = 0.7) {
-  const R = look(i).R,
+// turn을 주면 안내한 각도 대신 그 방향에서 찍은 사진으로 본다.
+function sift(src, i, n, least = 0.7, turn) {
+  const R = turn ?? look(i).R,
     nn = NR[n],
     f = -(nn[0] * R[6] + nn[1] * R[7] + nn[2] * R[8])
   if (f < 0.42) return []

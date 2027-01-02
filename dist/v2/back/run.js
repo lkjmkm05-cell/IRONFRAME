@@ -3,7 +3,7 @@
 export function room({cores = navigator.hardwareConcurrency || 4, small = matchMedia('(pointer:coarse)').matches} = {}) {
   return small ? {size: Math.max(1, Math.min(4, cores - 2)), most: 1} : {size: Math.max(1, Math.min(8, cores - 1)), most: cores > 5 ? 3 : 1}
 }
-// input은 worker.js가 받는 자료다. 돌려주는 stop()을 부르면 계산을 버린다.
+// input은 worker.js가 받는 자료다. 새 머리(made)나, 몸에 색을 입힐 사진의 자리(shots)를 돌려준다. 돌려주는 stop()을 부르면 계산을 버린다.
 export function rebuildHead(input, progress, {size, most} = room()) {
   const open = name => new Worker(new URL(name, import.meta.url), {type: 'module'}),
     workers = []
@@ -27,7 +27,7 @@ export function rebuildHead(input, progress, {size, most} = room()) {
     const lead = add('./worker.js?v=2')
     lead.onmessage = ({data}) => {
       if (data.stage) return progress?.(data.stage, data.fraction)
-      if (data.made) ok(data)
+      if (data.made || data.shots) ok(data)
       else no(Object.assign(Error(data.error), data))
     }
     lead.postMessage({...input, most, ports}, ports)

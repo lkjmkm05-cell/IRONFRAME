@@ -6,9 +6,12 @@ import {bake} from './bake.js'
 import {openPhoto,fromAtlas} from './photos.js'
 import {edgeStats} from './seams.js'
 
+const trunk=new Set(['head','chest','pack','root'])
+
 // Accept either the auto9 worker's full result or a previously baked,
 // gzipped triangle stream. Even cached geometry is fitted from scratch.
-onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
+// backs는 자리를 찾은 머리 뒤쪽 사진이다. 머리와 등의 색에만 보탠다.
+onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face,backs=[]}})=>{
   try{
     let packed,texture,metrics,angles,details,fitted
     if(mesh){
@@ -23,10 +26,11 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face}})=>{
       const views=[]
       for(const [i,image] of images.entries())
         views.push({...scores[i],...image,front:(scores[i].slot??i+1)===1,photo:image.photo??await openPhoto(image.file,image)})
+      for(const back of backs)views.push({...back,extra:true,photo:await openPhoto(back.file,back)})
       // 색을 입혀도 모양은 그대로라서 관절을 먼저 나눠 머리 면을 알려 준다.
-      fitted=fit(packed)
-      const head=fitted.labels.map(l=>fitted.rig.keys[l]==='head'?1:0)
-      const after=bake(packed,views,{angles:true,head})
+      fitted=fit(packed,summary.head,summary.arms)
+      const head=fitted.labels.map(l=>fitted.rig.keys[l]==='head'?1:0),own=fitted.labels.map(l=>trunk.has(fitted.rig.keys[l])?1:0)
+      const after=bake(packed,views,{angles:true,head,own})
       metrics={seams:edgeStats(before,after),stats:after.stats}
       packed=after.packed
       const canvas=new OffscreenCanvas(after.width,after.height)

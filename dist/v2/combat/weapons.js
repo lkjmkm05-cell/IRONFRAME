@@ -26,7 +26,7 @@ export class Weapons {
     if(stage===1&&(this.attack||this.cooldown[kind])||!target?.hp||(!melee&&!this.ammo))return false
     if(!t.free&&t.state!=='BoostDash'&&t.state!=='AerialAscent')return false
     const w=melee?config.strikes[stage-1]:config.weapons[this.id],red=config.balance.redline_system
-    const hit={w,damage:w.damage*(t.isRedline?(melee?red.melee_damage_mult:red.ranged_damage_mult):1),
+    const hit={w,owner:u.slot,stage:melee?stage:0,damage:w.damage*(t.isRedline?(melee?red.melee_damage_mult:red.ranged_damage_mult):1),
       stagger:w.stagger*(t.isRedline?red.stagger_mult:1)}
     this.cooldown[kind]=w.ticks.cooldown
     u.rise=0

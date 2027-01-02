@@ -37,6 +37,14 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 .fields{margin:0;font-size:14px}
 .fields div{display:flex;gap:12px;align-items:center;margin:4px 0;line-height:1.55}
 .fields select{min-height:40px;max-width:min(60vw,290px)}
+.fields .seat{align-items:flex-start;padding:4px 0;border-top:1px solid #2b4755}
+.seat dt{line-height:40px;white-space:nowrap}
+.seat dd{flex:1;display:flex;flex-wrap:wrap;gap:4px}
+.seat select{flex:1 1 40%;min-width:0;max-width:none}
+.seat select:first-child{flex-basis:100%}
+.seat.same select:not(:first-child){display:none}
+#outlook{color:#d8fff5;font-size:13px}
+#squad{font-style:normal;font-size:1.2em;line-height:1;letter-spacing:1px;color:#fff;white-space:nowrap}
 .fields a{color:#81f5da}
 #options summary{min-height:32px;padding:6px 0;color:#9fb6c0;font-size:13px;cursor:pointer}
 #options #note{color:#ffd58a}#note:empty{display:none}
@@ -47,6 +55,10 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 #sight{position:absolute;left:0;top:0;padding:1px 8px;border-radius:4px;background:#07131bb8;font-size:13px;white-space:nowrap}
 #sight.sync{color:#7dffe9}#sight.direct{color:#ffc04d}#sight.far{color:#c3ccd1}#sight.safe{color:#fff}
 #actions .near{border:3px solid #fff;box-shadow:0 0 0 2px #07131b,0 0 14px 3px #fffc}
+#feel label{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin-right:12px;cursor:pointer}
+#feel input{width:20px;height:20px;margin:0;accent-color:#67e7d0}
+#feel input:disabled{opacity:.5}
+#feel small{color:#9fb6c0}
 #notice{position:absolute;left:50%;top:36%;transform:translateX(-50%);margin:0;padding:8px 16px;border:1px solid #ffd58a;border-radius:10px;background:#2b2413f0;color:#ffe6b5;font-size:13px;max-width:90vw}#notice:empty{display:none}
 #threats{position:absolute;inset:0}
 #threats i{position:absolute;left:50%;top:50%;width:0;height:0}

@@ -1,0 +1,110 @@
+/* 전투 화면. --b는 버튼 한 개, --r은 레이더의 크기다. */
+:root{--b:clamp(48px,14vmin,86px);--r:clamp(84px,21vmin,160px);--mine:#67e7d0;--foe:#ff9969;--ink:#07141d}
+#hud svg{display:block;fill:currentColor}
+#hud .line{fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+#hud b,#hud em{font-style:italic;font-weight:800}
+#hud section{isolation:isolate;text-shadow:0 1px 3px #000c}
+
+/* 막대는 왼쪽부터 찬다. 흰 막대는 방금 잃은 만큼을 잠깐 보여 준다. */
+.bar,.poise{--v:1;position:relative;overflow:hidden;background:#0a1a24d9;transform:skewX(-20deg)}
+.bar{height:12px;border:1px solid #cfefff80}
+.bar::before,.bar::after,.poise::after{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v))}
+.bar::before{background:#fff;transition:transform .45s .2s}
+.bar::after{background:linear-gradient(#9dfbe9,var(--mine) 45%,#2aa693)}
+.poise{--v:0;height:4px;margin-top:2px}
+.poise::after{background:#ffd76b}
+.bar.low::after{background:linear-gradient(#ffc9b0,#ff5a46 45%,#b32318)}
+
+#pilot{position:absolute;left:var(--x);top:var(--top);width:clamp(150px,27vw,330px);display:grid;grid-template-columns:auto 1fr;column-gap:10px;font-size:clamp(11px,2.6vmin,15px)}
+#pilot::before{content:"";position:absolute;inset:-6px -18px -4px -10px;z-index:-1;background:linear-gradient(90deg,#0b2b3de6,#0b2b3d99 60%,#0b2b3d00);border-left:4px solid #6fd6ff;clip-path:polygon(0 0,100% 0,94% 100%,0 100%)}
+#pilot>.bar,#pilot>.poise,#pilot>#state{grid-column:1/-1}
+#pilot .bar{margin-top:4px}
+#face{width:clamp(42px,11vmin,70px);aspect-ratio:1;border:1px solid #8fd0e4;background:#12384b;overflow:hidden;color:#bfe9f5}
+#face img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+#face .eyes{fill:#0a2230}
+#pilot .info{min-width:0}
+#pilot strong{display:flex;gap:6px;white-space:nowrap}
+#squad{font-style:normal;color:#fff;letter-spacing:1px}
+.hp{display:flex;align-items:baseline;gap:3px;line-height:1}
+#own{font-size:clamp(28px,8vmin,54px);letter-spacing:-1px;color:#fff}
+.hp small{color:#c2d6df;font-size:1em}
+#state{margin-top:2px;color:#d3e5ec}
+
+#versus{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);display:flex;align-items:flex-start;font-size:clamp(11px,2.6vmin,16px)}
+.side{--tone:#3f8fe0;width:clamp(88px,15vw,200px);display:grid;grid-template-columns:1fr auto;padding:3px 14px 5px 18px;background:linear-gradient(#2f74c9e0 0 54%,#0c2136e0 54%);clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,12px 100%)}
+.side.foe{background:linear-gradient(#b8502ce0 0 54%,#331811e0 54%);padding:3px 18px 5px 14px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,9px 100%)}
+.side span{font-weight:800}
+.cells{--v:1;grid-column:1/-1;position:relative;height:8px;margin-top:5px;background:#ffffff2e;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 2px),#0000 calc(10% - 2px) 10%);mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 2px),#0000 calc(10% - 2px) 10%)}
+.cells::after{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v));background:#8cc8ff}
+.foe .cells::after{background:#ff9969;transform-origin:right}
+#vs{display:grid;justify-items:center;margin:-3px 2px 0;white-space:nowrap}
+#vs em{font-size:clamp(20px,5.6vmin,38px);line-height:1.05;letter-spacing:-2px;padding-right:3px;color:#ffc83d;-webkit-text-stroke:1px #7a2c00}
+#format{font-size:10px;color:#dff3fa}
+
+#radar{position:absolute;right:var(--xr);top:calc(var(--top) - 4px);width:var(--r);height:var(--r)}
+#menu{position:absolute;right:calc(var(--xr) + var(--r) + 6px);top:var(--top);display:grid;gap:4px}
+#menu button{width:48px;height:48px;padding:12px;border-radius:50%;border-color:#6fa5b8;background:#0b2230b8}
+#menu #pause{position:static}
+
+/* 상대 정보는 조준 고리 옆을 따라다닌다. */
+#target{position:absolute;left:0;top:0;width:clamp(116px,17vw,190px);padding:3px 8px 5px 12px;font-size:clamp(11px,2.5vmin,14px);background:linear-gradient(90deg,#1b0d09d9,#1b0d0973);border-left:3px solid var(--foe)}
+#target.docked{left:50%;top:calc(var(--top) + 58px);transform:translateX(-50%)}
+#target strong{display:block;white-space:nowrap;color:#ffc7a8}
+#target .bar{height:8px;margin-top:2px}
+#target .bar::after{background:linear-gradient(#ffd0b4,var(--foe) 45%,#b65024)}
+#foe{font-size:1.45em}
+#range{margin-left:auto;font-weight:700;color:#fff}
+#target>small{white-space:nowrap;color:#e8d3c8}
+#target:not(.docked) #lock{display:none}
+
+#heat{--v:0;position:absolute;left:50%;bottom:var(--bot);transform:translateX(-50%);width:min(30vw,380px);display:flex;align-items:center;gap:8px;font-size:clamp(11px,2.6vmin,15px);font-weight:800;text-shadow:0 1px 3px #000}
+#heat span,#heat output{white-space:nowrap}
+#heat output{min-width:3em}
+#heat-bar{position:relative;flex:1;height:14px;border:1px solid #cfefff80;overflow:hidden;transform:skewX(-20deg);background:linear-gradient(90deg,#0a1a24d9 80%,#7a2b18d9 80%)}
+#heat-bar::after{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v));background:linear-gradient(#a9e2ff,#4aa8ff 45%,#1f66c4)}
+#heat.redline #heat-bar::after{background:linear-gradient(#ffd9a8,#ff8b4d 45%,#c24a12)}
+#heat.overheat #heat-bar::after{background:repeating-linear-gradient(115deg,#ff4d3d 0 8px,#8f1710 8px 16px)}
+#heat.redline,#heat.overheat{color:#ffc9a5}
+
+#pad{position:absolute;left:var(--x);bottom:var(--bot);width:clamp(100px,36vmin,210px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:3px solid #6fb4ffb0;background:radial-gradient(#0b182180 55%,#1a4a7a73);box-shadow:0 0 0 5px #0d2a4480,inset 0 0 12px #5aa8ff66}
+#pad svg{position:absolute;inset:0;color:#8fd0ff;pointer-events:none}
+#thumb{width:40%;aspect-ratio:1;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 50% 35%,#e3f6ff,#8dbfdc 62%,#4f86a8);border:2px solid #d9f2ff;opacity:.9}
+#pad.pressed #thumb{background:radial-gradient(circle at 50% 35%,#f0fffb,#82f6d8 62%,#3aa88f)}
+
+/* 사격을 엄지 자리에 크게 두고 나머지 넷을 호를 따라 놓는다. */
+#actions{position:absolute;right:var(--xr);bottom:var(--bot);width:calc(var(--b)*3.4);height:calc(var(--b)*3.4)}
+#hud #actions{pointer-events:none}
+#actions button{--v:1;--tone:#6fd6ff;position:absolute;width:var(--b);height:var(--b);min-width:0;min-height:0;padding:0;border:0;border-radius:50%;touch-action:none;color:#dff6ff;background:radial-gradient(circle at 50% 30%,#1f5f8fe0,#0a2236e6 72%);box-shadow:0 2px 6px #0008}
+#actions [data-control=fire]{--tone:#ffd34a;right:0;bottom:0;width:calc(var(--b)*1.5);height:calc(var(--b)*1.5);background:radial-gradient(circle at 50% 30%,#6a3a8fe6,#1a1030eb 72%)}
+#actions [data-control=boost]{right:calc(var(--b)*2.4);bottom:calc(var(--b)*.25)}
+#actions [data-control=step]{right:calc(var(--b)*2.112);bottom:calc(var(--b)*1.325)}
+#actions [data-control=guard]{right:calc(var(--b)*1.325);bottom:calc(var(--b)*2.112)}
+#actions [data-control=melee]{--tone:#ff8fd8;right:calc(var(--b)*.25);bottom:calc(var(--b)*2.4)}
+#hud .gauge{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke-width:6}
+.gauge circle{stroke:#0008}
+.gauge circle+circle{stroke:var(--tone);stroke-dasharray:100;stroke-dashoffset:calc(100px - 100px*var(--v))}
+#hud .icon{position:absolute;left:24%;top:13%;width:52%;height:52%}
+#actions .glow{color:#ff9be8;fill:#ffb3ee}
+#actions [data-control=boost] .glow{fill:#8fd8ff}
+#actions span{position:absolute;left:0;right:0;bottom:13%;font-size:max(10px,calc(var(--b)*.19));line-height:1.1;text-align:center;text-shadow:0 1px 2px #000,0 0 3px #000}
+#actions #ammo{position:absolute;left:-6%;top:-4%;min-width:1.7em;padding:0 .3em;border-radius:1em;background:#07141dec;border:1px solid #ffd34a;color:#fff;font-size:calc(var(--b)*.32);text-align:center}
+#actions .loading{--tone:#ff6b57}
+#actions .loading #ammo{color:#ff8f7d;border-color:#ff6b57}
+#actions .wait .icon{opacity:.45}
+#actions .off{filter:grayscale(1) brightness(.6)}
+#actions .near{box-shadow:0 0 0 3px #fff,0 0 16px 5px #ff9be8}
+#actions button.pressed{filter:brightness(1.6);transform:scale(.94)}
+
+#hint{top:auto;bottom:calc(var(--bot) + 40px);font-size:12px}
+@media(max-width:1220px){#hint{display:none}}
+@media(orientation:portrait) and (max-width:700px){
+ #versus{left:var(--x);right:var(--xr);transform:none;justify-content:center}
+ .side{flex:1;width:auto}
+ #pilot{top:calc(var(--top) + 58px);width:min(52vw,300px)}
+ #radar{top:calc(var(--top) + 54px)}
+ #menu{top:calc(var(--top) + 68px + var(--r));left:var(--x);right:auto;display:flex}
+ #hud:not(.match) #pilot,#hud:not(.match) #radar{top:var(--top)}
+ #hud:not(.match) #menu{top:calc(var(--top) + 14px + var(--r))}
+ #target.docked{top:calc(var(--top) + 150px + var(--r))}
+ #heat{bottom:calc(var(--bot) + var(--b)*3.4 + 14px);width:min(66vw,380px)}
+}

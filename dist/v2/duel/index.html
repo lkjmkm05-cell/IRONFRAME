@@ -7,18 +7,33 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./range.css">
+<link rel="stylesheet" href="./hud.css">
 </head><body>
 <canvas id="world" aria-label="250미터 대전 시험장"></canvas>
 <div id="hud">
-<div id="telemetry">
-<section id="pilot"><strong><span id="pilot-name">01　내 기체</span> <i id="squad"></i></strong><div class="supply" id="ours" hidden><span></span></div><b id="own"></b><meter id="life" min="0" max="1"></meter><span id="state"></span></section>
-<section id="scope"><strong id="range"></strong><span id="lock"></span><small id="format"></small></section>
-<section id="target"><strong id="target-name">02　훈련 표적</strong><div class="supply" id="theirs" hidden><span></span></div><b id="foe"></b><meter id="foelife" min="0" max="1"></meter><span id="condition"></span></section>
-</div>
+<section id="pilot">
+<div id="face"><img id="portrait" alt="" hidden><svg id="emblem" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5l6 9h8l-3 15-6 9H19l-6-9-3-15h8z"/><path class="eyes" d="M15 21l7 3v3l-7-2zM33 21l-7 3v3l7-2z"/></svg></div>
+<div class="info"><strong><span id="pilot-name">내 기체</span> <i id="squad"></i></strong>
+<div class="hp"><b id="own"></b><small id="own-max"></small></div></div>
+<div class="bar" id="life"></div><div class="poise" id="poise"></div><span id="state"></span>
+</section>
+<section id="versus" hidden>
+<div class="side"><span>아군</span><b id="ours-value"></b><div class="cells" id="ours"></div></div>
+<div id="vs"><em>VS</em><small id="format"></small></div>
+<div class="side foe"><span>상대</span><b id="theirs-value"></b><div class="cells" id="theirs"></div></div>
+</section>
+<canvas id="radar" aria-hidden="true"></canvas>
+<section id="target"><strong id="target-name">훈련 표적</strong>
+<div class="hp"><b id="foe"></b><small id="foe-max"></small><span id="range"></span></div>
+<div class="bar" id="foelife"></div><div class="poise" id="foepoise"></div>
+<small><span id="condition"></span> <span id="lock"></span></small></section>
 <p id="notice" role="status"></p>
 <b id="sight" aria-hidden="true" hidden></b>
 <div id="threats" aria-hidden="true"></div>
-<button id="setup">출격 설정</button>
+<div id="menu">
+<button id="setup" aria-label="출격 설정"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="line" d="M7 14h15M32 14h9M7 34h9M26 34h15"/><circle class="line" cx="27" cy="14" r="5"/><circle class="line" cx="21" cy="34" r="5"/></svg></button>
+<button id="pause" aria-label="일시 정지"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 10h7v28h-7zM27 10h7v28h-7z"/></svg></button>
+</div>
 <dialog id="options">
 <h1>출격 준비</h1>
 <dl class="fields">
@@ -51,17 +66,15 @@
 <p id="note" role="status"></p>
 <div class="row"><button id="deploy">출격</button><button id="close">취소</button><a class="leave" href="../auto/">내 로봇</a></div>
 </dialog>
-<div id="loadout"><b id="ammo"></b><span id="reload"></span></div>
 <div id="report" hidden><h2 id="outcome"></h2><p id="summary"></p><div class="row"><button id="retry"></button><a class="leave" href="../auto/">내 로봇</a></div></div>
-<div id="heat"><div id="heat-label"><span>열기</span><output id="heat-value">0%</output></div><div id="heat-bar"><div id="heat-fill"></div></div></div>
-<button id="pause" aria-label="일시 정지">Ⅱ</button>
-<div id="pad" role="group" aria-label="이동 조이스틱"><div id="thumb"></div></div>
+<div id="heat"><span>열기</span><div id="heat-bar"></div><output id="heat-value">0%</output></div>
+<div id="pad" role="group" aria-label="이동 조이스틱"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5l5 6H45zM50 95l5-6H45zM5 50l6-5v10zM95 50l-6-5v10z"/></svg><div id="thumb"></div></div>
 <div id="actions">
-<button data-control="melee">근접</button>
-<button data-control="fire">사격</button>
-<button data-control="guard">가드</button>
-<button data-control="step">스텝</button>
-<button data-control="boost">부스트</button>
+<button data-control="fire" aria-label="사격"><svg class="gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="line" d="M24 5v9M24 34v9M5 24h9M34 24h9"/><circle class="line" cx="24" cy="24" r="13"/><path d="M24 17l7 7-7 7-7-7z"/></svg><b id="ammo"></b><span id="reload"></span></button>
+<button data-control="melee" aria-label="근접"><svg class="gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="glow" d="M41 5 20 31l-4-4z"/><path d="M12 25l11 11-3 3-4-4-7 8-4-4 8-7-4-4z"/></svg><span>근접</span></button>
+<button data-control="guard" aria-label="가드"><svg class="gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="line" d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z"/><path d="M24 12l9 3v8c0 6-4 10-9 13z"/></svg><span>가드</span></button>
+<button data-control="step" aria-label="스텝"><svg class="gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M25 9l15 15-15 15v-9l6-6-6-6z"/><path d="M12 9l15 15-15 15v-9l6-6-6-6z" opacity=".55"/><path class="line" d="M4 17h7M2 24h9M4 31h7"/></svg><span>스텝</span></button>
+<button data-control="boost" aria-label="부스트"><svg class="gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg><svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 6h11v8H10zM27 6h11v8H27z"/><path class="glow" d="M10 17h11c2 9-2 17-5.500 25C12 34 8 26 10 17zM27 17h11c2 9-2 17-5.500 25C29 34 25 26 27 17z"/></svg><span>부스트</span></button>
 </div>
 <p id="hint">WASD 이동 · Space 부스트(멈춰서 누르면 상승) · Shift 스텝 · L 가드 · J 사격 · K 근접</p>
 </div>

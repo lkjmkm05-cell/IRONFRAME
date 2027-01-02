@@ -68,8 +68,10 @@ export function createView(canvas,actors){
     if(!aim.visible)return null
     eye.copy(aim.position).project(camera)
     if(eye.z>1||Math.abs(eye.x)>.96||Math.abs(eye.y)>.96)return null
-    eye.set(0,(sights[sight].top??4.1)*aim.scale.y,0).applyQuaternion(camera.quaternion).add(aim.position).project(camera)
-    return {x:(eye.x+1)/2*w,y:(1-eye.y)/2*h}
+    const middle=(1-eye.y)/2*h,at=(x,y)=>eye.set(x*aim.scale.x,y*aim.scale.y,0).applyQuaternion(camera.quaternion).add(aim.position).project(camera)
+    const edge=(at(3.7,0).x+1)/2*w
+    at(0,sights[sight].top??4.1)
+    return {x:(eye.x+1)/2*w,y:(1-eye.y)/2*h,edge,middle}
   }
   // 탄은 총구에서 나타나 6틱 안에 실제 탄도와 합쳐진다. 판정은 바뀌지 않는다.
   const flights=new Map(),merge=6
@@ -97,7 +99,7 @@ export function createView(canvas,actors){
     })
   }
   const sparks=new Sparks(scene)
-  let ground,towers,arena,size='',w=0,h=0,ratio=0
+  let ground,towers,arena,size='',w=0,h=0,ratio=0,back=13.2
   function render(state,config,elapsed,running,sight,jolt,place=null){
     const {width,depth}=config.balance.metadata.arena_size_m
     if(size!==width+'x'+depth){
@@ -117,7 +119,11 @@ export function createView(canvas,actors){
     if(W&&H&&(W!==w||H!==h||R!==ratio)){
       w=W;h=H;ratio=R
       renderer.setPixelRatio(R);renderer.setSize(W,H,false)
-      camera.aspect=W/H;camera.updateProjectionMatrix()
+      camera.aspect=W/H
+      // 세로 화면은 아래쪽 버튼이 높으므로 조금 물러나 장면을 올린다.
+      back=W<H?16:13.2
+      if(W<H)camera.setViewOffset(W,H,0,H*.07*Math.min(1,Math.max(0,(H/W-1.6)*2.5)),W,H);else camera.clearViewOffset()
+      camera.updateProjectionMatrix()
     }
     const {x,y,z}=state.unit,e=state.enemy,dt=running?Math.min(.1,elapsed/1000):0
     const mine=lineup[state.unit.sortie]
@@ -134,9 +140,9 @@ export function createView(canvas,actors){
     effects(state.shots,dt)
     sparks.tick(dt)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
-    const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
-    camera.position.set(x-dx*17,y+lift,z-dz*17)
-    camera.lookAt(x+dx*7,y+3+(e.y-y)*Math.min(.44,7/Math.max(1,state.range)),z+dz*7)
+    const lift=Math.min(15,Math.max(-5,y-e.y)*.35+back*.57)
+    camera.position.set(x-dx*back,y+lift,z-dz*back)
+    camera.lookAt(x+dx*7,y+3.7+(e.y-y)*Math.min(.44,7/Math.max(1,state.range)),z+dz*7)
     if(jolt){camera.translateX(jolt.x);camera.translateY(jolt.y)}
     aim.position.set(e.x,e.y+2.65,e.z)
     aim.quaternion.copy(camera.quaternion)

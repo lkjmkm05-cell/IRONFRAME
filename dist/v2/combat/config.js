@@ -74,6 +74,9 @@ const extRule=object({
   physics:object({gravity_mps2:positive,jump_initial_speed_mps:zeroUp,ascent_speed_mps:positive,max_altitude_m:positive,unit_radius_m:positive,unit_height_m:positive}),
   timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
   boost_dash:object({min_active_sec:zeroUp}),
+  awakening:object({enabled:flag,capacity:count,hp_lost_per_point:positive,hp_dealt_per_point:positive,
+    duration_sec:number({min:1/TICK_RATE}),action_heat_mult:number({above:0,max:1}),dash_speed_mult:number({min:1}),
+    easy_delay_sec:zeroUp,trigger_heat:positive,trigger_hp_ratio:ratio}),
   chaff_step:object({distance_m:positive}),
   melee:object({sync_lunge_max_sec:zeroUp,chain_min_sec:zeroUp,chain_max_sec:positive,hitstun_sec:positive,
     followups:list(object({damage:zeroUp,stagger:zeroUp,windup_sec:zeroUp,active_sec:positive,recovery_sec:zeroUp,knockdown:flag}))}),
@@ -121,6 +124,11 @@ function consistency(b,e){
   }
   unique(b.frames,'frames',inBalance);unique(b.weapons,'weapons',inBalance)
   unique(e.frames,'frames',inExt);unique(e.weapons,'weapons',inExt);unique(e.arenas,'arenas',inExt)
+  const a=e.awakening,melee=b.weapons.find(w=>w.id===blade)
+  if(a.trigger_heat>heat.max_heat)inExt.push('awakening.trigger_heat: 최대 열기를 넘었습니다')
+  const dash=b.base_movement.boost_dash_speed_mps*Math.max(a.dash_speed_mult,b.redline_system.dash_speed_mult)
+  if(!melee||b.frames.some(f=>dash*f.dash_speed_mult>=melee.speed_initial_mps))
+    inExt.push('awakening.dash_speed_mult: 모든 기체에서 근접 돌진보다 느려야 합니다')
   const {levels,styles}=e.bots
   unique(levels,'bots.levels',inExt);unique(styles,'bots.styles',inExt)
   levels.slice(1).forEach((l,i)=>{
@@ -200,6 +208,7 @@ export function createConfig(balanceText,extText){
     windup:tick(f.windup_sec),active:tick(f.active_sec),recovery:tick(f.recovery_sec)}}))]
   const arenas=Object.fromEntries(ext.arenas.map(a=>[a.id,{id:a.id,name:a.name,height:a.tower_height_m,towers:mirror(a.towers)}]))
   return freeze({balance,ext,frames,weapons,strikes,arenas,
+    awakening:{...ext.awakening,duration:tick(ext.awakening.duration_sec),easyDelay:tick(ext.awakening.easy_delay_sec)},
     levels:Object.fromEntries(ext.bots.levels.map(l=>[l.id,{...l,reaction:tick(l.reaction_sec),weave:tick(l.weave_sec)}])),
     styles:Object.fromEntries(ext.bots.styles.map(s=>[s.id,s])),ticks:{
     dashStartup:tick(heat.boost_dash.startup_sec),dashMinActive:tick(ext.boost_dash.min_active_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),

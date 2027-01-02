@@ -148,7 +148,9 @@ function spawn(){
   $('format').textContent=teamSize?teamSize+' 대 '+teamSize:''
   $('versus').hidden=!teamSize
   const styles=teamSize?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
-  core=new CombatCore(store.current,{teamSize,styles,level:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
+  const awakening=store.current.awakening.enabled&&$('awakening').value==='on'
+  $('awake-hint').hidden=!awakening
+  core=new CombatCore(store.current,{teamSize,styles,awakening,level:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
   lives=teamSize?outlook(store.current,line(),teamSize).count:0
   previous=current=core.snapshot()
@@ -162,9 +164,10 @@ function spawn(){
   view?.calm()
 }
 const options=$('options')
-const choices=[...fields.flat().filter(Boolean),'battle','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
+const choices=[...fields.flat().filter(Boolean),'battle','awakening','mode','distance','opponent','partner','rival','arena','level','opponent-style','partner-style','rival-style']
 function setFields(){
   const size=Number($('battle').value)
+  $('awakening').closest('div').hidden=!store.current.awakening.enabled
   $('mode-row').hidden=!!size
   $('rules').hidden=$('opponent-row').hidden=$('arena-row').hidden=$('level-row').hidden=!size
   $('partner-row').hidden=$('rival-row').hidden=size!==2

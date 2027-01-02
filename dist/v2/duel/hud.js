@@ -26,6 +26,25 @@ export function dodge(x,y,width,height,blocks,screen,keep=0){
   }
   return {x,y}
 }
+const overlaps=(x,y,w,h,b)=>x<b.right&&x+w>b.left&&y<b.bottom&&y+h>b.top
+
+// When the target moves over the controls, find the nearest free rectangle.
+// An optimal location touches a screen edge or the boundary of a HUD item.
+export function fitPlate(point,w,h,blocks,width,height){
+  const fits=(x,y)=>x>=4&&y>=4&&x+w<=width-4&&y+h<=height-4&&!blocks.some(b=>overlaps(x,y,w,h,b))
+  if(fits(point.x,point.y))return point
+  const xs=[4,width-4-w,point.x],ys=[4,height-4-h,point.y]
+  for(const b of blocks){
+    xs.push(b.left-w-2,b.right+2)
+    ys.push(b.top-h-2,b.bottom+2)
+  }
+  let best=point,distance=Infinity
+  for(const x of xs)for(const y of ys){
+    const d=(x-point.x)**2+(y-point.y)**2
+    if(d<distance&&fits(x,y)){best={x,y};distance=d}
+  }
+  return best
+}
 export class Hud {
   constructor(){
     this.buttons=Object.fromEntries([...document.querySelectorAll('[data-control]')].map(b=>[b.dataset.control,b]))
@@ -50,7 +69,7 @@ export class Hud {
       level($(bar),u.hp/u.maxHp)
       $(bar).classList.toggle('low',u.hp<u.maxHp*.3)
       level($(poise),u.stagger/limit)
-      text($(note),status(u))
+      text($(note),u===enemy&&u.awakening?.left?'각성 '+seconds(u.awakening.left):status(u))
     }
     if(supply)for(const [i,id] of ['ours','theirs'].entries()){
       level($(id),supply[i]/core.supply.pool)
@@ -69,7 +88,15 @@ export class Hud {
     level(melee,1-wait/config.strikes[0].ticks.cooldown)
     melee.classList.toggle('near',sight.near)
     const down=unit.state==='OverheatShutdown'
-    for(const b of Object.values(this.buttons))b.classList.toggle('off',down)
+    for(const b of Object.values(this.buttons))b.classList.toggle('off',down&&b!==this.buttons.awaken)
+    const a=unit.awakening
+    this.buttons.awaken.hidden=!a?.full
+    $('awake-bar').hidden=!a
+    if(a){
+      level($('awake-bar'),a.left?a.left/a.duration:a.gauge/a.capacity)
+      text($('awake-value'),a.left?'각성 '+seconds(a.left):a.full?'각성 가능':'각성 '+Math.floor(a.gauge/a.capacity*100)+'%')
+      $('awake-bar').classList.toggle('lit',a.full||!!a.left)
+    }
     const share=unit.heat/config.balance.thermal_system.max_heat
     text($('heat-value'),down?'오버히트 '+seconds(unit.stateTicks):Math.round(share*100)+'%')
     level($('heat'),share)
@@ -77,11 +104,11 @@ export class Hud {
   }
   // 자리는 화면 크기나 방식이 바뀔 때만 다시 잰다.
   blocks(){
-    const key=innerWidth+'x'+innerHeight+$('hud').className
+    const key=innerWidth+'x'+innerHeight+$('hud').className+this.buttons.awaken.hidden+$('awake-bar').hidden
     if(this.key!==key){
       this.key=key
-      const controls=Object.values(this.buttons)
-      this.list=[$('pilot'),$('radar'),$('setup'),$('pause'),...controls].map(e=>{
+      const controls=Object.values(this.buttons).filter(b=>!b.hidden)
+      this.list=[$('pilot'),$('radar'),$('setup'),$('pause'),$('versus'),$('meters'),$('pad'),...controls].filter(e=>!e.hidden).map(e=>{
         const {left,right,top,bottom}=e.getBoundingClientRect()
         return {left,right,top,bottom,fixed:controls.includes(e)?'left':e===$('pilot')?'down':''}
       })
@@ -92,13 +119,20 @@ export class Hud {
   place(at,sight){
     const tag=$('sight'),plate=$('target')
     tag.hidden=!at
+    plate.classList.toggle('inline-lock',!at)
     plate.classList.toggle('docked',!at)
     if(!at){plate.style.transform='';return}
     text(tag,sights[sight.state].label)
     tag.className=sight.state
     tag.style.transform='translate('+at.x.toFixed(1)+'px,'+at.y.toFixed(1)+'px) translate(-50%,-100%)'
+    const blocks=this.blocks(),box=tag.getBoundingClientRect()
+    const inline=box.top<0||blocks.some(b=>overlaps(box.x,box.y,box.width,box.height,b))
+    tag.hidden=inline
+    plate.classList.toggle('inline-lock',inline)
     const {offsetWidth:width,offsetHeight:height}=plate
-    const {x,y}=dodge(at.edge+8,at.middle-height/2,width,height,this.blocks(),innerWidth,at.edge)
+    const point=dodge(at.edge+8,at.middle-height/2,width,height,blocks,innerWidth,at.edge)
+    const obstacles=inline?blocks:[...blocks,box]
+    const {x,y}=fitPlate(point,width,height,obstacles,innerWidth,innerHeight)
     plate.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)'
   }
   scan(state,core){

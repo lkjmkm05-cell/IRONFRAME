@@ -27,8 +27,10 @@ export class Mover {
     const go=speed=>{if(stick){dx=stick.x*speed;dz=stick.z*speed;this.yaw=Math.atan2(dx,dz)}}
     if(phase==='BoostDash'){
       if(stick)this.dir={x:stick.x/stick.length,z:stick.z/stick.length}
+      const red=thermal.isRedline?balance.redline_system.dash_speed_mult:1
+      const mult=thermal.awaken?.left?Math.max(red,thermal.awaken.rules.dash_speed_mult):red
       const speed=thermal.age<=config.ticks.dashStartup?walk:
-        balance.base_movement.boost_dash_speed_mps*thermal.frame.dash_speed_mult*(thermal.isRedline?balance.redline_system.dash_speed_mult:1)/TICK_RATE
+        balance.base_movement.boost_dash_speed_mps*thermal.frame.dash_speed_mult*mult/TICK_RATE
       dx=this.dir.x*speed;dz=this.dir.z*speed
       this.yaw=Math.atan2(dx,dz)
     }else if(phase==='ChaffStep'){

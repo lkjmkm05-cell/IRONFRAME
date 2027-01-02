@@ -30,12 +30,12 @@ export class ThermalUnit {
   enter(state,ticks=0){this.state=state;this.age=0;this.stateTicks=ticks}
   rest(){this.enter(this.airborne?'Airborne':'WalkIdle')}
 
-  // Each source has exactly one multiplier, so guarding is never scaled twice.
+  // Awakening discounts actions only. Guard and redline hits keep their own scale.
   addHeat(raw,source){
     if(this.isOverheated||raw<=0)return
     const scale={action:this.frame.heat_gain_mult,guard:this.frame.guard_heat_mult,redline_hit:1}[source]
     if(scale===undefined)throw Error('unknown heat source '+source)
-    this.heat+=raw*scale
+    this.heat+=raw*scale*(source==='action'&&this.awaken?.left?this.awaken.rules.action_heat_mult:1)
     this.coolDelay=this.config.ticks.groundCoolDelay
     if(this.heat>=this.maxHeat-EPS){
       this.heat=this.maxHeat

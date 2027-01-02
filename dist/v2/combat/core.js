@@ -1,5 +1,6 @@
 // Deterministic match state. One call to tick() is one sixtieth of a second,
 // so nothing here receives elapsed time.
+import {Awakening} from './awaken.js'
 import {Supply} from './supply.js'
 import {Bot,practiceCommand} from './bot.js'
 import {Weapons} from './weapons.js'
@@ -79,7 +80,7 @@ class Fighter {
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal
     const {hp,maxHp,stagger,stun,flash,weapon}=this,a=weapon.attack
-    return {sortie:this.sortie,shield:this.shield,down:this.down,rise:this.rise,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
+    return {...(this.awaken&&{awakening:this.awaken.snapshot()}),sortie:this.sortie,shield:this.shield,down:this.down,rise:this.rise,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
       melee:!!a?.melee,attack:a&&{melee:a.melee,stage:a.stage,recovery:a.hit.w.ticks.recovery,age:a.age,travel:a.travel,windup:a.hit.w.ticks.windup},target:this.target,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
       redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}
   }
@@ -87,7 +88,7 @@ class Fighter {
 
 export class CombatCore {
   constructor(config,{frame='medium_standard',weapon='standard_rifle',distance=0,enemyWeapon='standard_rifle',
-    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup,arena=null,level='normal',styles=[],seed=1}={}){
+    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup,arena=null,level='normal',styles=[],seed=1,awakening=config.awakening.enabled}={}){
     if(![0,1,2].includes(teamSize))throw new RangeError('Invalid team size')
     if(arena&&!config.arenas[arena])throw new RangeError('Invalid arena')
     if(!config.levels[level]||styles.some(s=>s&&!config.styles[s]))throw new RangeError('Invalid bot')
@@ -110,6 +111,7 @@ export class CombatCore {
     const gap=distance|| (teamSize?60:0)
     this.slots=frames.map((frame,i)=>({frame,weapons:i?[styles[i]?config.styles[styles[i]].weapon:i===1?enemyWeapon:'standard_rifle']:lineup.map(r=>r.weapon),
       x:teamSize===2?(i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
+    if(awakening)for(const [i,slot] of this.slots.entries())slot.awaken=new Awakening(config.awakening,!teamSize&&!i)
     this.units=this.slots.map((_,i)=>this.spawn(i,0))
     // The chosen level is for opponents. Allies always play at the normal one.
     this.bots=this.slots.map((_,i)=>new Bot(i,config.levels[i%2?level:'normal'],config.styles[styles[i]]??config.ext.bots.styles[0],seed))
@@ -123,6 +125,7 @@ export class CombatCore {
     const {frame,weapons,x,z}=this.slots[i],sortie=Math.min(warp,2)
     const next=warp?this.supply.spawn(this.config,i):null
     const u=new Fighter(this.config,next?.frame??frame,weapons[sortie]??weapons[0],z)
+    u.awaken=u.thermal.awaken=this.slots[i].awaken
     u.slot=i
     u.sortie=sortie
     u.target=i^1
@@ -182,6 +185,7 @@ export class CombatCore {
   changes(before){
     for(const [i,{state,airborne,redline}] of before.entries()){
       const u=this.units[i],t=u.thermal
+      u.awaken?.finishTick(u)
       if(!u.hp)continue
       if(t.state!==state){
         if(t.state==='BoostDash'||t.state==='AerialAscent')this.emit('boost',u)
@@ -195,7 +199,7 @@ export class CombatCore {
   // One attack is one event per tick, however many of its projectiles land.
   resolve(u,config){
     const alive=u.hp,{stun,down}=u,guard=u.thermal.isGuarding
-    damage(u,u.hits,config)
+    damage(u,u.hits,config,this.units)
     if(!alive)return
     let by
     for(const hit of new Set(u.hits)){
@@ -216,7 +220,10 @@ export class CombatCore {
     const before=this.units.map(u=>({state:u.thermal.state,airborne:u.thermal.airborne,redline:u.thermal.isRedline}))
     if(this.supply)this.remember()
     const inputs=this.units.map((_,i)=>commands[i]??(this.supply?practiceCommand(this,i):{}))
-    this.units.forEach((u,i)=>u.move(inputs[i],this.units[u.target],config,this.towers))
+    this.units.forEach((u,i)=>{
+      if(inputs[i].pressed?.includes('awaken')&&u.awaken?.start(u,config))this.emit('awaken',u)
+      u.move(inputs[i],this.units[u.target],config,this.towers)
+    })
     if(!this.enemy)return this.changes(before)
     for(const [i,u] of this.units.entries()){
       const sent=this.shots.length

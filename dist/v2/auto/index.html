@@ -10,13 +10,17 @@
 </head>
 <body data-step="photos">
 <header>
-  <a href="../../" id="exit">‹ 격납고</a>
+  <strong id="brand">IRONFRAME</strong>
   <ol id="steps">
     <li data-for="photos">사진</li><li data-for="restore">복원</li><li data-for="review">관절</li><li data-for="battle">전투</li>
   </ol>
 </header>
 
 <main id="photos">
+  <nav id="fights" aria-label="전투 고르기">
+    <a class="button" href="../duel/">대전하기 <small>1대1 · 2대2 · 보스전</small></a>
+    <button data-base>드론 요격전 <small>기본 기체</small></button>
+  </nav>
   <section id="mine" aria-labelledby="mine-title" hidden>
     <h1 id="mine-title">내 로봇</h1>
     <p id="mine-note" role="status"></p>

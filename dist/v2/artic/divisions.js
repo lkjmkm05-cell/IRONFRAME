@@ -6,9 +6,10 @@ const side=(x,p)=>x<p.root[0]?'R':'L'
 const mid=(x,y)=>(x+y)/2
 
 // trim은 어깨 장갑 아래의 팔에서만 등짐을 떼어 낸다.
-function arm(s,p,trim=limb=>limb){
+// 날개와 한 장으로 이어진 어깨 장갑은 cover로 날개의 이름을 받아 함께 움직인다.
+function arm(s,p,trim=limb=>limb,cover='guard'+s){
   const elbow=p['fore'+s][1],shoulder=p['arm'+s][1],top=shoulder-.22*(shoulder-elbow)
-  const node=above(top,'guard'+s,trim(above(elbow,'arm'+s,above(p['hand'+s][1],'fore'+s,'hand'+s))))
+  const node=above(top,cover,trim(above(elbow,'arm'+s,above(p['hand'+s][1],'fore'+s,'hand'+s))))
   // 팔을 들면 어깨 장갑 아래가 벌어지므로 팔 윗면을 둥글게 올린다.
   const socket=typeof node.no.yes==='string'?node.no:node.no.yes
   if(socket!==node.no)node.no.dome=top
@@ -39,7 +40,7 @@ export function divisions(rig){
       const [back,edge,middle]=lo.map((v,k)=>v+(hi[k]-v)*t)
       return Math.min(z-back,Math.max(edge-sign*x,z-middle))
     },limb,'wing'+s),{scraps:true}))
-    const limb=arm(s,p,trim||undefined)
+    const limb=arm(s,p,trim||undefined,a.whole?.[s]?'wing'+s:undefined)
     tree=split((x,y)=>{
       const [i,t]=place(y),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
       const gap=lo[j]+(hi[j]-lo[j])*t

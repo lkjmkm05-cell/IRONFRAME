@@ -87,7 +87,10 @@ export function fit(packed){
   const plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
   if(!plan.rig.anatomy.rear)try{return fitSections(packed)}catch{}
-  const {rig}=plan,labels=classify(packed,rig)
+  const {rig}=plan
+  let labels=classify(packed,rig)
+  const whole=oneWing(packed,rig,labels)
+  if(whole){rig.anatomy.whole=whole;labels=classify(packed,rig)}
   for(const s of sides){
     const foot=rig.keys.indexOf('foot'+s)
     let y=Infinity
@@ -240,8 +243,72 @@ export function classify(packed,rig){
     ids[i]=index[at((packed[k]+packed[k+3]+packed[k+6])/3,(packed[k+1]+packed[k+4]+packed[k+7])/3,
       (packed[k+2]+packed[k+5]+packed[k+8])/3)]
   }
-  if(rig.anatomy){keepArmour(packed,rig,ids,index);dropScraps(packed,rig,ids,index)}
+  if(rig.anatomy){keepArmour(packed,rig,ids,index);dropScraps(packed,rig,ids,index);
+    // 조각끼리 이어진 것은 본체에 가까운 쪽부터 차례로 붙는다.
+    for(let n=0;n<4&&rejoin(packed,rig,ids);n++);
+  }
   return ids
+}
+// 어깨 장갑이 넓은 날개이고 팔 뒤로 늘어진 날개와 이어져 있으면 한 장이다. 따로 돌리면 가운데가 찢어진다.
+function oneWing(packed,{pins,anatomy,height,keys},ids){
+  const out={}
+  for(const s of sides)if(anatomy.armRear?.[s]){
+    const guard=keys.indexOf('guard'+s),wing=keys.indexOf('wing'+s),seen=new Set()
+    let reach=0,shared=0
+    const at=i=>packed[i]+','+packed[i+1]+','+packed[i+2]
+    for(let f=0;f<ids.length;f++)if(ids[f]===wing)for(let k=9*f;k<9*f+9;k+=3)seen.add(at(k))
+    for(let f=0;f<ids.length;f++)if(ids[f]===guard)for(let k=9*f;k<9*f+9;k+=3){
+      reach=Math.max(reach,Math.abs(packed[k]-pins['arm'+s][0]))
+      if(seen.has(at(k)))shared++
+    }
+    if(shared>=20&&reach>.25*height)out[s]=true
+  }
+  return out.R||out.L?out:null
+}
+// 높이나 깊이로 나눈 뒤 팔다리의 본체와 떨어진 조각은, 실제로 이어진 파츠로 돌려보낸다.
+// 몸통처럼 거의 함께 움직이는 파츠끼리는 옮기지 않는다.
+// 날개 끝이 정강이를, 허리 뒤 장갑이 가슴을 따라 움직이지 않는다.
+function rejoin(packed,{keys},ids){
+  const team=k=>/^(arm|fore|hand)[RL]$/.test(k)?'arm'+k.at(-1):/^(thigh|shin|foot)[RL]$/.test(k)?'leg'+k.at(-1):k
+  const teams=keys.map(team),parent=new Int32Array(ids.length).map((_,i)=>i),points=new Map()
+  const root=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i}
+  for(let f=0;f<ids.length;f++)for(let k=9*f;k<9*f+9;k+=3){
+    const key=packed[k]+','+packed[k+1]+','+packed[k+2]
+    if(!points.has(key))points.set(key,[])
+    points.get(key).push(f)
+  }
+  for(const list of points.values()){
+    const first=new Map()
+    for(const f of list){
+      const t=teams[ids[f]]
+      if(first.has(t))parent[root(f)]=root(first.get(t))
+      else first.set(t,f)
+    }
+  }
+  // 면의 수는 촘촘함에 따라 달라지므로 넓이가 가장 큰 덩어리를 본체로 본다.
+  const size=new Map(),main=new Map()
+  const area=f=>{
+    const p=9*f,[a,b,c,d,e,g]=[3,4,5,6,7,8].map((k,i)=>packed[p+k]-packed[p+i%3])
+    return Math.hypot(b*g-c*e,c*d-a*g,a*e-b*d)
+  }
+  for(let f=0;f<ids.length;f++){const r=root(f);size.set(r,(size.get(r)??0)+area(f))}
+  for(const [r,n] of size){const t=teams[ids[r]];if(!main.has(t)||n>size.get(main.get(t)))main.set(t,r)}
+  const votes=new Map()
+  for(const list of points.values())for(const f of list){
+    const r=root(f)
+    if(teams[ids[r]]!=='pack'&&main.get(teams[ids[r]])===r)continue
+    for(const g of list)if(main.get(teams[ids[g]])===root(g)&&root(g)!==r){
+      if(!votes.has(r))votes.set(r,new Map())
+      const v=votes.get(r);v.set(ids[g],(v.get(ids[g])??0)+1)
+    }
+  }
+  const to=new Map()
+  for(const [r,v] of votes){
+    const t=[...v].reduce((a,b)=>b[1]>a[1]?b:a)[0],from=teams[ids[r]],goal=teams[t]
+    if(/^(arm|leg)/.test(from)||from==='pack'&&goal==='root'||/^wing/.test(from)&&/^arm/.test(goal))to.set(r,t)
+  }
+  if(to.size){const next=ids.slice();for(let f=0;f<ids.length;f++){const t=to.get(root(f));if(t!==undefined)next[f]=t}ids.set(next)}
+  return to.size>0
 }
 // 절단과 같은 규칙으로 팔에서 떨어진 등짐 조각의 번호를 등짐으로 바꾼다.
 function dropScraps(packed,{anatomy},ids,index){

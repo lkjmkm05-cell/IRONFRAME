@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {recover,stroke,boxOf} from '../dist/recovery.js'
 import {detach,proposals} from '../dist/equipment.js'
 import {maskTools} from '../dist/masks.js'
-const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8')
+const html=readFileSync(new URL('../dist/v2/auto/index.html',import.meta.url),'utf8')
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
 assert.equal(new Set(ids).size,ids.length)
 const w=140,h=180,mask=new Uint8Array(w*h),data=new Uint8ClampedArray(w*h*4).fill(230)

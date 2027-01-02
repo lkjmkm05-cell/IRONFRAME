@@ -75,7 +75,8 @@ onmessage = async ({data: {packed, labels, rig, views, files, mm, ports, most}})
       body.views.push({slot, matrix, eye, mask, rgb: solid(await pixels(file, 2 * width, 2 * height))})
     back.masks = outlines(small, cut.masks, palette(body))
     const made = await rebuild({packed, labels, rig, body, back}, crew(ports), {say, most, log: (name, value) => notes.push([name, value])})
-    postMessage({made, notes})
+    if (made.shots) postMessage({shots: made.shots.map(({photo, ...v}) => ({...v, file: files[photo]})), notes})
+    else postMessage({made, notes})
   } catch (error) {
     postMessage({error: error.message, unfit: !!error.unfit, code: error.code, notes})
   }

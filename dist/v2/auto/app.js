@@ -4,6 +4,7 @@ import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
 import {bodyAngles,rearAngles,angle} from './angles.js'
+import {recolour} from './recolour.js'
 import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
 import {rebuildHead} from '../back/run.js'
 import {receive} from './frame.js'
@@ -337,12 +338,18 @@ async function addRear(source){
   try{
     const input=rearInput(body,source,source.rear)
     run=rearRun=rebuildHead(input,(stage,f)=>{if(rearRun===run)show(rearOverall(progress,stage,f))})
-    const skipped=new Promise(ok=>{$('rearSkip').onclick=()=>ok(null)})
+    const halted=new Promise(ok=>{$('rearSkip').onclick=()=>ok(null)})
     $('rearSkip').hidden=false
-    const done=await Promise.race([run.done,skipped])
+    const done=await Promise.race([run.done,halted])
     if(result!==source||rearRun!==run)return
-    if(done){
-      rigged={...body,rear:done.made}
+    if(done?.shots){
+      show(rearOverall(progress,'색'))
+      run=rearRun=recolour(source,done.shots)
+      const painted=await Promise.race([run.done,halted])
+      if(result!==source||rearRun!==run)return
+      if(painted)rigged={...body,...painted}
+    }else if(done)rigged={...body,rear:done.made}
+    if(rigged!==body){
       if(made)store(garage.body(made,rigged))
     }
   }catch(error){

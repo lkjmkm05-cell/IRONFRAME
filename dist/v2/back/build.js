@@ -6,6 +6,7 @@ import {scope, crop, cut, neighbours, agree, mid} from './depth.js'
 import {put, visible, far} from './place.js'
 import {sculpt, inHead} from './shape.js'
 import {split, sixteen} from './split.js'
+import {gaze, upper, grow, surface, cameras} from './align.js'
 
 const unfit = (why, code) => Object.assign(Error(why), {unfit: true, code})
 const grey = ({rgb, width: w, height: h}) => {
@@ -36,7 +37,7 @@ function upright(C) {
 }
 
 // 네 사진이 찍힌 자리를 찾는다.
-async function locate(crew, grays, masks, say, {least, more = true, lone = 0} = {}) {
+export async function locate(crew, grays, masks, say, {least, more = true, lone = 0} = {}) {
   const jobs = []
   for (let i = 0; i < 4; i++) for (let n = 0; n < 4; n++) jobs.push({gray: grays[i], i, n, least})
   const found = await crew.run('features', jobs, {each: f => say(0.3 * f)})
@@ -91,6 +92,8 @@ async function locate(crew, grays, masks, say, {least, more = true, lone = 0} = 
   if (tries[0]) tries[0].C = upright(tries[0].C)
   return {
     best: tries[0],
+    found,
+    matches: links,
     links: links.map((e, i) => [e.a + 1, e.b + 1, e.m.length, Math.round(poses[i].s), Math.round(poses[i].z)]),
     tries: tries.map(t => [t.n3, +t.off.toFixed(4)])
   }
@@ -176,6 +179,40 @@ function frameOf(packed, count, s, t) {
     }
   }
 }
+// 머리 모양이 몸 사진과 이어지지 않을 때, 등과 어깨의 무늬로 네 사진의 자리를 찾는다.
+// 몸 모형은 이미 길게 내려온 머리까지 갖고 있으므로 새로 만들지 않고 이 사진들의 색을 입힌다.
+export async function pattern(crew, {C, found, matches}, body, pos, say = () => {}) {
+  const {width, height} = body,
+    views = body.views.filter(v => v.slot >= 4 && v.slot <= 6),
+    jobs = []
+  for (const v of views) {
+    const gray = upper(v, width, height)
+    if (gray) for (let n = 0; n < 4; n++) jobs.push({v, gray, n, least: 0.5, turn: gaze(v.matrix), i: 0})
+  }
+  const ours = await crew.run(
+      'features',
+      jobs.map(({v, ...job}) => job),
+      {each: f => say(0.4 * f)}
+    ),
+    both = []
+  jobs.forEach(({v, gray, n}, k) => {
+    for (let i = 0; i < 4; i++) if (found[4 * i + n].length && ours[k].length) both.push({i, v, gray, a: found[4 * i + n], b: ours[k]})
+  })
+  const same = await crew.run(
+      'match',
+      both.map(({a, b}) => ({a, b})),
+      {each: f => say(0.4 + 0.4 * f)}
+    ),
+    pairs = same.flatMap((l, k) => {
+      const {i, v, gray} = both[k]
+      return l.map(([x, y, u, w, r]) => [i, v.slot, x, y, gray.x0 + u / grow, gray.y0 + w / grow, r])
+    }),
+    shots = Object.fromEntries(views.map(v => [v.slot, {matrix: v.matrix, at: surface(pos, v.matrix, width, height)}]))
+  const [fit] = await crew.run('align', [{C, links: matches, pairs, shots, width, height}])
+  say(1)
+  return fit
+}
+
 // 머리와 몸의 비율, 목의 깊이는 로봇마다 다르다. 다듬는 길이는 머리에 맞춰 정했으므로 찾아낸 머리가 정한 크기와 자리에 오게 좌표를 바꾼다.
 export function centre(packed, count, frame, p) {
   const g = goal.scale / Math.exp(p[6]),
@@ -298,7 +335,13 @@ export const limits = {points: 150, good: 55, cover: 0.3, spread: 0.6, stray: 5,
 export const fits = ({points, good, cover, spread}) =>
   points >= limits.points && good >= limits.good && cover >= limits.cover && spread <= limits.spread
 
+// 무늬로 찾은 자리를 믿을 기준. 같은 로봇은 맞는 점이 41개, 칸 순서가 틀리면 21개였고 다른 로봇과 짝지은 여섯 번은 모두 6개 이하였다.
+export const same = ({good, photos}) => good >= 16 && photos === 4
+// 뒤쪽 사진은 로봇의 뒤, 목보다 높은 곳에서 찍힌다.
+const behind = (eye, {pins: {head}}) => eye[2] < head[2] && eye[1] > head[1]
+
 export async function rebuild({packed, labels, rig, body, back}, crew, {say = () => {}, log = () => {}, most = 3} = {}) {
+  const order = [0, 1, 2, 3]
   if (back.photos.length !== 4) throw unfit('뒤쪽 사진 네 장이 필요합니다.', 'count')
   const slots = new Set(body.views.map(v => v.slot))
   if (![4, 5, 6].every(s => slots.has(s))) throw unfit('몸의 뒤쪽 사진이 모자랍니다.', 'body')
@@ -307,16 +350,25 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
   lens(back)
   await crew.share('lens', {width: back.width, height: back.height, focal: back.focal})
   const grays = back.photos.map(rgb => grey({rgb, width: back.width, height: back.height}))
+  const note = ({found, matches, ...rest}) => ({...rest, ms: clock()})
   let {best, ...facts} = await locate(crew, grays, back.masks, f => say('자리', f))
-  log('자리', {...facts, ms: clock()})
+  log('자리', note(facts))
   const poor = () => !best || best.n3 < 30
   if (poor()) {
     // 오른쪽 뒤와 왼쪽 뒤를 바꿔 넣는 일이 가장 흔하다.
-    for (const list of [back.photos, back.masks, grays]) [list[1], list[2]] = [list[2], list[1]]
+    for (const list of [back.photos, back.masks, grays, order]) [list[1], list[2]] = [list[2], list[1]]
     ;({best, ...facts} = await locate(crew, grays, back.masks, f => say('자리', f)))
-    log('바꾼 자리', {...facts, ms: clock()})
+    log('바꾼 자리', note(facts))
   }
   if (poor()) throw unfit('네 사진이 서로 이어지지 않습니다.', 'link')
+  // 머리를 새로 만들어 얹지 못하면 몸의 머리를 그대로 두고 사진의 색만 입힌다.
+  const colour = async error => {
+    const found = await pattern(crew, {...facts, C: best.C}, body, packed.subarray(0, 9 * labels.length), f => say('무늬', f)),
+      shots = found.p && cameras(best.C, found.p)
+    log('무늬', {...found, ms: clock()})
+    if (!same(found) || !shots.every(({eye}) => behind(eye, rig))) throw error
+    return {shots: shots.map((v, i) => ({...v, photo: order[i], mask: back.masks[i], width: back.width >> 1, height: back.height >> 1}))}
+  }
   const {keys} = rig,
     over = frame => ({...body, views: body.views.map(v => ({...v, matrix: frame.matrix(v.matrix), eye: frame.point(v.eye)}))})
   let frame = canon(packed, labels.length, rig),
@@ -329,7 +381,12 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
     C = best.C.map(c => ({R: c.R, f: c.f, c: moved(fit, c.c)}))
     head = await measure(crew, 'head', C, back, grays, most, f => say('깊이', (round + 0.9 * f) / 2))
     log('깊이', {sure: head.sure, faces: head.mesh.I.length / 3, ms: clock()})
-    seat = await place(crew, head.mesh, shown, frame.pos, labels, keys, frame.point(rig.pins.head), f => say('맞춤', (round + f) / 2))
+    try {
+      seat = await place(crew, head.mesh, shown, frame.pos, labels, keys, frame.point(rig.pins.head), f => say('맞춤', (round + f) / 2))
+    } catch (error) {
+      if (error.code !== 'place') throw error
+      return colour(error)
+    }
     log('맞춤', {...seat, ms: clock()})
     scope('head')
     const d = drift(seat)
@@ -339,7 +396,7 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
     if (round || Math.abs(Math.log(d.s)) < 0.45) break
     fit = {...fit, scale: fit.scale * d.s}
   }
-  if (!fits(seat)) throw unfit('머리가 몸 사진의 머리와 맞지 않습니다.', 'place')
+  if (!fits(seat)) return colour(unfit('머리가 몸 사진의 머리와 맞지 않습니다.', 'place'))
   const own = centre(packed, labels.length, frame, seat.p)
   frame = own.frame
   shown = over(frame)
@@ -354,7 +411,7 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
   log('다듬기', {score: done.score, before: done.before, back: done.back, plane: done.plane, faces: done.J.length / 3, ms: clock()})
   const {score} = done
   if (score.stray > limits.stray || score.hole > limits.hole || score.front > limits.front)
-    throw unfit('만든 뒷머리가 사진과 많이 다릅니다.', 'score')
+    return colour(unfit('만든 뒷머리가 사진과 많이 다릅니다.', 'score'))
   return {...pack(done, P, frame), ...around}
 }
 // 앞에서만 보일 옛 면을 머리(1)와 날개·어깨(2)로, 새 면을 머리와 가슴으로 나눈다. 좌표는 몸의 것으로 되돌린다.

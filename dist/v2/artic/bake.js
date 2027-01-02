@@ -113,7 +113,7 @@ function read({photo:{data,width,height,x:ox,y:oy,scale}},x,y,out){
 const room=(c,x,y)=>x<0||y<0||x>=c.width||y>=c.height?0:c.room[(y|0)*c.width+(x|0)]
 
 // 면마다 사진을 쓸 때의 비용. 가려졌거나 경계 밖이면 무한대다.
-function costs(mesh,cams,flip,head){
+function costs(mesh,cams,flip,head,own){
   const {index,normal,flat,points}=mesh,faces=index.length/3,K=cams.length,cost=new Float32Array(faces*K).fill(Infinity)
   const mirror=flip===undefined?1:-1
   cams.forEach((c,l)=>{
@@ -130,6 +130,8 @@ function costs(mesh,cams,flip,head){
       const length=Math.hypot(...n)*Math.hypot(dx,dy,dz)||1
       const facing=(mirror*n[0]*dx+n[1]*dy+n[2]*dz)/length
       if(facing<.08)continue
+      // 더 찍은 뒤쪽 사진은 머리와 등에 먼저 쓴다. 팔다리와 날개는 그사이 조금 움직였을 수 있다.
+      const lent=c.extra&&!own?.[f]?.35:0
       let clear=32,hidden=false,crossed=false
       for(const [a,b,g] of [[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8]]){
         const x=a*xy[v[0]]+b*xy[v[1]]+g*xy[v[2]],y=a*xy[v[0]+1]+b*xy[v[1]+1]+g*xy[v[2]+1],d=a*xy[v[0]+2]+b*xy[v[1]+2]+g*xy[v[2]+2]
@@ -143,7 +145,7 @@ function costs(mesh,cams,flip,head){
       if(hidden)continue
       // 정면 사진에 보이는 얼굴과 가슴은 튀어나온 장식이 많다. 여기서 사진을 바꾸면 장식이 끊긴다.
       if(c.first&&facing>.25)crossed=false
-      cost[f*K+l]=1-facing+.5*Math.max(0,1-clear/4)+.3*(1-c.confidence)-(c.first?.18:0)+(crossed?.7:0)
+      cost[f*K+l]=1-facing+.5*Math.max(0,1-clear/4)+.3*(1-c.confidence)-(c.first?.18:0)+(crossed?.7:0)+lent
     }
   })
   return cost
@@ -239,7 +241,8 @@ function place(list,plain,scale,limit){
   return height>limit?null:{boxes,base,height:Math.max(cellSize,height)}
 }
 
-export function bake(packed,views,{limit=4096,angles=false,head}={}){
+// extra인 사진은 색만 보태고, 보는 방향에 따라 바꾸는 사진에는 넣지 않는다. own은 그 사진을 먼저 쓸 면이다.
+export function bake(packed,views,{limit=4096,angles=false,head,own}={}){
   const count=packed.length/24
   if(!count||!Number.isInteger(count)||!views.length||!(limit>=64))throw Error('사진 배열과 메시 형식을 확인하세요.')
   for(const {photo,mask,width,height} of views)
@@ -247,7 +250,7 @@ export function bake(packed,views,{limit=4096,angles=false,head}={}){
   const mesh=weld(packed.subarray(0,count*9)),{index,near,points}=mesh
   const clean=cleanse(views,views.map(v=>inside(v.mask,v.width,v.height)))
   const cams=views.map((v,i)=>camera(mesh,{...v,...clean[i]})),K=cams.length,sheets=[...cams]
-  const cost=costs(mesh,cams,undefined,head)
+  const cost=costs(mesh,cams,undefined,head,own)
   balance(mesh,cams,cost)
   const color=(c,xy,v,out)=>{
     read(c,xy[3*v],xy[3*v+1],out)
@@ -259,7 +262,7 @@ export function bake(packed,views,{limit=4096,angles=false,head}={}){
   let hidden=0,mirrored=0
   for(const l of label)if(l<0)hidden++
   if(hidden){
-    const plane=centerPlane(points),back=costs(mesh,cams,plane,head)
+    const plane=centerPlane(points),back=costs(mesh,cams,plane,head,own)
     for(let f=0;f<count;f++)if(label[f]>=0)for(let l=0;l<K;l++)back[f*K+l]=Infinity
     cams.forEach((c,l)=>{sheets[K+l]=c.mirrored?{...c,xy:c.mirrored}:null})
     const extra=seamlessLabels({cost:back,near,index,labels:K,sample:(l,v,out)=>color(cams[l],cams[l].mirrored,v,out)})
@@ -413,10 +416,12 @@ export function bake(packed,views,{limit=4096,angles=false,head}={}){
   // 방향별 사진과, 이웃한 사진으로 넘어갈 때 무늬가 옮겨 갈 자리.
   let faceBoard
   const around=()=>{
-    const bits=sight(mesh,cams),{inside,places,scale,...board}=sheet(cams,limit),view=facing(points,cams)
+    const ring=cams.filter(c=>!c.extra),bits=sight(mesh,ring),{inside,places,scale,...board}=sheet(ring,limit),view=facing(points,ring)
+    // 머리와 등에서 더 찍은 사진으로 칠한 조각은 어느 쪽에서 보든 구운 색을 쓴다. 면마다 바꾸면 경계가 톱니처럼 보인다.
+    for(let f=0;f<count;f++)if(own?.[f]&&cams[label[f]]?.extra)bits[f]=0
     faceBoard={...board,places,scale}
-    return {sight:bits,...board,...view,glide:glide(mesh,bits,{...board,inside},view,cams.map(c=>c.confidence>0))}
+    return {sight:bits,...board,...view,glide:glide(mesh,bits,{...board,inside},view,ring.map(c=>c.confidence>0))}
   }
-  return {packed:out,data:pixels,width,height,...angles&&{angles:around(),board:faceBoard,cams},
+  return {packed:out,data:pixels,width,height,...angles&&{angles:around(),board:faceBoard,cams:cams.filter(c=>!c.extra)},
     stats:{vertices:nodes,photo:count-hidden,mirrored,inferred:hidden-mirrored,unresolved,pieces:list.length,scale}}
 }

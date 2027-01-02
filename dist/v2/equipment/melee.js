@@ -31,10 +31,11 @@ export function timing(weapon,drawing){
 // 기준축은 기체 원점에 남겨 두고 골반만 두 발 사이에서 이동한다.
 // 왼발 고정. 오른발은 내려치는 동안에만 반 보 앞서고 잔심 뒤에 거둔다.
 function stance(rig,m,p,weight){
-  const H=rig.height,root=pin(rig,'root')
+  // 떠 있는 스커트 기체는 디딜 발이 없으므로 몸을 거의 낮추지 않는다.
+  const H=rig.height,root=pin(rig,'root'),afloat=rig.anatomy?.skirt
   const base=root.clone().applyMatrix4(m.root)
   const goals=[]
-  const hips=base.clone().addScaledVector(V(p.shift,-p.drop,p.forward),H*weight)
+  const hips=base.clone().addScaledVector(V(p.shift,-p.drop*(afloat?.3:1),p.forward),H*weight)
   const q=rotation(p.hipYaw*weight,0).multiply(quat(m.root))
   for(const s of ['L','R']){
     const sign=s==='R'?-1:1
@@ -48,7 +49,7 @@ function stance(rig,m,p,weight){
     const offset=a.clone().sub(root).applyQuaternion(q)
     const hip=hips.clone().add(offset)
     const dy=Math.sqrt(Math.max(0,(leg-.00001)**2-(hip.x-foot.x)**2-(hip.z-foot.z)**2))
-    hips.y=Math.min(hips.y,foot.y+dy-offset.y)
+    if(!afloat)hips.y=Math.min(hips.y,foot.y+dy-offset.y)
     goals.push({s,sign,a,b,c,foot,offset})
   }
   m.root=joint(root,q,hips)

@@ -13,8 +13,8 @@ const guide={
   thigh:['골반','다리가 몸에 붙는 곳'],shin:['무릎','다리가 굽혀지는 곳'],foot:['발목','종아리가 끝나고 발이 시작되는 곳'],
   head:['목','머리와 몸통이 이어지는 곳'],chest:['허리','가슴과 골반이 나뉘는 곳']
 }
-const keys=['head','chest',...['R','L'].flatMap(s=>['arm','fore','hand','thigh','shin','foot'].map(k=>k+s))]
-const chains=[['head','chest'],...['R','L'].flatMap(s=>[['arm','fore','hand'],['thigh','shin','foot']].map(c=>c.map(k=>k+s)))]
+const allKeys=['head','chest',...['R','L'].flatMap(s=>['arm','fore','hand','thigh','shin','foot'].map(k=>k+s))]
+const allChains=[['head','chest'],...['R','L'].flatMap(s=>[['arm','fore','hand'],['thigh','shin','foot']].map(c=>c.map(k=>k+s)))]
 const info=key=>{
   const s=guide[key]?'':key.at(-1),[name,where]=guide[s?key.slice(0,-1):key]
   // 좌우는 보는 쪽을 함께 적어야 헷갈리지 않는다.
@@ -23,6 +23,8 @@ const info=key=>{
 
 async function ask({data,saved,questions}){
   const fix=corrections(data),{base}=fix,{height,ground}=base
+  // 다리 없는 기체에는 보이지 않는 다리의 점을 내놓지 않는다.
+  const shown=k=>!base.anatomy?.skirt||!/^(thigh|shin|foot)/.test(k),keys=allKeys.filter(shown),chains=allChains.filter(c=>c.every(shown))
   const url=URL.createObjectURL(data.texture),image=new Image()
   image.src=url
   try{await image.decode()}finally{URL.revokeObjectURL(url)}

@@ -39,10 +39,10 @@ export function divisions(rig){
   const {pins:p,cuts,ground,height,anatomy:a}=rig
   if(!a)return sections(rig)
   const legs=split(x=>a.axis-x,leg('R',p),leg('L',p))
-  const lower=above(cuts.R.legTop,'root',legs)
-  lower.hang={axis:a.axis,foot:{R:p.footR[1],L:p.footL[1]}}
+  const lower=a.skirt?'root':above(cuts.R.legTop,'root',legs)
+  if(!a.skirt)lower.hang={axis:a.axis,foot:{R:p.footR[1],L:p.footL[1]}}
   const trunk=above(p.chest[1],'chest',lower)
-  let tree=a.face?face(a,p,trunk):split((x,y,z)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0]),a.headBack===undefined?height:z-a.headBack),'head',trunk)
+  let tree=a.face?face(a,p,trunk):split((x,y,z)=>Math.min(y-p.head[1],a.crest===undefined?a.headHalf-Math.abs(x-p.head[0]):Math.max(a.headHalf-Math.abs(x-p.head[0]),y-a.crest),a.headBack===undefined?height:z-a.headBack),'head',trunk)
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
     if(a.joinedArms&&!a.freed?.includes(s))continue
     const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}

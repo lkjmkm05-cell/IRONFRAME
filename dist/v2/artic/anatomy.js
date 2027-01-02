@@ -3,6 +3,7 @@
 // 빈틈이 보이지 않는 곳은 신장 비례로 정한다. 관절 검토 화면에서 고칠 수 있으므로 중단하지 않는다.
 import {legTracks} from './tracks.js'
 import {followArm} from './obstructed.js'
+import {skirted,rounded,waistline,crest} from './shape.js'
 const sides=['R','L'],mid=(a,b)=>(a+b)/2
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const median=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
@@ -73,23 +74,25 @@ export function anatomy(packed,sections,joined){
   const parted=r=>r.spans.length>1&&r.spans.some(s=>s.right<axis+.03*tall)&&r.spans.some(s=>s.left>axis-.03*tall)&&
     !r.spans.some(s=>s.left<axis-.02*tall&&s.right>axis+.02*tall)
   let legs=longest(lower,parted)
-  const tracks=legTracks(lower,axis,first.step)
+  // 스커트 기체에서 좌우로 나란히 올라가는 것은 다리가 아니라 팔이다.
+  const skirt=skirted(first.rows,{axis,height:tall}),tracks=skirt?[]:legTracks(lower,axis,first.step)
   if(tracks.length>=count*.12&&tracks.at(-1).row.y>(legs.at(-1)?.y??-Infinity)+2*first.step)
     legs=tracks.map(t=>t.row)
-  const apart=legs.length>=count*.12
+  const apart=!skirt&&legs.length>=count*.12
   if(!apart)legs=lower.slice(0,Math.floor(count*.42))
-  const crotch=legs.at(-1)?.y
+  const slim=skirt?waistline(first.rows,{axis,height:tall}):null
+  // 다리가 없으면 잘록한 곳 바로 아래부터가 스커트다.
+  const crotch=slim?slim.y-.06*tall:legs.at(-1)?.y
   const thigh=legs.slice(-Math.ceil(legs.length*.3))
   // 날개 끝이 허벅지 높이까지 내려올 수 있다. 축에 가까운 다리 단면만 넓은 구간에서 본다.
-  const back=median(legs.slice(-Math.ceil(legs.length*.6)).map(r=>Math.min(...sides.map(s=>{
+  const back=slim?slim.back:median(legs.slice(-Math.ceil(legs.length*.6)).map(r=>Math.min(...sides.map(s=>{
     const sign=s==='R'?-1:1,list=r.spans.filter(b=>sign*(b.x-axis)>0)
     return list.length?list.reduce((a,b)=>Math.abs(a.x-axis)<Math.abs(b.x-axis)?a:b).back:r.all.back
   }))))
-  // 머리 높이까지 앞뒤와 좌우가 모두 두꺼우면 몸통과 머리가 한 덩어리인 공 모양이다. 등의 둥근 면은 등짐이 아니다.
-  const ball=first.rows.slice(Math.round(.72*count),Math.round(.92*count)).every(r=>
-    r.spans.some(b=>b.left<axis&&b.right>axis&&b.w>.3*tall&&b.d>.3*tall))
+  // 공 모양 몸은 몸통과 머리가 한 덩어리다. 등의 둥근 면은 등짐이 아니다.
+  const ball=rounded(first.rows,{axis,height:tall})
   const rearZ=ball?null:rearPlane(p,{height:tall,crotch,back})
-  const rear=rearZ===null?null:{z:rearZ,y:crotch-.06*tall,low:crotch-.22*tall,deep:rearZ-.02*tall}
+  const rear=rearZ===null?null:{z:rearZ,y:crotch-(slim?0:.06*tall),low:crotch-(slim?0:.22*tall),deep:rearZ-.02*tall}
   let body=p
   if(rear){
     const kept=[]
@@ -99,7 +102,8 @@ export function anatomy(packed,sections,joined){
   const {rows,height,floor,step}=sections(body,count)
   const top=floor+height,at=y=>clamp(Math.floor((y-floor)/step),0,count-1)
   const middle=median(rows.slice(at(crotch),at(crotch+.35*(top-crotch))).filter(r=>r.all).map(r=>r.all.x))
-  const above=rows.slice(at(crotch)-4)
+  // 스커트는 가운데 한 덩어리라서 양옆의 팔을 손끝까지 바로 따라갈 수 있다.
+  const above=rows.slice(skirt?at(floor+.04*height):at(crotch)-4)
   const onLeg=(k,s,b)=>{
     const t=tracks.find(t=>t.row.i===k)?.[s],cover=(a,c,p,q)=>Math.min(a[q],c[q])-Math.max(a[p],c[p])
     return t&&cover(t,b,'left','right')>.6*Math.min(t.w,b.right-b.left)&&cover(t,b,'back','front')>.6*Math.min(t.d,b.front-b.back)
@@ -124,7 +128,7 @@ export function anatomy(packed,sections,joined){
     if(above[i].split){arms.push(above[i]);miss=0}else miss++
   }
   const found=arms.length>=8
-  if(!found&&!apart)throw Error('팔과 다리를 구분하지 못했습니다. 팔과 다리를 벌리고 촬영하세요.')
+  if(!found&&!apart&&!skirt)throw Error('팔과 다리를 구분하지 못했습니다. 팔과 다리를 벌리고 촬영하세요.')
   const low=found?arms[0].y:crotch+.02*height,high=found?arms.at(-1).y:crotch+.62*(top-crotch)
   const half=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(r=>r.all.w))/2
   // 골반 아래에도 손끝이 따로 보이면 같은 팔을 아래로 연장한다.
@@ -143,7 +147,7 @@ export function anatomy(packed,sections,joined){
   }
   const hidden={}
   if(found)for(const s of sides){
-    if(ball)continue // 팔을 가릴 등짐이 없다.
+    if(ball||skirt&&!rear)continue // 팔을 가릴 등짐이 없다.
     hidden[s]=followArm({rows,arms,side:s,height,step})
     // 손끝에서 다른 것으로 건너뛴 곳을 찾았으면 그 위가 손끝이다. 좌우 폭만 본 끝은 날개까지 내려가 있을 수 있다.
     if(hidden[s])ends[s]=hidden[s].sure?hidden[s].end:Math.min(ends[s],hidden[s].end)
@@ -167,6 +171,7 @@ export function anatomy(packed,sections,joined){
     .map(b=>({half:b.w/2,off:Math.abs(b.x-middle)})).sort((a,b)=>a.half-b.half)
   const broad=dome.length>=.07*count?dome[dome.length*.95|0]:null
   const headHalf=groove?height:broad&&broad.half<.24*height&&broad.off<.15*broad.half?Math.max(.085*height,broad.half+.01*height):.085*height
+  const peak=skirt&&found&&!groove?crest(rows,{arms,middle,neck:neckY,height}):null
   const headRow=rows[at(mid(neckY,top))].lines.filter(l=>Math.abs(mid(l.left,l.right)-middle)<.07*height)
   const depth=r=>r.all?mid(r.all.back,r.all.front):mid(back,back+.18*height)
   const bodyZ=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(depth))
@@ -235,9 +240,18 @@ export function anatomy(packed,sections,joined){
     cuts[s]={inner:defaultGap[j],edge:defaultGap[j],end:end-1.6*step,start:high,legWidth,skirt:Infinity,legTop:crotch,armWidth:a.w,armBack:-Infinity}
     soles[s]=floor
   }
+  // 다리가 없어도 동작 계산은 두 다리를 쓴다. 보이지 않는 다리를 스커트 안에 세우고, 모양은 모두 골반에 붙인다.
+  if(skirt)for(const s of sides){
+    const x=middle+(s==='R'?-.09:.09)*height
+    pins['thigh'+s]=[x,hipY,bodyZ]
+    pins['shin'+s]=[x,kneeY,bodyZ+.02*height]
+    pins['foot'+s]=[x,ankleY,bodyZ]
+    pins['skirt'+s]=[x,mid(hipY,waistY),bodyZ]
+    kneeDepth[s]=.1*height
+  }
   const keys=[...Object.keys(pins),'guardR','guardL']
   const stride=Math.max(.05,(hipY-Math.max(pins.footL[1],pins.footR[1]))*.7/height)
   const dividers=Array(count).fill(null)
   return {rig:{pins,keys,soles,covers,ground:floor,height,stride,cuts,dividers,
-    anatomy:{joinedArms:!found,armTop:groove?groove.y:undefined,gaps,defaultGap,armRear:{R:hidden.R?.rear??null,L:hidden.L?.rear??null},rear,axis,headHalf,packHalf:.1*height}},found,kneeDepth}
+    anatomy:{joinedArms:!found,armTop:groove?groove.y:peak?.top,gaps,defaultGap,armRear:{R:hidden.R?.rear??null,L:hidden.L?.rear??null},rear,axis,headHalf:peak?.half??headHalf,packHalf:.1*height,...skirt&&{skirt},...ball&&{round:true},...peak&&{crest:peak.top}}},found,kneeDepth}
 }

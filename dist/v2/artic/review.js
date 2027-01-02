@@ -91,11 +91,12 @@ export async function review(data){
   let showParts=false,caps=true,pick=false,drag=null,W,H,ratio,dirty=true
   let near,auto=labels,current=labels.slice(),triangles,aim=center
   let last=performance.now()
-  const pins=Object.keys(rig.pins)
+  // 다리 없는 기체의 다리 관절은 계산에만 쓴다.
+  const shown=k=>!rig.anatomy?.skirt||!/^(thigh|shin|foot|skirt)/.test(k),pins=Object.keys(rig.pins).filter(shown)
   for(const k of pins)$('pivot').add(new Option(title(k,true),k))
   keys.forEach((k,i)=>$('brush').add(new Option(title(k),i)))
-  $('pivot').value='shinR'
-  $('brush').value=keys.indexOf('shinR')
+  $('pivot').value=shown('shinR')?'shinR':'chest'
+  $('brush').value=keys.indexOf($('pivot').value)
   function selectPart(i){
     $('brush').value=i
     $('swatch').style.background='#'+unit.palette[i].getHexString()
@@ -131,7 +132,7 @@ export async function review(data){
     text('label',moving?modes[mode].label+'   /   '+(caps?triangles:unit.exteriorCount()).toLocaleString()+' 면':
       tab==='pins'?title($('pivot').value,true):title(keys[+$('brush').value]))
     text('badge',moving?'MOTION   /   03':tab==='pins'?'PINS   /   '+pins.length:'PARTS   /   '+keys.length)
-    const empty=keys.filter((k,i)=>!current.includes(i)&&!(rig.anatomy&&/^(skirt|wing|pack|guard)/.test(k)))
+    const empty=keys.filter((k,i)=>!current.includes(i)&&shown(k)&&!(rig.anatomy&&/^(skirt|wing|pack|guard)/.test(k)))
     text('status',empty.length?'빈 파츠 · '+empty.map(k=>title(k)).join(', ')+' · 파츠 칠하기에서 칠해 주세요.':'')
     if(hosted){
       const {missing,stride}=blockers(rig,current)
@@ -176,6 +177,7 @@ export async function review(data){
   function overlayPins(){
     const p=points(),selected=$('pivot').value
     for(const [a,b] of bones){
+      if(!shown(b))continue
       ctx.beginPath();ctx.moveTo(...p[a]);ctx.lineTo(...p[b])
       for(const [width,color] of [[5,'#071824c7'],[2,'#8ef8e0']]){
         ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()

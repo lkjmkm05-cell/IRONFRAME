@@ -89,7 +89,8 @@ export function fit(packed,head,arms){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
   let plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
-  if(!plan.rig.anatomy.rear)try{return fitSections(packed)}catch{}
+  const {rear,skirt,round}=plan.rig.anatomy
+  if(!rear&&!skirt&&!round)try{return fitSections(packed)}catch{}
   const other=s=>Math.abs(plan.rig.cuts[s].end-arms[s][0].y)>.06*plan.rig.height
   const measured=arms&&(!plan.found||sides.some(other))
   // 어깨 장갑이나 안테나를 팔로 잡았으면 허리와 목도 그 높이에 끌려가므로 처음부터 다시 잰다.
@@ -107,7 +108,8 @@ export function fit(packed,head,arms){
   let labels=classify(packed,rig)
   const whole=!rig.anatomy.measured&&oneWing(packed,rig,labels)
   if(whole){rig.anatomy.whole=whole;labels=classify(packed,rig)}
-  for(const s of sides){
+  // 스커트에는 발이 없다. 밑창은 바닥 높이 그대로 둔다.
+  if(!rig.anatomy.skirt)for(const s of sides){
     const foot=rig.keys.indexOf('foot'+s)
     let y=Infinity
     for(let i=0;i<labels.length;i++)if(labels[i]===foot)y=Math.min(y,packed[9*i+1],packed[9*i+4],packed[9*i+7])

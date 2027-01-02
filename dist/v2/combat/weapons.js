@@ -1,7 +1,6 @@
 import {TICK_RATE} from './config.js'
 import {add,diff,direction,length,projectile,synced,turn,separation} from './ballistics.js'
 
-const blade='pile_bunker_blade'
 export class Weapons {
   constructor(config,id){
     this.id=id
@@ -11,24 +10,33 @@ export class Weapons {
     this.attack=null
   }
   get lunging(){return !!this.attack?.melee&&this.attack.age<this.attack.travel}
+  // Ticks since a strike that hurt its target, or 0 when nothing can follow it.
+  get chained(){
+    const a=this.attack
+    return a?.melee&&a.hit.connected&&a.age>=a.travel?a.age-a.travel+1:0
+  }
   tick(config){
     for(const kind of ['fire','melee'])if(this.cooldown[kind])this.cooldown[kind]--
     if(this.reload&&!--this.reload)this.ammo=config.weapons[this.id].magazine
   }
   start(kind,u,target,config){
     const t=u.thermal,melee=kind==='melee'
-    if(this.attack||this.cooldown[kind]||!target?.hp||(!melee&&!this.ammo))return false
+    const since=this.chained,{chainMin,chainMax,syncLungeMax}=config.ticks
+    const stage=melee&&since>=chainMin&&since<=chainMax&&this.attack.stage<config.strikes.length?this.attack.stage+1:1
+    if(stage===1&&(this.attack||this.cooldown[kind])||!target?.hp||(!melee&&!this.ammo))return false
     if(!t.free&&t.state!=='BoostDash'&&t.state!=='AerialAscent')return false
-    const w=config.weapons[melee?blade:this.id],red=config.balance.redline_system
+    const w=melee?config.strikes[stage-1]:config.weapons[this.id],red=config.balance.redline_system
     const hit={w,damage:w.damage*(t.isRedline?(melee?red.melee_damage_mult:red.ranged_damage_mult):1),
       stagger:w.stagger*(t.isRedline?red.stagger_mult:1)}
     this.cooldown[kind]=w.ticks.cooldown
+    u.rise=0
+    this.attack=null
     t.addHeat(w.heat_per_use,'action')
     if(t.isOverheated)return true
     const aim=diff(target.mover,u.mover)
-    const sync=melee&&synced(w,length(aim))
-    this.attack={hit,melee,age:0,sent:0,dir:direction(aim),track:sync,
-      travel:sync?config.ticks.syncLungeMax:w.ticks.windup+w.ticks.active}
+    const track=melee&&synced(w,length(aim))
+    this.attack={hit,melee,stage,age:0,sent:0,dir:direction(aim),track,
+      travel:track&&stage===1?syncLungeMax:w.ticks.windup+w.ticks.active}
     if(melee)t.rest()
     else if(!--this.ammo)this.reload=w.ticks.reload
     return true
@@ -52,6 +60,9 @@ export class Weapons {
         if(age>=windup&&separation(old,end,target.previous,target.mover)<=r+w.projectile_radius_m){
           target.hits.push(a.hit)
           a.travel=a.age
+          // A long lunge outlasts its cooldown. Without this, a fresh strike
+          // would reach a target that is still held by the last one.
+          this.cooldown.melee=Math.max(this.cooldown.melee,core.config.ticks.hitstun)
         }
         Object.assign(old,end,{yaw:Math.atan2(a.dir.x,a.dir.z)})
         if(end.y>0&&u.thermal.free){u.thermal.airborne=true;u.thermal.rest()}

@@ -9,11 +9,15 @@ export function practiceCommand(core,i){
   const norm=Math.hypot(v.x,v.z)||1
   const move={x:(forward*v.x-side*v.z)/norm,z:(forward*v.z+side*v.x)/norm}
   const phase=(core.time+i*17)%90
-  if(u.stun||u.thermal.isOverheated)return move
+  if(u.stun||u.down||u.thermal.isOverheated)return move
+  if(u.weapon.chained&&!enemy.guarded){
+    move.pressed=['melee']
+    return move
+  }
   if(r>115&&u.thermal.heat<55){
     move.boost=true
     if(u.thermal.free)move.pressed=['boost']
-  }else if(!enemy.shield&&phase%45===0){
+  }else if(!enemy.guarded&&phase%45===0){
     move.pressed=[r<24?'melee':'fire']
   }else if(phase===23&&u.thermal.heat<60&&core.shots.some(b=>b.target===i&&length(diff(b.p,u.mover))<32)){
     move.pressed=['step']

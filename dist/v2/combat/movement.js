@@ -36,7 +36,7 @@ export class Mover {
       this.step++
       dx=this.dir.x*move;dz=this.dir.z*move
     }else if(phase==='OverheatShutdown')go(walk*balance.thermal_system.overheat.ground_speed_mult)
-    else if(phase!=='LandingVent'&&phase!=='ShieldGuard')go(walk)
+    else if(phase!=='Down'&&phase!=='LandingVent'&&phase!=='ShieldGuard')go(walk)
 
     const {width,depth}=balance.metadata.arena_size_m,radius=ext.physics.unit_radius_m
     this.x=clamp(this.x+dx,width/2-radius)
@@ -54,7 +54,8 @@ export class Mover {
     if(this.y>=physics.max_altitude_m){this.y=physics.max_altitude_m;this.vy=Math.min(0,this.vy)}
     if(this.y<=0&&this.vy<=0){
       this.y=this.vy=0
-      thermal.triggerLanding()
+      if(phase==='Down')thermal.touchDown()
+      else thermal.triggerLanding()
     }
   }
 }

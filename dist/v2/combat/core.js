@@ -23,6 +23,7 @@ class Fighter {
   constructor(config,frame,weapon,z){
     this.hp=this.maxHp=config.frames[frame].max_hp??Math.floor(config.frames.medium_standard.max_hp*config.ext.supply.stripped_hp_ratio)
     this.stagger=this.delay=this.stun=this.flash=0
+    this.chain=this.down=this.rise=0
     this.weapon=new Weapons(config,weapon)
     this.hits=[]
     this.shield=0
@@ -32,6 +33,7 @@ class Fighter {
     this.buffer=new InputBuffer()
     this.cuttingHoming=false
   }
+  get guarded(){return !!(this.shield||this.down||this.rise)}
   move(command,target,config){
     const {thermal,mover,buffer,weapon}=this
     thermal.config=config
@@ -39,8 +41,9 @@ class Fighter {
     decay(this,config)
     if(!this.hp)return
     weapon.tick(config)
-    const locked=this.stun>0
-    if(locked)this.stun--
+    const locked=this.stun>0||this.down>0
+    if(this.stun)this.stun--
+    if(!locked)this.chain=0
     const stick=locked?null:readStick(command)
     for(const kind of command.pressed||[])
       if(['boost','step','fire','melee'].includes(kind))buffer.press(kind,config.ticks.inputBuffer)
@@ -54,7 +57,11 @@ class Fighter {
       const cancel=!!weapon.attack&&(kind==='step'||!!stick)
       if(weapon.attack?.melee&&(!cancel||thermal.airborne&&mover.y<=0))return false
       const ok=kind==='step'?thermal.startStep(cancel):stick?thermal.startDash(cancel):thermal.startAscent()
-      if(ok&&cancel)weapon.attack=null
+      if(ok&&cancel){
+        // Stepping out of a strike that landed allows a new chain at once.
+        if(kind==='step'&&weapon.chained)weapon.cooldown.melee=0
+        weapon.attack=null
+      }
       return ok
     })
     if(started==='boost'||started==='step')mover.aim(started,stick,config)
@@ -63,13 +70,13 @@ class Fighter {
     const before=thermal.state
     this.cuttingHoming=thermal.homingCutTicks>0
     thermal.tick()
-    mover.advance(weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config)
+    mover.advance(this.down?'Down':weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config)
   }
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal
     const {hp,maxHp,stagger,stun,flash,weapon}=this,a=weapon.attack
-    return {shield:this.shield,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
-      melee:!!a?.melee,attack:a&&{melee:a.melee,age:a.age,travel:a.travel,windup:a.hit.w.ticks.windup},target:this.target,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
+    return {shield:this.shield,down:this.down,rise:this.rise,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
+      melee:!!a?.melee,attack:a&&{melee:a.melee,stage:a.stage,recovery:a.hit.w.ticks.recovery,age:a.age,travel:a.travel,windup:a.hit.w.ticks.windup},target:this.target,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
       redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}
   }
 }
@@ -123,7 +130,7 @@ export class CombatCore {
   retarget(){
     for(const u of this.units){
       if(u.weapon.attack)continue
-      const score=v=>length(diff(u.mover,v.mover))+(v.shield?400:0)
+      const score=v=>length(diff(u.mover,v.mover))+(v.guarded?400:0)
       const other=u.target^2
       if(score(this.units[other])+6<score(this.units[u.target]))u.target=other
     }
@@ -149,6 +156,10 @@ export class CombatCore {
     })
     for(const u of this.units){
       if(u.shield)u.shield--
+      else if(u.down){
+        // Lying still is counted from the tick that meets the ground.
+        if(!u.thermal.airborne&&!--u.down)u.rise=config.ticks.rise
+      }else if(u.rise)u.rise--
       else damage(u,u.hits,config)
       u.hits.length=0
     }

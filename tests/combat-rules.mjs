@@ -50,7 +50,7 @@ test('landing recovery never overlaps a lunge',()=>{
 test('a lunge from the air still reaches a target on the ground',()=>{
   const c=duel('standard_rifle',25);c.mover.y=6
   Object.assign(c.thermal,{airborne:true,state:'Airborne'})
-  c.tick(melee);run(c,60);assert.equal(c.enemy.hp,540)
+  c.tick(melee);run(c,60);assert.equal(c.enemy.hp,570)
 })
 
 test('a step or dash cancels an attack for six extra heat',()=>{

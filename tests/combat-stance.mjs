@@ -14,9 +14,10 @@ const config=createConfig(read('ironframe_combat_balance.json'),read('ironframe_
 const {rig}=createBaseRobotRig()
 const still={hp:1,x:0,y:0,z:0,yaw:0,warp:0,stun:0,state:'WalkIdle',attack:null,melee:false}
 const swing=age=>({melee:true,attack:{melee:true,age,travel:21,windup:6}})
+const follow=(stage,age)=>({melee:true,attack:{melee:true,stage,age,travel:7,windup:6,recovery:18}})
 const states=[{state:'BoostDash',vz:28},{state:'ChaffStep',vx:28},{state:'AerialAscent',y:4},{state:'Airborne',y:4},
   {state:'ShieldGuard',guarding:true},{state:'LandingVent'},{state:'OverheatShutdown',vz:7},{stun:30},{vz:12},
-  {attack:{melee:false,age:4,travel:6,windup:3}},swing(10),swing(22),{}]
+  {attack:{melee:false,age:4,travel:6,windup:3}},swing(10),swing(22),follow(2,4),follow(2,9),follow(3,5),follow(3,20),{down:30},{down:30,y:4},{rise:20},{}]
 
 // 팔다리는 관절에서만 돌아야 한다. 이어진 두 파츠가 같은 관절점을 가리키는지 본다.
 const joints=['R','L'].flatMap(s=>[['root','thigh'+s,'thigh'+s],['thigh'+s,'shin'+s,'shin'+s],['shin'+s,'foot'+s,'foot'+s],
@@ -56,6 +57,26 @@ test('the fist reaches full extension on the tick that lands the hit',()=>{
   assert.ok(strikeTime({age:20,travel:56,windup:6},2)>.43)
   assert.equal(strikeTime({age:21,travel:21,windup:6},2),.4375)
   assert.ok(strikeTime({age:39,travel:21,windup:6},2)<1)
+})
+test('the second strike reaches with the left fist and the third with the foot, both on the hit',()=>{
+  const at=(stage,age,id)=>{
+    const stance=new Stance(rig)
+    for(let i=0;i<30;i++)stance.update({...still,...follow(stage,0)},0,2,1/60)
+    for(let i=1;i<=age;i++)stance.update({...still,...follow(stage,i)},0,2,1/60)
+    const {matrices:m}=pose(rig,stance.mode,stance.t)
+    return new Vector3(...rig.pins[id]).applyMatrix4(decorate(rig,m,stance)[id]).z
+  }
+  for(const [stage,id] of [[2,'handL'],[3,'footR']]){
+    const hit=at(stage,7,id)
+    assert.ok(hit>at(stage,1,id)+rig.height*.15,id+' must travel forward')
+    for(const age of [2,4,12,18,24])assert.ok(at(stage,age,id)<=hit+rig.height*.01,id+' is furthest on the hit')
+  }
+})
+test('a downed robot lies back, keeps its facing and gets up again',()=>{
+  const stance=new Stance(rig),go=(extra,n,aim=0)=>{for(let i=0;i<n;i++)stance.update({...still,...extra},aim,10,1/60)}
+  go({},5);go({down:40},30,2)
+  assert.ok(stance.fall>.99);assert.ok(Math.abs(stance.yaw)<1e-6)
+  go({rise:10},40,2);assert.ok(stance.fall<.01)
 })
 test('a pause freezes the pose and a respawn starts a fresh one',()=>{
   const stance=new Stance(rig)

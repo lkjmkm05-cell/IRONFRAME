@@ -3,6 +3,7 @@
 // the project stops inside redline_system, so the rules from there on are
 // derived from the v0.1.0-prototype data and are equally strict.
 export const TICK_RATE=60
+export const blade='pile_bunker_blade'
 export const files={balance:'ironframe_combat_balance.json',ext:'ironframe_runtime_ext.json'}
 
 export class ConfigError extends Error {
@@ -68,7 +69,9 @@ const extRule=object({
   timing:object({input_buffer_sec:zeroUp,stagger_duration_sec:positive,respawn_invuln_sec:zeroUp}),
   boost_dash:object({min_active_sec:zeroUp}),
   chaff_step:object({distance_m:positive}),
-  melee:object({sync_lunge_max_sec:zeroUp}),
+  melee:object({sync_lunge_max_sec:zeroUp,chain_min_sec:zeroUp,chain_max_sec:positive,hitstun_sec:positive,
+    followups:list(object({damage:zeroUp,stagger:zeroUp,windup_sec:zeroUp,active_sec:positive,recovery_sec:zeroUp,knockdown:flag}))}),
+  down:object({max_chain_hits:count,duration_sec:positive,rise_protect_sec:zeroUp,fall_speed_mps:zeroUp}),
   stagger:object({threshold:positive,decay_delay_sec:zeroUp,decay_per_sec:zeroUp}),
   supply:object({team_supply_pool:positive,stripped_hp_ratio:number({above:0,max:1})}),
   frames:list(object({id:text,max_hp:count,supply_weight:positive})),
@@ -120,6 +123,12 @@ function consistency(b,e){
       inExt.push(w.id+'.guard_heat_per_use: 원본 범위 '+guard.hit_heat_min+'~'+guard.hit_heat_max+'을 벗어났습니다')
     if((w.magazine===null)!==(w.reload_sec===null))inExt.push(w.id+'.reload_sec: 탄창과 함께 지정해야 합니다')
   }
+  const {followups,chain_min_sec,chain_max_sec,hitstun_sec}=e.melee,first=e.weapons.find(w=>w.id===blade)
+  if(chain_min_sec>chain_max_sec)inExt.push('melee.chain_min_sec: 이어 치기 최대 시간보다 깁니다')
+  followups.forEach((next,i)=>{
+    if(chain_max_sec+next.windup_sec>=hitstun_sec)inExt.push('melee.hitstun_sec: '+(i+2)+'타가 닿기 전에 히트 경직이 풀립니다')
+    if((followups[i-1]??first)?.recovery_sec<chain_max_sec)inExt.push('melee.chain_max_sec: '+(i+1)+'타의 회수 시간보다 깁니다')
+  })
   return {inBalance,inExt}
 }
 
@@ -160,12 +169,16 @@ export function createConfig(balanceText,extText){
     weapons[w.id]={...w,...extra,ticks:{windup:tick(extra.windup_sec),active:tick(extra.active_sec),recovery:tick(extra.recovery_sec),
       cooldown:tick(extra.cooldown_sec),reload:extra.reload_sec===null?null:tick(extra.reload_sec)}}
   }
-  return freeze({balance,ext,frames,weapons,ticks:{
+  // The first strike is the weapon itself. Follow-ups replace only its own numbers.
+  const strikes=[weapons[blade],...ext.melee.followups.map(f=>({...weapons[blade],...f,ticks:{...weapons[blade].ticks,
+    windup:tick(f.windup_sec),active:tick(f.active_sec),recovery:tick(f.recovery_sec)}}))]
+  return freeze({balance,ext,frames,weapons,strikes,ticks:{
     dashStartup:tick(heat.boost_dash.startup_sec),dashMinActive:tick(ext.boost_dash.min_active_sec),guardDeploy:tick(heat.shield_guard.deploy_sec),
     inputBuffer:tick(ext.timing.input_buffer_sec),homingCut:tick(heat.chaff_step.homing_cut_window_sec),
     chaffStep:tick(heat.chaff_step.duration_sec),groundCoolDelay:tick(heat.cooling.ground_passive_cool_delay_sec),
     stagger:tick(ext.timing.stagger_duration_sec),staggerDecayDelay:tick(ext.stagger.decay_delay_sec),
     overheat:tick(heat.overheat.shutdown_recovery_sec),respawnInvuln:tick(ext.timing.respawn_invuln_sec),
-    syncLungeMax:tick(ext.melee.sync_lunge_max_sec),
+    syncLungeMax:tick(ext.melee.sync_lunge_max_sec),chainMin:tick(ext.melee.chain_min_sec),chainMax:tick(ext.melee.chain_max_sec),
+    hitstun:tick(ext.melee.hitstun_sec),down:tick(ext.down.duration_sec),rise:tick(ext.down.rise_protect_sec),
   }})
 }

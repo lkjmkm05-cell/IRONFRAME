@@ -91,6 +91,11 @@ export class ThermalUnit {
     // Subtracting a share each tick keeps heat from hits taken meanwhile.
     this.drain=this.heat/this.stateTicks
   }
+  // A knocked down unit meets the ground without venting.
+  touchDown(){
+    this.airborne=false
+    if(!this.isOverheated)this.rest()
+  }
   // guardHeat is the raw heat of this hit when it lands on a raised shield.
   receiveHit(guardHeat=0){
     if(this.isGuarding)this.addHeat(guardHeat,'guard')

@@ -135,6 +135,6 @@ test('the robot body accepts the combat pose without a weapon',()=>{
 })
 test('every element the duel screen looks up exists in its page',()=>{
   const page=fs.readFileSync(new URL('../dist/v2/duel/index.html',import.meta.url),'utf8')
-  const code=fs.readFileSync(new URL('../dist/v2/duel/app.js',import.meta.url),'utf8')
+  const code=['app','hud'].map(f=>fs.readFileSync(new URL('../dist/v2/duel/'+f+'.js',import.meta.url),'utf8')).join('\n')
   for(const [,id] of code.matchAll(/\$\('([\w-]+)'\)/g))assert.ok(page.includes('id="'+id+'"'),id)
 })

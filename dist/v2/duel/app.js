@@ -3,7 +3,8 @@ import {bindInput} from './input.js'
 import {FixedClock,interpolate} from './clock.js'
 import {ConfigStore,readData,watchData} from './config-store.js'
 import {createView} from './view.js'
-import {Sight,sights} from './sight.js'
+import {Sight} from './sight.js'
+import {Hud,weapons} from './hud.js'
 import {Buzz,Shake,loadSettings,react,saveSettings} from './feel.js'
 import {Sound,place} from './sound.js'
 import {arm,baseRobot} from './puppet.js'
@@ -58,10 +59,9 @@ function bindFeel(){
 }
 bindFeel()
 
-const states={WalkIdle:'지상',Airborne:'낙하',BoostDash:'대시',AerialAscent:'상승',ChaffStep:'채프 스텝',ShieldGuard:'가드',LandingVent:'착지 방열',OverheatShutdown:'오버히트'}
 const input=bindInput({pad:$('pad'),thumb:$('thumb'),buttons:[...document.querySelectorAll('[data-control]')],
   active:()=>running&&!finished,pause:()=>running?pause():resume()})
-const names={standard_rifle:'라이플',auto_shotgun:'샷건',railgun:'레일건',micro_missile_pod:'미사일'}
+const names=weapons,hud=new Hud()
 let mode='idle',finished=false,sight
 const look=()=>sight.tick(current,core.config.weapons[core.player.weapon.id],core.config.strikes[0])
 function training(){
@@ -146,7 +146,7 @@ function spawn(){
   $('report').hidden=true
   $('hud').classList.toggle('match',!!teamSize)
   $('format').textContent=teamSize?teamSize+' 대 '+teamSize:''
-  for(const id of ['ours','theirs'])$(id).hidden=!teamSize
+  $('versus').hidden=!teamSize
   const styles=teamSize?[undefined,temper('opponent-style'),temper('partner-style'),temper('rival-style')]:[]
   core=new CombatCore(store.current,{teamSize,styles,level:$('level').value,arena:teamSize&&$('arena').value||null,seed:Math.floor(Math.random()*2**31),frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
@@ -252,37 +252,24 @@ options.onclose=()=>{
   resume()
 }
 $('retry').onclick=spawn
-function combatHud({unit,enemy,range,supply,hidden}){
-  const label=(u,name)=>name+(u.frame==='stripped_emergency'?' · 응급':'')
-  $('pilot-name').textContent=label(unit,'내 기체')
-  $('squad').textContent=lives?marks(unit.sortie,lives):''
-  $('target-name').textContent=label(enemy,supply?'상대 '+(enemy.slot===1?'01':'02')+' '+core.bots[enemy.slot].style.name:'훈련 표적')
-  if(supply){
-    for(const [i,id] of ['ours','theirs'].entries()){
-      const value=supply[i]
-      $(id).firstElementChild.textContent='보급 '+value+'%'
-      $(id).style.setProperty('--left',value/core.supply.pool*100+'%')
-    }
+// 사진은 로봇마다 한 번만 주소를 만든다.
+const faces=new Map()
+function face(id){
+  if(!faces.has(id)){
+    const thumb=cards.find(c=>String(c.id)===id)?.thumb
+    faces.set(id,thumb?URL.createObjectURL(thumb):'')
   }
-  const status=u=>!u.hp?'격파':u.down?'쓰러짐':u.stun?'경직 '+u.stun:u.melee?'근접 '+u.attack.stage+'타':states[u.state]+(u.stateTicks?' '+u.stateTicks:'')
-  for(const [u,label,bar,action] of [[unit,'own','life','state'],[enemy,'foe','foelife','condition']]){
-    $(label).textContent='HP '+Math.ceil(u.hp)+' / '+u.maxHp
-    $(bar).value=u.hp/u.maxHp
-    $(action).textContent=u.shield?'재출격 보호 '+(u.shield/60).toFixed(1)+'초':u.rise?'기상 보호 '+(u.rise/60).toFixed(1)+'초':status(u)+' · 충격 '+Math.floor(u.stagger)
-  }
-  // 가려진 상대까지의 거리는 알려 주지 않는다.
-  $('range').textContent=sight.state==='veil'||hidden?'— m':range.toFixed(1)+' m'
-  $('lock').textContent=enemy.hp?sights[sight.state].label:''
-  melee.classList.toggle('near',sight.near)
-  $('ammo').textContent=names[core.player.weapon.id]+'  '+unit.ammo+' / '+core.config.weapons[core.player.weapon.id].magazine
-  $('reload').textContent=unit.reload?'장전 '+(unit.reload/60).toFixed(1)+'초':unit.cooldown?'대기':'준비'
+  return faces.get(id)
 }
-function showUnit({x,y,z,state,heat,redline}){
-  if(options.open)$('position').textContent=[x,y,z].map(v=>(Math.round(v*10)/10+0).toFixed(1)).join(', ')+' m'
-  const share=heat/core.config.balance.thermal_system.max_heat
-  $('heat-value').textContent=(share*100).toFixed(1)+'%'
-  $('heat-fill').style.transform='scaleX('+share+')'
-  $('heat').className=state==='OverheatShutdown'?'overheat':redline?'redline':''
+function battleHud(state){
+  const {unit,enemy,supply}=state
+  hud.update(state,core,sight,{squad:lives?marks(unit.sortie,lives):'',
+    enemyName:supply?'상대 '+(enemy.slot===1?'01':'02')+' '+core.bots[enemy.slot].style.name:'훈련 표적'})
+  hud.portrait(face(line()[lives?unit.sortie:0].robot))
+  hud.scan(state,core)
+  if(!options.open)return
+  $('tick').textContent=current.tick
+  $('position').textContent=[unit.x,unit.y,unit.z].map(v=>(Math.round(v*10)/10+0).toFixed(1)).join(', ')+' m'
 }
 const arrows=Array.from({length:4},()=>{
   const arrow=document.createElement('i')
@@ -290,16 +277,6 @@ const arrows=Array.from({length:4},()=>{
   $('threats').append(arrow)
   return arrow
 })
-const melee=document.querySelector('[data-control=melee]')
-// 고리 위의 글자. 모양과 함께 상태를 알린다.
-function caption(at){
-  const tag=$('sight')
-  tag.hidden=!at
-  if(!at)return
-  tag.textContent=sights[sight.state].label
-  tag.className=sight.state
-  tag.style.transform='translate('+at.x.toFixed(1)+'px,'+at.y.toFixed(1)+'px) translate(-50%,-100%)'
-}
 function threats(marks){
   arrows.forEach((arrow,i)=>{
     const mark=marks[i]
@@ -350,11 +327,9 @@ function frame(now){
   impacts(state)
   const {marks,label}=view.render(state,core.config,elapsed,running,sight.state,shake.move(running?Math.min(.1,elapsed/1000):0),core.arena)
   threats(marks)
-  caption(label)
   last=now
-  if(options.open)$('tick').textContent=current.tick
-  showUnit(state.unit)
-  combatHud(state)
+  battleHud(state)
+  hud.place(label,sight)
   requestAnimationFrame(frame)
 }
 watchData(reload)

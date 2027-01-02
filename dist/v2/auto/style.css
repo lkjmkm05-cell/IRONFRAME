@@ -54,6 +54,14 @@ button:focus-visible,.button:focus-within,summary:focus-visible,a:focus-visible{
 #faceSlot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #faceSlot span{position:absolute;left:0;right:0;bottom:0;padding:5px 8px;background:#0b1620d9;color:#e3edf3;font-size:12px;font-weight:600}
 #note:empty{display:none}
+#arms{display:flex;flex-direction:column;height:calc(100dvh - 52px - 104px);min-height:300px}
+#arms h1{margin:0}
+#arms p{margin:4px 0 8px}
+#armView{flex:1;min-height:0;width:100%;border:1px solid var(--line);border-radius:10px;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#arms #armHint{color:#ffd58a;min-height:1.55em}
+#armTools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#armTools button{padding-inline:4px;white-space:nowrap}
+#armTools [aria-pressed=true]{border-color:var(--mint);background:#1d4a43;color:#fff}
 #note,#reason{color:#ffd58a}
 #slots,.masks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;margin:14px 0}
 #slots button{position:relative;padding:0;aspect-ratio:3/4;overflow:hidden;border-style:dashed;background:var(--panel)}

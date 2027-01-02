@@ -9,6 +9,7 @@ import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
 import {rebuildHead} from '../back/run.js'
 import {receive} from './frame.js'
 import {hangar,settle} from './hangar.js'
+import {askArms} from './arms.js'
 
 // 워커와 안쪽 화면의 주소에 붙은 v=2는 격리 헤더가 없던 때 저장된 응답을 피하기 위한 것이다.
 // 옛 응답은 격리된 페이지에서 차단된다. 그 헤더를 바꾸면 이 번호도 올린다.
@@ -21,6 +22,7 @@ let photos=Array(9).fill(null),urls=Array(9).fill(''),target=-1
 let face=null,faceUrl=''
 // 머리를 뒤쪽에서 가까이 찍은 사진 네 장. 모두 있을 때만 쓴다.
 let rear=Array(4).fill(null),rearUrls=[],rearAt=-1,rearRun=null
+let asking=null // 팔 선을 묻는 화면
 let worker,result,progress=0,battleData,rigged
 const frames={},checks=inspections(),equipment=loadout()
 const garage=hangar()
@@ -220,10 +222,12 @@ $('rearClear').onclick=()=>{setRear(Array(4).fill(null));setPhotos(photos)}
 setRear(rear)
 
 function restorePanel(name){
-  for(const id of ['running','failed','done'])$(id).hidden=id!==name
+  for(const id of ['running','arms','failed','done'])$(id).hidden=id!==name
   step('restore')
 }
 function stop(){
+  asking?.stop()
+  asking=null
   worker?.terminate()
   worker=null
   rearRun?.stop()
@@ -274,6 +278,18 @@ function start(){
       progress=overall(progress,data.stage,data.fraction)
       $('progress').value=progress
       text('stage',(labels[data.stage]||data.stage)+' · '+Math.round(progress*100)+'%')
+      return
+    }
+    if(data.arms){
+      restorePanel('arms')
+      asking=askArms(data.arms)
+      asking.done.then(lines=>{
+        if(worker!==run||!lines)return
+        asking=null
+        text('stage','팔 모양 다듬는 중 · '+Math.round(progress*100)+'%')
+        restorePanel('running')
+        run.postMessage({lines})
+      })
       return
     }
     if(data.error)return fail(data.error,data.images,data.issues,data.numbers)

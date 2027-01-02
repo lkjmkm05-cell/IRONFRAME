@@ -85,8 +85,13 @@ function turn(rows,metric,margin=1){
 function center(b,y){return [b.x,y,b.z]}
 // head는 사진에서 잰 머리의 자리(head/mould.js)다. 목이 높게 잡혀도 턱까지 머리로 나눈다.
 // arms는 사진에서 잰 양팔의 자리(limb/arms.js)다. 윤곽으로 팔을 나누지 못했거나 손끝이 다를 때만 쓴다.
-export function fit(packed,head,arms){
+// known은 팔을 깎기 전 형상에서 이미 정한 관절(limb/outline.js)이다. 깎은 형상에서 다시 찾지 않고 면만 나눈다.
+export function fit(packed,head,arms,known){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
+  if(known){
+    const rig=structuredClone(known)
+    return {rig,labels:classify(packed,rig)}
+  }
   let plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
   const {rear,skirt,round}=plan.rig.anatomy

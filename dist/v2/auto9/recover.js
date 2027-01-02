@@ -11,6 +11,8 @@ import {diagnostics} from './check.js'
 import {carve} from '../reconstruction/visual-hull.js'
 import {mouldHead,bodyFrame} from '../head/mould.js'
 import {measureArms,uncover} from '../limb/arms.js'
+import {propose,trim} from '../limb/outline.js'
+import {fit} from '../artic/fit.js'
 import {surfaceNets} from '../reconstruction/surface-nets.js'
 import {simplify} from '../reconstruction/simplify.js'
 import {sharpen} from '../reconstruction/sharpen.js'
@@ -41,7 +43,9 @@ function touches(field,size){
   return false
 }
 // 실제 프라모델의 날개나 등 장비는 윤곽을 교차하면 작은 틈으로 떨어질 수 있다. keepParts는 큰 조각을 버리지 않는다.
-export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut,matched,head='auto'}={}){
+export const reconstruct=(input,options)=>finish(shape(input,options))
+// 사진의 윤곽을 교차해 칸마다 안팎을 정한다. 표면은 finish가 만든다.
+export function shape(input,{size=224,progress,keepParts=false,issue,recut,matched,head='auto'}={}){
   matched??=align(input,issue?issue.slot-1:-1,progress)
   // 간이 분리만 윗면과 둘레를 다르게 처리한다. 교정 후 원래 확률로 다시 검사한다.
   if(matched.message&&recut){
@@ -73,14 +77,58 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   const mould=mouldHead(field,{size,extent},projected,head)
   const body=bodyFrame(field,{size,extent}),limbs=body&&measureArms(projected,body)
   if(limbs)uncover(field,{size,extent},projected,limbs,body)
+  return {field,size,extent,step,carving,keepParts,projected,mould,limbs,views,alignment,order,message,lost,issue,progress}
+}
+function surface({field,size,extent,step,carving,keepParts}){
   const raw=surfaceNets(field,{size,extent})
   if(!raw.indices.length)throw Error('윤곽이 일치하는 입체 영역이 없습니다. 배경과 촬영 순서를 확인하세요.')
-  progress?.('메시',.5)
   const clean=checkSurface(raw,step,carving,keepParts)
   // Edge collapses may leave a speck attached by only one vertex.
   const final=checkSurface(simplify(sharpen(clean.mesh,step),49500),step,carving,keepParts)
   const mesh=final.mesh,removedSpecks=clean.removed+final.removed,phantoms=clean.phantoms+final.phantoms
   if(!mesh.indices.length||mesh.indices.length>150000)throw Error('메시를 생성하지 못했습니다. 전경의 노이즈를 확인하세요.')
+  return {mesh,removedSpecks,phantoms}
+}
+// 옆 사진에서 찾은 팔의 선을 사람에게 보여 주고, 확인한 선 밖의 살을 깎는다.
+// 팔을 나누지 못하는 기체에는 묻지 않는다. 답이 없으면 윤곽대로 둔다.
+export async function confirmArms(state,confirm){
+  const {field,size,extent,projected,mould,limbs,progress}=state
+  let packed,plan,lines
+  try{
+    progress?.('메시',.3)
+    state.made=surface(state)
+    const {positions,indices}=state.made.mesh
+    packed=new Float32Array(indices.length*8)
+    for(let i=0;i<indices.length;i++)for(let k=0;k<3;k++)packed[3*i+k]=positions[3*indices[i]+k]
+    plan=fit(packed,mould??undefined,limbs?.arms)
+    lines=propose(packed,plan,projected)
+  }catch(error){console.warn('팔의 선을 찾지 못했습니다.',error);return}
+  if(!lines.length)return
+  const answer=await confirm(lines)
+  if(!answer?.length)return
+  const before=field.slice()
+  const rig=trim(field,{size,extent},packed,plan,projected,answer)
+  if(!rig)return
+  state.made=null
+  // 깎은 뒤에 비는 파츠가 생기면 깎기 전으로 되돌린다.
+  try{
+    state.made=surface(state)
+    const {positions,indices}=state.made.mesh,next=new Float32Array(indices.length*8)
+    for(let i=0;i<indices.length;i++)for(let k=0;k<3;k++)next[3*i+k]=positions[3*indices[i]+k]
+    const left=new Set(fit(next,undefined,undefined,rig).labels)
+    if([...new Set(plan.labels)].some(k=>!left.has(k)))throw Error('사라진 파츠가 있습니다.')
+  }catch(error){
+    console.warn('팔을 깎은 모양에서 관절을 찾지 못했습니다.',error)
+    state.field=before;state.made=null
+    return
+  }
+  state.rig=rig
+}
+export function finish(state){
+  const {step,projected,mould,limbs,views,alignment,order,message,lost,progress}=state
+  let {issue}=state
+  progress?.('메시',.5)
+  const {mesh,removedSpecks,phantoms}=state.made??surface(state)
   progress?.('색상 투영',.75)
   const {geometry,texture,unknown}=paint(mesh,projected,step,true)
   const reports=diagnostics(geometry,projected)
@@ -115,7 +163,7 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   const guess=views.find(v=>v?.guessed)
   if(guess)warnings.push('사진에 렌즈 정보가 없거나 맞지 않아 윤곽으로 화각을 추정했습니다. 35 mm 환산 '+Math.round(guess.mm)+' mm입니다.')
   if(unknown>.05)warnings.push('색상을 확인할 수 없는 표면이 5%를 넘습니다.')
-  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue,head:mould,arms:limbs?.arms},reports}
+  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue,head:mould,arms:limbs?.arms,rig:state.rig},reports}
 }
 
 export async function prepareNine(files,{ort,weights,progress,detailed=false,skip}={}){
@@ -199,7 +247,7 @@ async function compact(){
   return {ort,weights:new Uint8Array(await response.arrayBuffer())}
 }
 
-export async function restoreNine(files,{progress,skip,head}={}){
+export async function restoreNine(files,{progress,skip,head,confirm}={}){
   const {views,fallback,reduced,engine,cutting,issue,recut,ask,close}=await prepareNine(files,{progress,detailed:true,skip})
   let result,recovered=[],seconds
   // Keep the masks with the error so the host can show which photo to retake.
@@ -219,7 +267,9 @@ export async function restoreNine(files,{progress,skip,head}={}){
       finally{await close()}
       seconds=Math.round((performance.now()-start)/1000)
     }
-    result=reconstruct(views,{progress,issue,recut,matched,keepParts:true,head})
+    const state=shape(views,{progress,issue,recut,matched,keepParts:true,head})
+    if(confirm)await confirmArms(state,confirm)
+    result=finish(state)
   }catch(error){
     if(reduced)error.message=reduced+' '+error.message
     error.views=views.filter(Boolean)

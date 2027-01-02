@@ -3,6 +3,7 @@ import {bindInput} from './input.js'
 import {FixedClock,interpolate} from './clock.js'
 import {ConfigStore,readData,watchData} from './config-store.js'
 import {createView} from './view.js'
+import {Sight,sights} from './sight.js'
 import {arm,baseRobot} from './puppet.js'
 import {unit} from '../play/unit.js'
 import {pose} from '../artic/motion.js'
@@ -19,7 +20,8 @@ const states={WalkIdle:'지상',Airborne:'낙하',BoostDash:'대시',AerialAscen
 const input=bindInput({pad:$('pad'),thumb:$('thumb'),buttons:[...document.querySelectorAll('[data-control]')],
   active:()=>running&&!finished,pause:()=>running?pause():resume()})
 const names={standard_rifle:'라이플',auto_shotgun:'샷건',railgun:'레일건',micro_missile_pod:'미사일'}
-let mode='idle',finished=false
+let mode='idle',finished=false,sight
+const look=()=>sight.tick(current,core.config.weapons[core.player.weapon.id],core.config.strikes[0])
 function training(){
   if(mode==='walk')return {x:Math.cos(core.time*Math.PI/180)>=0?1:-1}
   if(mode==='guard')return {guard:true}
@@ -36,6 +38,7 @@ const clock=new FixedClock(()=>{
   const {x,z}=command
   core.tick({...command,x:x*c-z*s,z:x*s+z*c},training())
   current=core.snapshot()
+  look()
   if(current.unit.warp!==previous.unit.warp)input.clear()
   if(current.result||!current.unit.hp||!current.enemy.hp){
     finished=true
@@ -96,6 +99,8 @@ function spawn(){
   core=new CombatCore(store.current,{teamSize,frame:$('frame').value,weapon:$('weapon').value,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
   previous=current=core.snapshot()
+  sight=new Sight()
+  look()
   clock.reset()
   input.clear()
 }
@@ -177,7 +182,7 @@ options.onclose=()=>{
   resume()
 }
 $('retry').onclick=spawn
-function combatHud({unit,enemy,range,sync,supply}){
+function combatHud({unit,enemy,range,supply}){
   const label=(u,name)=>name+(u.frame==='stripped_emergency'?' · 응급':'')
   $('pilot-name').textContent=label(unit,'내 기체')
   $('target-name').textContent=label(enemy,supply?'상대 '+(enemy.slot===1?'01':'02'):'훈련 표적')
@@ -195,7 +200,8 @@ function combatHud({unit,enemy,range,sync,supply}){
     $(action).textContent=u.shield?'재출격 보호 '+(u.shield/60).toFixed(1)+'초':u.rise?'기상 보호 '+(u.rise/60).toFixed(1)+'초':status(u)+' · 충격 '+Math.floor(u.stagger)
   }
   $('range').textContent=range.toFixed(1)+' m'
-  $('lock').textContent=sync?'동기화':'비동기'
+  $('lock').textContent=enemy.hp?sights[sight.state].label:''
+  melee.classList.toggle('near',sight.near)
   $('ammo').textContent=names[core.player.weapon.id]+'  '+unit.ammo+' / '+core.config.weapons[core.player.weapon.id].magazine
   $('reload').textContent=unit.reload?'장전 '+(unit.reload/60).toFixed(1)+'초':unit.cooldown?'대기':'준비'
 }
@@ -212,6 +218,16 @@ const arrows=Array.from({length:4},()=>{
   $('threats').append(arrow)
   return arrow
 })
+const melee=document.querySelector('[data-control=melee]')
+// 고리 위의 글자. 모양과 함께 상태를 알린다.
+function caption(at){
+  const tag=$('sight')
+  tag.hidden=!at
+  if(!at)return
+  tag.textContent=sights[sight.state].label
+  tag.className=sight.state
+  tag.style.transform='translate('+at.x.toFixed(1)+'px,'+at.y.toFixed(1)+'px) translate(-50%,-100%)'
+}
 function threats(marks){
   arrows.forEach((arrow,i)=>{
     const mark=marks[i]
@@ -243,7 +259,9 @@ async function robots(){
 function frame(now){
   const alpha=running?clock.advance(now):1
   const state=interpolate(previous,current,alpha)
-  threats(view.render(state,core.config,last===undefined?16:now-last,running))
+  const {marks,label}=view.render(state,core.config,last===undefined?16:now-last,running,sight.state)
+  threats(marks)
+  caption(label)
   last=now
   if(options.open)$('tick').textContent=current.tick
   showUnit(state.unit)

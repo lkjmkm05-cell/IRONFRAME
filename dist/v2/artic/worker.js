@@ -28,7 +28,7 @@ onmessage=async ({data:{mesh,arrays,atlas,summary,photos,face,backs=[]}})=>{
         views.push({...scores[i],...image,front:(scores[i].slot??i+1)===1,photo:image.photo??await openPhoto(image.file,image)})
       for(const back of backs)views.push({...back,extra:true,photo:await openPhoto(back.file,back)})
       // 색을 입혀도 모양은 그대로라서 관절을 먼저 나눠 머리 면을 알려 준다.
-      fitted=fit(packed)
+      fitted=fit(packed,summary.head)
       const head=fitted.labels.map(l=>fitted.rig.keys[l]==='head'?1:0),own=fitted.labels.map(l=>trunk.has(fitted.rig.keys[l])?1:0)
       const after=bake(packed,views,{angles:true,head,own})
       metrics={seams:edgeStats(before,after),stats:after.stats}

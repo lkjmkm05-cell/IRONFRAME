@@ -82,12 +82,22 @@ function turn(rows,metric,margin=1){
     rows.indexOf(r)-margin,rows.indexOf(r)+margin+1).map(metric)))
 }
 function center(b,y){return [b.x,y,b.z]}
-export function fit(packed){
+// head는 사진에서 잰 머리의 자리(head/mould.js)다. 목이 높게 잡혀도 턱까지 머리로 나눈다.
+export function fit(packed,head){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
   const plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
   if(!plan.rig.anatomy.rear)try{return fitSections(packed)}catch{}
   const {rig}=plan
+  if(head){
+    // 깎고 남은 가슴 윗면이 머리에 얇게 딸려 가지 않도록 턱보다 조금 위에서 나눈다.
+    const pin=rig.pins.head,low=head.chin+.008*rig.height
+    if(low>pin[1]&&low<pin[1]+.08*rig.height)pin[1]=low
+    const drop=Math.min(.12*rig.height,Math.max(0,pin[1]-low))
+    pin[0]=head.x;pin[2]=mid(head.front,head.back)
+    rig.anatomy.face={drop,half:.62*head.width,tip:(head.kind==='long'?.25:.62)*head.width,front:head.front-pin[2]+.2*head.width,back:head.back-pin[2],
+      rear:head.kind==='round'?head.back-pin[2]-.15*head.width:undefined}
+  }
   let labels=classify(packed,rig)
   const whole=oneWing(packed,rig,labels)
   if(whole){rig.anatomy.whole=whole;labels=classify(packed,rig)}

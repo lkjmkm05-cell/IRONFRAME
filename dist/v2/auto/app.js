@@ -284,10 +284,12 @@ function start(){
     diagnosis=issue?[issue]:[]
     refresh()
     result={...rest,photos:originals(photos,images),face,rear:rear.every(Boolean)?rear.slice():null}
+    const used=rest.summary.head?.kind
+    text('headNote',used?'이번 로봇에는 '+(used==='long'?'긴':'둥근')+' 머리 틀을 썼습니다. 어색하면 바꿔서 다시 만드세요.':'이번 로봇은 틀 없이 사진 윤곽대로 만들었습니다.')
     showResult(images)
     prepareBattle(portrait(images[0]))
   }
-  try{run.postMessage({files,skip})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
+  try{run.postMessage({files,skip,head:$('headShape').value})}catch{fail('사진을 복원 작업에 전달하지 못했습니다.')}
 }
 // 복원이 끝나면 관절을 자동으로 정해 바로 격납고로 간다. 고칠 때만 관절 검토를 연다.
 function prepareBattle(thumb){

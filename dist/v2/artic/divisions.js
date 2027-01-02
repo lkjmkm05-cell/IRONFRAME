@@ -21,14 +21,27 @@ function leg(s,p){
   return above(p['shin'+s][1],'thigh'+s,above(p['foot'+s][1],'shin'+s,'foot'+s))
 }
 
+// 사진에서 머리의 자리를 잰 기체. 얼굴보다 앞에 있는 것은 가슴, 둥근 머리의 뒤에 있는 것은 등짐이다.
+// 목보다 아래로 내려온 얼굴은 얼굴 두께 안에서만 머리로 본다.
+// 머리 앞이 비어 있으면 여러 면에 걸친 단면의 뚜껑이 빈 곳을 가로지르므로 평면 하나씩 차례로 자른다.
+function face({face:f,headHalf},{head:[x0,y0,z0]},trunk){
+  // tip은 턱 끝의 폭이다. 뾰족한 턱은 비스듬한 평면으로 자른다.
+  const block=(half,back,tip=half)=>{
+    const wide=y=>f.drop?half-(half-tip)*(y0-y)/f.drop:half
+    const deep=split((x,y,z)=>f.front+z0-z,back===undefined?'head':split((x,y,z)=>z-z0-back,'head','chest'),'chest')
+    return split((x,y)=>x0+wide(y)-x,split((x,y)=>x-x0+wide(y),deep,'chest'),'chest')
+  }
+  return above(y0,block(headHalf,f.rear),f.drop?above(y0-f.drop,block(f.half,f.back,f.tip),trunk):trunk)
+}
+
 export function divisions(rig){
   const {pins:p,cuts,ground,height,anatomy:a}=rig
   if(!a)return sections(rig)
   const legs=split(x=>a.axis-x,leg('R',p),leg('L',p))
   const lower=above(cuts.R.legTop,'root',legs)
   lower.hang={axis:a.axis,foot:{R:p.footR[1],L:p.footL[1]}}
-  let tree=split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',
-    above(p.chest[1],'chest',lower))
+  const trunk=above(p.chest[1],'chest',lower)
+  let tree=a.face?face(a,p,trunk):split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',trunk)
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
     if(a.joinedArms&&!a.freed?.includes(s))continue
     const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}

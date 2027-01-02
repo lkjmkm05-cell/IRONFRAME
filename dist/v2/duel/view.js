@@ -2,6 +2,7 @@ import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
 import {disposeBody} from '../play/view.js'
 import {Puppet,botRobot} from './puppet.js'
+import {reticle,sights} from './sight.js'
 
 // One Three.js unit is one metre.
 function buildGround(scene,width,depth){
@@ -59,8 +60,16 @@ export function createView(canvas,actor){
   const puppets=[new Puppet(scene,actor,false)]
   const puppet=slot=>puppets[slot]??=new Puppet(scene,botRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
   const bolt=new T.SphereGeometry(1,8,6)
-  const aim=new T.Mesh(new T.RingGeometry(3.1,3.3,48),new T.MeshBasicMaterial({color:0xff955a,side:T.DoubleSide}))
+  const mark=reticle(),aim=mark.group
   scene.add(aim)
+  // 조준 글자를 놓을 화면 위치. 표적이 화면 밖이면 없다.
+  function label(sight){
+    if(!aim.visible)return null
+    eye.copy(aim.position).project(camera)
+    if(eye.z>1||Math.abs(eye.x)>.96||Math.abs(eye.y)>.96)return null
+    eye.set(0,(sights[sight].top??4.1)*aim.scale.y,0).applyQuaternion(camera.quaternion).add(aim.position).project(camera)
+    return {x:(eye.x+1)/2*w,y:(1-eye.y)/2*h}
+  }
   // 탄은 총구에서 나타나 6틱 안에 실제 탄도와 합쳐진다. 판정은 바뀌지 않는다.
   const flights=new Map(),merge=6
   function effects(shots,dt){
@@ -87,7 +96,7 @@ export function createView(canvas,actor){
     })
   }
   let ground,size='',w=0,h=0,ratio=0
-  function render(state,config,elapsed,running){
+  function render(state,config,elapsed,running,sight){
     const {width,depth}=config.balance.metadata.arena_size_m
     if(size!==width+'x'+depth){
       if(ground){
@@ -111,6 +120,7 @@ export function createView(canvas,actor){
       puppet(u.slot).update(u,Math.atan2(v.x-u.x,v.z-u.z),Math.hypot(v.x-u.x,v.y-u.y,v.z-u.z),dt)
     }
     aim.visible=e.hp>0
+    mark.show(sight,state.range)
     effects(state.shots,dt)
     const angle=Math.atan2(e.x-x,z-e.z),dx=Math.sin(angle),dz=-Math.cos(angle)
     const lift=Math.min(15,Math.max(-5,y-e.y)*.35+8)
@@ -118,11 +128,11 @@ export function createView(canvas,actor){
     camera.lookAt(x+dx*7,y+3+(e.y-y)*Math.min(.44,7/Math.max(1,state.range)),z+dz*7)
     aim.position.set(e.x,e.y+2.65,e.z)
     aim.quaternion.copy(camera.quaternion)
-    aim.scale.setScalar(Math.max(1,state.range/85))
+    aim.scale.setScalar(Math.max(1,state.range/60))
     camera.updateMatrixWorld()
     for(const u of all)puppet(u.slot).look(camera,dt)
     renderer.render(scene,camera)
-    return threats(state,camera,angle)
+    return {marks:threats(state,camera,angle),label:label(sight)}
   }
   function replace(next){disposeBody(puppets[0].use(next).body)}
   return {render,replace}

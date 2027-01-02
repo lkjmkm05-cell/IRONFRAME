@@ -1,5 +1,6 @@
 // Deterministic match state. One call to tick() is one sixtieth of a second,
 // so nothing here receives elapsed time.
+import {Boss} from './boss.js'
 import {Awakening} from './awaken.js'
 import {Supply} from './supply.js'
 import {Bot,practiceCommand} from './bot.js'
@@ -33,6 +34,7 @@ class Fighter {
     this.hits=[]
     this.shield=0
     this.thermal=new ThermalUnit(config,frame)
+    this.radius=config.ext.physics.unit_radius_m
     this.mover=new Mover()
     this.mover.z=z
     this.buffer=new InputBuffer()
@@ -75,7 +77,7 @@ class Fighter {
     const before=thermal.state
     this.cuttingHoming=thermal.homingCutTicks>0
     thermal.tick()
-    mover.advance(this.down?'Down':weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config,towers)
+    mover.advance(this.down?'Down':weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config,towers,this.radius)
   }
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal
@@ -88,7 +90,8 @@ class Fighter {
 
 export class CombatCore {
   constructor(config,{frame='medium_standard',weapon='standard_rifle',distance=0,enemyWeapon='standard_rifle',
-    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup,arena=null,level='normal',styles=[],seed=1,awakening=config.awakening.enabled}={}){
+    boss=false,teamSize=boss?1:0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup,arena=null,level='normal',styles=[],seed=1,awakening=config.awakening.enabled}={}){
+    if(boss&&teamSize!==1)throw new RangeError('Solo boss requires one pilot')
     if(![0,1,2].includes(teamSize))throw new RangeError('Invalid team size')
     if(arena&&!config.arenas[arena])throw new RangeError('Invalid arena')
     if(!config.levels[level]||styles.some(s=>s&&!config.styles[s]))throw new RangeError('Invalid bot')
@@ -107,14 +110,22 @@ export class CombatCore {
     if(lineup&&lineup.length!==3)throw new RangeError('Invalid lineup')
     lineup??=[{frame,weapon}]
     const frames=[lineup[0].frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
-    this.supply=teamSize?new Supply(config,[lineup.slice(0,2).map(r=>r.frame),...frames.slice(1)]):null
     const gap=distance|| (teamSize?60:0)
-    this.slots=frames.map((frame,i)=>({frame,weapons:i?[styles[i]?config.styles[styles[i]].weapon:i===1?enemyWeapon:'standard_rifle']:lineup.map(r=>r.weapon),
+    if(boss)frames[1]=null
+    const teams=[[0,2],[1,3]].map(ids=>ids.filter(i=>i<frames.length))
+    this.teams=teams
+    this.slots=frames.map((frame,i)=>({
+      team:teams[0].includes(i)?0:1,frame,weapons:i?[styles[i]?config.styles[styles[i]].weapon:i===1?enemyWeapon:'standard_rifle']:lineup.map(r=>r.weapon),
       x:teamSize===2?(i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
-    if(awakening)for(const [i,slot] of this.slots.entries())slot.awaken=new Awakening(config.awakening,!teamSize&&!i)
+    for(const slot of this.slots)slot.targets=teams[1-slot.team]
+    this.supply=teamSize?new Supply(config,[lineup.slice(0,2).map(r=>r.frame),...frames.slice(1)],this.slots.map(s=>s.team)):null
+    if(boss)this.boss=new Boss(config,seed,1,this.slots[1].z,0)
+    if(awakening)for(const [i,slot] of this.slots.entries()){
+      if(slot.frame)slot.awaken=new Awakening(config.awakening,!teamSize&&!i)
+    }
     this.units=this.slots.map((_,i)=>this.spawn(i,0))
     // The chosen level is for opponents. Allies always play at the normal one.
-    this.bots=this.slots.map((_,i)=>new Bot(i,config.levels[i%2?level:'normal'],config.styles[styles[i]]??config.ext.bots.styles[0],seed))
+    this.bots=this.slots.map((s,i)=>!s.frame?null:new Bot(i,config.levels[this.slots[i].team?level:'normal'],config.styles[styles[i]]??config.ext.bots.styles[0],seed))
     this.past=[]
     this.remember()
     // Ticks for which each pair of opponents has had a tower in between.
@@ -123,12 +134,14 @@ export class CombatCore {
   }
   spawn(i,warp){
     const {frame,weapons,x,z}=this.slots[i],sortie=Math.min(warp,2)
+    if(frame===null)return this.boss
     const next=warp?this.supply.spawn(this.config,i):null
     const u=new Fighter(this.config,next?.frame??frame,weapons[sortie]??weapons[0],z)
     u.awaken=u.thermal.awaken=this.slots[i].awaken
     u.slot=i
     u.sortie=sortie
-    u.target=i^1
+    const {team,targets}=this.slots[i]
+    u.target=targets[this.teams[team].indexOf(i)]??targets[0]??1
     u.mover.x=x
     u.mover.warp=warp
     if(next){
@@ -144,19 +157,22 @@ export class CombatCore {
   get buffer(){return this.player.buffer}
   look(){
     if(!this.towers.length)return
-    for(const a of this.units)for(const b of this.units)if(a.slot%2===0&&b.slot%2)
-      this.veil.set(a.slot+b.slot*4,blocked(a.mover,b.mover,this.towers)?this.hiddenFor(a.slot,b.slot)+1:0)
+    for(const i of this.teams[0])for(const j of this.teams[1]){
+      const duration=blocked(this.units[i].mover,this.units[j].mover,this.towers)?this.hiddenFor(i,j)+1:0
+      this.veil.set(i*this.slots.length+j,duration)
+      this.veil.set(j*this.slots.length+i,duration)
+    }
   }
   // What bots may know: how unit j looked some ticks ago.
   remember(){
     this.past.push(this.units.map(u=>{
-      const a=u.weapon.attack
-      return {...position(u.mover),guarded:u.guarded,stun:u.stun,state:u.thermal.state,lunge:a?.melee&&a.age<a.travel?a.hit:null}
+      const a=u.weapon?.attack
+      return {...position(u.mover),guarded:u.guarded,stun:u.stun,state:u.thermal?.state,lunge:a?.melee&&a.age<a.travel?a.hit:null}
     }))
     if(this.past.length>61)this.past.shift()
   }
   seen(j,ago){return this.past[Math.max(0,this.past.length-1-ago)][j]}
-  hiddenFor(i,j){return this.veil.get(i%2?j+i*4:i+j*4)??0}
+  hiddenFor(i,j){return this.veil.get(i*this.slots.length+j)??0}
   useConfig(config){this.pending=config}
   settle(){
     const dead=[]
@@ -166,15 +182,18 @@ export class CombatCore {
     if(this.result)return
     // Shots aimed at a previous life must never follow the replacement.
     this.shots=this.shots.filter(b=>!dead.includes(b.target))
-    for(const u of this.units)if(dead.includes(u.target))u.weapon.attack=null
+    for(const u of this.units)if(dead.includes(u.target)){
+      if(u.boss)u.interrupt()
+      else u.weapon.attack=null
+    }
     for(const i of dead)this.units[i]=this.spawn(i,this.units[i].mover.warp+1)
   }
   retarget(){
     for(const u of this.units){
       if(u.weapon.attack)continue
       const score=v=>length(diff(u.mover,v.mover))+(v.guarded?400:0)+(this.hiddenFor(u.slot,v.slot)>=veiled?detour:0)
-      const other=u.target^2
-      if(score(this.units[other])+6<score(this.units[u.target]))u.target=other
+      for(const other of this.slots[u.slot].targets)
+        if(other!==u.target&&score(this.units[other])+6<score(this.units[u.target]))u.target=other
     }
   }
   emit(type,u,more){
@@ -185,6 +204,7 @@ export class CombatCore {
   changes(before){
     for(const [i,{state,airborne,redline}] of before.entries()){
       const u=this.units[i],t=u.thermal
+      if(u.boss)continue
       u.awaken?.finishTick(u)
       if(!u.hp)continue
       if(t.state!==state){
@@ -217,15 +237,18 @@ export class CombatCore {
     const config=this.config
     this.time++
     const commands=[command,other]
-    const before=this.units.map(u=>({state:u.thermal.state,airborne:u.thermal.airborne,redline:u.thermal.isRedline}))
+    const before=this.units.map(u=>u.boss?{}:{state:u.thermal.state,airborne:u.thermal.airborne,redline:u.thermal.isRedline})
     if(this.supply)this.remember()
-    const inputs=this.units.map((_,i)=>commands[i]??(this.supply?practiceCommand(this,i):{}))
+    const inputs=this.units.map((u,i)=>u.boss?null:commands[i]??(this.supply?practiceCommand(this,i):{}))
     this.units.forEach((u,i)=>{
+      if(u.boss)return
       if(inputs[i].pressed?.includes('awaken')&&u.awaken?.start(u,config))this.emit('awaken',u)
       u.move(inputs[i],this.units[u.target],config,this.towers)
     })
     if(!this.enemy)return this.changes(before)
+    this.boss?.advance(this)
     for(const [i,u] of this.units.entries()){
+      if(u.boss)continue
       const sent=this.shots.length
       u.weapon.advance(u,this.units[u.target],this,i)
       if(this.shots.length>sent)this.emit('fire',u,{weapon:u.weapon.id})
@@ -233,7 +256,7 @@ export class CombatCore {
     this.shots=this.shots.filter(b=>{
       const target=this.units[b.target]
       const miss=fly(b,target.previous,target.mover,target.cuttingHoming,this.towers)
-      if(miss<=config.ext.physics.unit_radius_m+b.w.projectile_radius_m){
+      if(miss<=target.radius+b.w.projectile_radius_m){
         target.hits.push(b.hit)
         return false
       }
@@ -241,7 +264,8 @@ export class CombatCore {
       return b.left>0
     })
     for(const u of this.units){
-      if(u.shield)u.shield--
+      if(u.boss)u.resolve(this)
+      else if(u.shield)u.shield--
       else if(u.down){
         // Lying still is counted from the tick that meets the ground.
         if(!u.thermal.airborne&&!--u.down)u.rise=config.ticks.rise
@@ -252,7 +276,7 @@ export class CombatCore {
     this.changes(before)
     if(this.supply)this.settle()
     this.look()
-    if(!this.result&&this.units.length===4)this.retarget()
+    if(!this.result&&this.teams.some(t=>t.length>1))this.retarget()
   }
   snapshot(){
     const unit=this.player.snapshot(),enemy=this.enemy?.snapshot()

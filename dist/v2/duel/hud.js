@@ -5,6 +5,7 @@ import {Radar} from './radar.js'
 const $=id=>document.getElementById(id)
 export const weapons={standard_rifle:'라이플',auto_shotgun:'샷건',railgun:'레일건',micro_missile_pod:'미사일'}
 const states={WalkIdle:'지상',Airborne:'낙하',BoostDash:'대시',AerialAscent:'상승',ChaffStep:'채프 스텝',ShieldGuard:'가드',LandingVent:'착지 방열',OverheatShutdown:'오버히트'}
+export const bossNames={fan:'부채꼴 사격',slam:'내려찍기',rain:'유도탄 비',beam:'관통 광선'}
 const seconds=ticks=>(ticks/60).toFixed(1)+'초'
 export const status=u=>!u.hp?'격파':u.shield?'재출격 보호 '+seconds(u.shield):u.rise?'기상 보호 '+seconds(u.rise):u.down?'쓰러짐':u.stun?'경직':u.melee?'근접 '+u.attack.stage+'타':states[u.state]
 // 사격 버튼의 테두리. 평소에는 남은 탄, 장전 중에는 장전된 정도를 나타낸다.
@@ -71,7 +72,8 @@ export class Hud {
       level($(poise),u.stagger/limit)
       text($(note),u===enemy&&u.awakening?.left?'각성 '+seconds(u.awakening.left):status(u))
     }
-    if(supply)for(const [i,id] of ['ours','theirs'].entries()){
+    if(enemy.boss)this.boss(state,core.boss.rules,enemyName,sight)
+    else if(supply)for(const [i,id] of ['ours','theirs'].entries()){
       level($(id),supply[i]/core.supply.pool)
       text($(id+'-value'),supply[i]+'%')
     }
@@ -102,6 +104,37 @@ export class Hud {
     level($('heat'),share)
     $('heat').className=down?'overheat':unit.redline?'redline':''
   }
+  boss({enemy:b,supply,range,hidden},r,name,sight){
+    text($('boss-phase'),b.phase+'단계')
+    text($('boss-name'),name)
+    text($('boss-hp'),Math.ceil(b.hp)+' / '+b.maxHp)
+    level($('boss-life'),b.hp/b.maxHp)
+    level($('boss-impact'),b.stagger/r.stagger_threshold)
+    if(this.rules!==r){
+      this.rules=r
+      r.phase_hp_ratios.forEach((n,i)=>$('boss-life').children[i].style.left=n*100+'%')
+    }
+    text($('boss-supply'),'보급 '+supply[0]+'%')
+    text($('boss-range'),hidden?'가림':sights[sight.state].label+' '+Math.round(range)+'m')
+    text($('boss-status'),b.collapse?'무너짐 '+seconds(b.collapse):b.pause?'단계 전환':'충격 '+Math.floor(b.stagger)+' / '+r.stagger_threshold)
+  }
+  placeBoss(at,state,marks){
+    const tag=$('sight'),a=state.enemy.warning
+    tag.hidden=!a||!!state.result||marks.some(m=>m.name)
+    if(tag.hidden)return
+    tag.className='telegraph'+(a.locked?' fixed':'')
+    const split=innerWidth<innerHeight&&innerWidth<=700?'\n':' · '
+    text(tag,bossNames[a.kind]+split+(a.locked?'고정':a.left?seconds(a.left):'발사'))
+    const w=tag.offsetWidth,h=tag.offsetHeight
+    const point={x:(at?.x??innerWidth/2)-w/2,y:(at?.y??innerHeight*.4)-h-3}
+    if(split==='\n'){
+      const pilot=$('pilot').getBoundingClientRect(),radar=$('radar').getBoundingClientRect()
+      point.x=(pilot.right+radar.left-w)/2
+      point.y=Math.min(point.y,pilot.top+24)
+    }
+    const {x,y}=fitPlate(point,w,h,this.blocks(),innerWidth,innerHeight)
+    tag.style.transform='translate('+x+'px,'+y+'px)'
+  }
   // 자리는 화면 크기나 방식이 바뀔 때만 다시 잰다.
   blocks(){
     const key=innerWidth+'x'+innerHeight+$('hud').className+this.buttons.awaken.hidden+$('awake-bar').hidden+$('notice').textContent
@@ -109,7 +142,7 @@ export class Hud {
       this.key=key
       const controls=Object.values(this.buttons).filter(b=>!b.hidden)
       const notices=$('notice').textContent?[$('notice')]:[]
-      this.list=[...notices,$('pilot'),$('radar'),$('setup'),$('pause'),$('versus'),$('meters'),$('pad'),...controls].filter(e=>!e.hidden).map(e=>{
+      this.list=[...notices,$('boss-panel'),$('pilot'),$('radar'),$('setup'),$('pause'),$('versus'),$('meters'),$('pad'),...controls].filter(e=>!e.hidden).map(e=>{
         const {left,right,top,bottom}=e.getBoundingClientRect()
         return {left,right,top,bottom,fixed:controls.includes(e)?'left':e===$('pilot')?'down':''}
       })

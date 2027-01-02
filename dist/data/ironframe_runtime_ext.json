@@ -1,8 +1,19 @@
 {
   "metadata": {
-    "ext_version": "0.4.0",
+    "ext_version": "0.5.0",
     "requires_balance_version": "0.1.0-prototype",
     "notes": "v1.1 실행 확장 수치. 확정 balance JSON에 없는 값만 둔다. 초기 튜닝 가능."
+  },
+  "boss": {
+    "max_hp": 6000, "radius_m": 3, "height_m": 12, "walk_speed_mps": 9, "approach_angle_deg": 55,
+    "stagger_threshold": 400, "collapse_sec": 3, "decay_delay_sec": 3, "decay_per_sec": 20,
+    "phase_pause_sec": 1.5, "phase_hp_ratios": [0.65, 0.3], "interval_sec": [1.6, 1.3, 1],
+    "hp_dealt_per_point": 32, "repeat_limit": 2,
+    "weapon_mult": { "micro_missile_pod": 2, "railgun": 2 },
+    "fan": { "warning_sec": 0.7, "recovery_sec": 0.8, "damage": 45, "count": 5, "angle_deg": 20, "speed_mps": 70 },
+    "slam": { "warning_sec": 1, "recovery_sec": 1.5, "damage": 150, "radius_m": 18, "clearance_m": 3 },
+    "rain": { "warning_sec": 0.8, "recovery_sec": 1, "damage": 25, "count": 8, "volley_sec": 0.8, "speed_mps": 45, "turn_deg_per_sec": 60 },
+    "beam": { "warning_sec": 1.5, "recovery_sec": 2, "damage": 160, "lock_sec": 0.4, "range_m": 240, "width_m": 5 }
   },
   "awakening": {
     "enabled": true,

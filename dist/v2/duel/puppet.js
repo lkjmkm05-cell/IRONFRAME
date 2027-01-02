@@ -77,15 +77,22 @@ export class Puppet {
     const s=this.stance,{hold}=this
     if(!shown||s.warp!==u.warp)hold.reset()
     if(!shown)return
+    const scale=u.boss?u.height/(centre*2):1
+    this.hero.scale.setScalar(scale)
+    this.ring.scale.setScalar(scale)
     // 멈춘 동안에도 위치는 계속 따라간다.
     const attack=hold.delay(u.attack),still=hold.step(dt)
     if(still)s.at={x:u.x,z:u.z}
     else s.update(attack===u.attack?u:{...u,attack},aim,range,dt)
     this.hero.position.set(u.x,u.y,u.z)
+    // Wind up the shock wave and follow through after the damage tick.
+    const wind=u.warning?.kind==='slam'?1-u.warning.left/u.warning.duration:0
+    const strike=u.release?.kind==='slam'?Math.max(0,1-u.release.age/28)**2:0
+    if(u.boss)this.hero.position.y-=(s.slump*.5+strike*.32)*scale
     this.hero.rotation.y=s.yaw
     this.ring.position.set(u.x,.08,u.z)
     // 쓰러지면 등을 대고 눕는다.
-    this.tilt.rotation.set(s.leanX*(1-s.fall)-1.48*s.fall,0,s.leanZ*(1-s.fall))
+    this.tilt.rotation.set((s.leanX+(u.boss?s.slump*.62-wind*wind*.22+strike*.56:0))*(1-s.fall)-1.48*s.fall,0,s.leanZ*(1-s.fall))
     this.tilt.position.y=centre*(1-s.fall)+.85*s.fall+.22*s.glide+1.1*s.hover-.03*s.crouch
     if(this.actor.arms?.blade)this.actor.blade.cutting=s.cutting
     if(!still)this.actor.apply(s.mode,s.t,dt)
@@ -114,7 +121,7 @@ export class Puppet {
       mount.updateWorldMatrix(true,false)
       at=new T.Vector3(...actor.rig.pins[id]).applyMatrix4(mount.matrixWorld)
     }
-    return at.sub(hero.position).sub(new T.Vector3(0,centre,0)).clampLength(0,reach)
+    return at.sub(hero.position).sub(new T.Vector3(0,centre*hero.scale.y,0)).clampLength(0,reach*hero.scale.y)
   }
   // 방향별 사진과 뒷머리는 카메라가 보는 쪽에 맞춰 고른다.
   look(camera,dt){

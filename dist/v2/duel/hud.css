@@ -5,6 +5,30 @@
 #hud b,#hud em{font-style:italic;font-weight:800}
 #hud section{isolation:isolate;text-shadow:0 1px 3px #000c}
 
+#boss-panel{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);width:min(35vw,470px);padding:4px 10px 5px;background:linear-gradient(115deg,#291a1bea,#081523ec);border-top:2px solid #ff8153;border-radius:3px;font-size:clamp(11px,2.4vmin,14px);line-height:1.35}
+.boss-title,.boss-detail{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#boss-phase{background:#ad4026;color:white;padding:1px 5px;font-weight:800}
+#boss-name{flex:1;overflow:hidden;text-overflow:ellipsis}
+#boss-life{position:relative;height:10px;margin:3px 0;background:#07131c;border:1px solid #ffc99c88}
+#boss-life::before{content:"";position:absolute;inset:0;background:linear-gradient(#ffb677,#f9623c 55%,#c22f24);transform-origin:left;transform:scaleX(var(--v))}
+#boss-life i{position:absolute;top:-1px;bottom:-1px;width:2px;background:#fff2d4;box-shadow:0 0 2px #000}
+#boss-panel .poise{height:5px;transform:none}
+.boss-detail{justify-content:space-between;color:#ffe6d7;margin-top:3px}
+#boss-supply{color:var(--mine)}
+#boss-status{color:#ffdf89}
+#sight.telegraph{font-size:clamp(12px,2.65vmin,17px);color:#fff6e2;padding:3px 10px 3px 19px;border:1px solid #ffb35a;box-shadow:0 2px 6px #0006;background:repeating-linear-gradient(120deg,#ffbe52 0 4px,#361b12 4px 8px) left/12px 100% no-repeat,#391812ee}
+#sight.telegraph.fixed{border-color:#fff;background-color:#af2917}
+#threats i[data-attack]::after{position:absolute;content:attr(data-attack);top:calc(-1*min(27vh,38vw) + 32px);left:0;transform:translateX(-50%) rotate(var(--counter));font:700 12px system-ui;white-space:nowrap;color:white;background:#671e10ed;padding:3px 7px;border:1px solid #ffb35a}
+@media(orientation:portrait) and (max-width:700px){
+ #hud.boss #pilot{width:calc(50vw - var(--x) - 28px);column-gap:5px}
+ #hud.boss #face{display:none}
+ #hud.boss .info{grid-column:1/-1}
+ #hud.boss #pilot-name{overflow:hidden;text-overflow:ellipsis}
+ #hud.boss #sight.telegraph{width:76px;padding:2px 1px 2px 13px;font-size:11px;text-align:center;white-space:pre;line-height:1.25}
+ #boss-panel{width:calc(100vw - var(--x) - var(--xr));top:6px}
+ #hud.boss #pilot,#hud.boss #radar{top:calc(var(--top) + 68px)}
+ #hud.boss #menu{top:calc(var(--top) + 72px + var(--r))}
+}
 /* 막대는 왼쪽부터 찬다. 흰 막대는 방금 잃은 만큼을 잠깐 보여 준다. */
 .bar,.poise{--v:1;position:relative;overflow:hidden;background:#0a1a24d9;transform:skewX(-20deg)}
 .bar{height:12px;border:1px solid #cfefff80}

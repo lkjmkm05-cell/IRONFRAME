@@ -10,8 +10,8 @@ import {CombatCore} from '../dist/v2/combat/core.js'
 import {practiceCommand} from '../dist/v2/combat/bot.js'
 const read=id=>readFileSync(new URL('../data/ironframe_'+id+'.json',import.meta.url),'utf8')
 const config=createConfig(read('combat_balance'),read('runtime_ext'))
-function baseline(teamSize){
-  const c=new CombatCore(config,{teamSize,distance:60,arena:'downtown',level:'hard',styles:['balanced','sniper','rusher','bombard'],seed:39,awakening:false})
+function baseline(teamSize,awakening=false){
+  const c=new CombatCore(config,{teamSize,distance:60,arena:'downtown',level:'hard',styles:['balanced','sniper','rusher','bombard'],seed:39,awakening})
   const hash=createHash('sha256')
   while(!c.result&&c.time<18000){
     c.tick(practiceCommand(c,0))
@@ -24,6 +24,10 @@ function baseline(teamSize){
 test('disabled matches the pre-awakening 1v1 and 2v2 traces',()=>{
   assert.deepEqual(baseline(1),[6309,'loss','195d3328ce9208767f21b31a467ab60a63703ec39c99538c5defcca4a6607e59'])
   assert.deepEqual(baseline(2),[3420,'loss','9ac478edff74c6a0dcbdd5932b1c7f8c286c5f8925e8de95c9bc975e9876d8cd'])
+})
+test('enabled 1v1 and 2v2 match every tick from 5ee426b before solo boss support',()=>{
+  assert.deepEqual(baseline(1,true),[6360,'loss','79db09d1a6407d956f448f6470c9b40b40ecb9688d6f6a85099747cfa0aa3246'])
+  assert.deepEqual(baseline(2,true),[2369,'loss','71dc5c0902477f69e1399bbea3c1fa500ae593272cfa5eba0c017babdd044711'])
 })
 const duel=(options={})=>new CombatCore(config,{teamSize:1,...options})
 const wake={pressed:['awaken']}

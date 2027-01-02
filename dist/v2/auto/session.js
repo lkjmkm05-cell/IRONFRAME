@@ -35,6 +35,28 @@ export function overall(previous,stage,fraction=0){
   return Math.max(previous,range[0]+(range[1]-range[0])*t)
 }
 
+// 뒷머리를 만드는 단계가 전체에서 차지하는 시간
+const rearStages={'배경':[0,.04],'자리':[.04,.13],'깊이':[.13,.37],'맞춤':[.37,.52],'목 둘레':[.52,.88],'다듬기':[.88,1]}
+export const rearSlots=['바로 뒤','오른쪽 뒤','왼쪽 뒤','더 위에서']
+export function rearOverall(previous,stage,fraction=0){
+  const [a,b]=rearStages[stage]??[0,0]
+  return Math.max(previous,a+(b-a)*Math.min(1,Math.max(0,Number(fraction)||0)))
+}
+// 네 칸에 이름 순서로 채운다. 네 장을 한 번에 고르면 모두 바꾼다.
+export function placeRear(current,files,at=-1){
+  const next=current.slice(),list=[...files]
+  if(at>=0&&list.length===1){next[at]=list[0];return next}
+  list.sort(byName)
+  if(list.length>=4)return list.slice(0,4)
+  for(let i=0;i<4&&list.length;i++)if(!next[i])next[i]=list.shift()
+  return next
+}
+// 뒷머리 계산에 넘길 자료. 윗면 사진은 쓰지 않는다.
+export function rearInput({packed,labels,rig},{summary,photos},files){
+  const views=summary.scores.map(({slot,matrix,eye},i)=>({slot,matrix,eye,...photos[i]})).filter(v=>v.slot<9)
+  return {packed,labels,rig,views,files,mm:summary.scores.find(s=>s.mm>0)?.mm}
+}
+
 // Knee sockets are cut from the thigh and shin, so combat needs both pairs.
 const needed=['chest','thighR','shinR','footR','thighL','shinL','footL']
 export function blockers(rig,labels){

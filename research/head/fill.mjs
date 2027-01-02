@@ -1,0 +1,23 @@
+import fs from 'fs';import {W,N,world,proj,cut,cl} from './mvs.mjs';import {rgb} from './pic.mjs';import {save} from './bmp.mjs'
+export const load=f=>{const {cams,use}=JSON.parse(fs.readFileSync(f+'.json')),b=fs.readFileSync(f),a=new Float32Array(b.buffer,b.byteOffset,b.length/4);return {cams,use,dep:i=>a.subarray(2*use.indexOf(i)*N,(2*use.indexOf(i)+1)*N),ok:i=>a.subarray((2*use.indexOf(i)+1)*N,(2*use.indexOf(i)+2)*N)}}
+const pics={};export const pic=(i,cams)=>pics[i]??=(()=>{const {d,w,h}=rgb(i+1);return cut(d,w,h,cams[i],3)})()
+// 기준 사진에서 믿는 깊이를 뼈대로 두고, 색이 이어지는 쪽으로만 번지게 해 빈 곳을 채운다.
+export function fill(L,ref,smooth=+(process.env.SM??.25)){const c=L.cams[ref],own=L.dep(ref),ok=L.ok(ref),pts=Array.from({length:N},()=>null),I=pic(ref,L.cams)
+ for(const i of L.use){const D=L.dep(i),O=L.ok(i),z=L.cams[i].R[6]*c.R[6]+L.cams[i].R[7]*c.R[7]+L.cams[i].R[8]*c.R[8];if(z<.75)continue;for(let y=3,q;y<W-3;y++)for(let x=3;x<W-3;x++){q=y*W+x;if(O[q]<(i===ref?2:3))continue;const [u,v,d]=proj(c,world(L.cams[i],x,y,D[q])),U=Math.round(u),V=Math.round(v);if(U<0||V<0||U>=W||V>=W)continue;(pts[V*W+U]??=[]).push(d)}}
+ const val=new Float32Array(N),wt=new Float32Array(N);for(let q=0;q<N;q++){let p=pts[q];if(!p)continue;p.sort((a,b)=>a-b);const f=ok[q]>=2?own[q]:p[0];p=p.filter(d=>Math.abs(d-f)<.005);if(p.length<2)continue;val[q]=p[p.length>>1];wt[q]=Math.min(1,p.length/5)}
+ // 둘레와 동떨어진 점은 버린다.
+ for(let y=4;y<W-4;y++)for(let x=4;x<W-4;x++){const q=y*W+x;if(!wt[q])continue;let n=0,a=0;for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const o=q+j*W+i;if(wt[o]){a++;if(Math.abs(val[o]-val[q])<.006)n++}}if(n<12||n<.45*a)wt[q]=0}
+ const wx=new Float32Array(N),wy=new Float32Array(N),G=(p,q)=>{let s=0;for(let k=0;k<3;k++)s=Math.max(s,Math.abs(I[3*p+k]-I[3*q+k]));return Math.exp(-s/5)+.004};for(let q=0;q<N-W;q++){wx[q]=G(q,q+1);wy[q]=G(q,q+W)}
+ let s=0,n=0;for(let q=0;q<N;q++)if(wt[q]){s+=val[q];n++}const d=new Float32Array(N).fill(s/n),rob=Float32Array.from(wt)
+ // 거친 칸부터 채워 멀리까지 이어지게 한다.
+ for(let st=32;st>=1;st>>=1){for(let it=0;it<(st>1?60:400);it++)for(let y=0;y<W;y++)for(let x=(y+it)&1;x<W;x+=1){const q=y*W+x;let a=rob[q]*.6/smooth*(st>1?.3:1),b=a*val[q];if(x>0){const w=wx[q-1];a+=w;b+=w*d[q-1]}if(x<W-1){const w=wx[q];a+=w;b+=w*d[q+1]}if(y>0){const w=wy[q-W];a+=w;b+=w*d[q-W]}if(y<W-1){const w=wy[q];a+=w;b+=w*d[q+W]}d[q]+=(st>1?1.0:1.8)*(b/a-d[q])}
+  for(let q=0;q<N;q++)rob[q]=wt[q]/(1+((d[q]-val[q])/.006)**2)}
+ return {d,wt,val}}
+// 기준 사진의 색을 입힌 면을 다른 카메라에서 그린다.
+export function draw(c,d,I,to,mask){const img=new Float32Array(3*N),z=new Float32Array(N).fill(1e9),P=new Float32Array(3*N);for(let y=0,q=0;y<W;y++)for(let x=0;x<W;x++,q++){const p=proj(to,world(c,x,y,d[q]));P.set(p,3*q)}
+ for(let y=0;y<W-1;y++)for(let x=0;x<W-1;x++){const q=y*W+x,v=[q,q+1,q+W,q+W+1];if(mask&&!v.every(k=>mask[k]))continue;const ds=v.map(k=>d[k]);if(Math.max(...ds)-Math.min(...ds)>.012)continue;for(const [a,b,e] of [[v[0],v[1],v[2]],[v[1],v[3],v[2]]]){const [ax,ay,bx,by,cx,cy]=[P[3*a],P[3*a+1],P[3*b],P[3*b+1],P[3*e],P[3*e+1]],D=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);if(D<=1e-6)continue;for(let Y=Math.max(0,Math.ceil(Math.min(ay,by,cy)));Y<=Math.min(W-1,Math.max(ay,by,cy));Y++)for(let X=Math.max(0,Math.ceil(Math.min(ax,bx,cx)));X<=Math.min(W-1,Math.max(ax,bx,cx));X++){const s=((X-ax)*(cy-ay)-(cx-ax)*(Y-ay))/D,t=((bx-ax)*(Y-ay)-(X-ax)*(by-ay))/D;if(s<-.001||t<-.001||s+t>1.001)continue;const Z=P[3*a+2]*(1-s-t)+P[3*b+2]*s+P[3*e+2]*t,o=Y*W+X;if(Z<z[o]){z[o]=Z;for(let k=0;k<3;k++)img[3*o+k]=I[3*a+k]*(1-s-t)+I[3*b+k]*s+I[3*e+k]*t}}}}
+ return {img,z}}
+export const shade=(c,d)=>(i,j)=>{if(i<2||j<2||i>W-3||j>W-3)return [30,30,40];const P=(a,b)=>world(c,a,b,d[b*W+a]),A=P(i+1,j),B=P(i-1,j),C=P(i,j+1),D=P(i,j-1),u=A.map((v,k)=>v-B[k]),v=C.map((v,k)=>v-D[k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],m=Math.hypot(...n)||1,R=c.R,f=k=>(n[0]*R[k]+n[1]*R[k+1]+n[2]*R[k+2])/m,s=-Math.sign(f(6)),L=cl(.7*Math.abs(f(6))-.4*f(3)*s-.35*f(0)*s,0,1);return [230*L,232*L,238*L]}
+if(process.argv[1]?.endsWith('fill.mjs')){const L=load(process.argv[2]??'dep.bin'),ref=+(process.argv[3]??3)-1,to=(process.argv[4]??'2,4').split(',').map(x=>x-1),{d,wt,val}=fill(L,ref),I=pic(ref,L.cams);fs.writeFileSync('fill'+(ref+1)+'.bin',Buffer.from(d.buffer))
+ const sh=shade(L.cams[ref],d),views=to.map(t=>draw(L.cams[ref],d,I,L.cams[t]).img),act=to.map(t=>pic(t,L.cams))
+ save('fill.bmp',W*(2+to.length),W*2,(x,y)=>{const k=x/W|0,i=x%W,j=y%W,q=j*W+i,A=(a)=>[a[3*q],a[3*q+1],a[3*q+2]];if(y<W)return k===0?A(I):k===1?sh(i,j):A(views[k-2]);return k===0?(wt[q]?[255*cl((val[q]-L.cams[ref].z0-.05)/.25,0,1),120,255*wt[q]]:[20,20,20]):k===1?Array(3).fill(255*cl(1-(d[q]-L.cams[ref].z0-.05)/.25,0,1)):A(act[k-2])})}

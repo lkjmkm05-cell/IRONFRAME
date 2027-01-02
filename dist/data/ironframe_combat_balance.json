@@ -1,0 +1,170 @@
+{
+  "metadata": {
+    "schema_version": "1.0.0",
+    "balance_version": "0.1.0-prototype",
+    "reference_fps": 60,
+    "arena_size_m": {
+      "width": 250.0,
+      "depth": 250.0
+    },
+    "notes": "IRONFRAME 1v1/2v2 프로토타입 초기 밸런스 테이블. 표준 중형 프레임 기준."
+  },
+  "base_movement": {
+    "walk_speed_mps": 12.0,
+    "boost_dash_speed_mps": 28.0
+  },
+  "thermal_system": {
+    "max_heat": 100.0,
+    "boost_dash": {
+      "ignition_heat": 12.0,
+      "startup_sec": 0.05,
+      "sustain_heat_per_sec": 14.0
+    },
+    "aerial_ascent_heat_per_sec": 16.0,
+    "chaff_step": {
+      "heat_cost": 18.0,
+      "duration_sec": 0.25,
+      "homing_cut_window_sec": 0.18
+    },
+    "cancel_extra_heat": 6.0,
+    "shield_guard": {
+      "deploy_sec": 0.08,
+      "sustain_heat_per_sec": 10.0,
+      "hit_heat_min": 8.0,
+      "hit_heat_max": 15.0
+    },
+    "cooling": {
+      "air_passive_cool_per_sec": 0.0,
+      "ground_passive_cool_per_sec": 15.0,
+      "ground_passive_cool_delay_sec": 0.4,
+      "landing_vent_normal_recovery_sec": 0.35,
+      "landing_vent_redline_recovery_sec": 0.48
+    },
+    "overheat": {
+      "shutdown_recovery_sec": 1.1,
+      "ground_speed_mult": 0.65,
+      "can_boost": false,
+      "can_step": false,
+      "can_cancel": false
+    }
+  },
+  "redline_system": {
+    "min_heat": 80.0,
+    "max_heat": 99.0,
+    "melee_damage_mult": 1.2,
+    "ranged_damage_mult": 1.1,
+    "dash_speed_mult": 1.08,
+    "stagger_mult": 1.15,
+    "extra_landing_recovery_sec": 0.13,
+    "extra_heat_on_hit_received": 6.0
+  },
+  "frames": [
+    {
+      "id": "medium_standard",
+      "display_name": "표준 중형 프레임",
+      "dash_speed_mult": 1.0,
+      "heat_gain_mult": 1.0,
+      "landing_recovery_offset_sec": 0.0,
+      "guard_heat_mult": 1.0,
+      "is_emergency_mode": false,
+      "notes": "프로토타입 기준값 (대시 28.0 m/s, 일반 착지 경직 0.35s)"
+    },
+    {
+      "id": "light_high_mobility",
+      "display_name": "경량 고기동 프레임",
+      "dash_speed_mult": 1.12,
+      "heat_gain_mult": 0.9,
+      "landing_recovery_offset_sec": -0.05,
+      "guard_heat_mult": 1.1,
+      "is_emergency_mode": false,
+      "notes": "내구도 낮음, 근·중거리 교란 특화 (대시 31.36 m/s, 일반 착지 경직 0.30s)"
+    },
+    {
+      "id": "heavy_firepower",
+      "display_name": "중장갑 화력 프레임",
+      "dash_speed_mult": 0.88,
+      "heat_gain_mult": 1.15,
+      "landing_recovery_offset_sec": 0.07,
+      "guard_heat_mult": 0.8,
+      "is_emergency_mode": false,
+      "notes": "내구도 높음, 가드 열기 부담 감소 (대시 24.64 m/s, 일반 착지 경직 0.42s)"
+    },
+    {
+      "id": "stripped_emergency",
+      "display_name": "응급 프레임 (Stripped)",
+      "dash_speed_mult": 1.18,
+      "heat_gain_mult": 0.85,
+      "landing_recovery_offset_sec": -0.07,
+      "guard_heat_mult": 1.25,
+      "is_emergency_mode": true,
+      "notes": "보급 부족 재출격 시 강제 적용, 체력 대폭 감소 (대시 33.04 m/s, 일반 착지 경직 0.28s)"
+    }
+  ],
+  "weapons": [
+    {
+      "id": "pile_bunker_blade",
+      "display_name": "파일벙커 / 블레이드",
+      "category": "melee",
+      "fcs_sync_min_m": 0.0,
+      "fcs_sync_max_m": 35.0,
+      "unsync_max_range_m": 10.0,
+      "speed_initial_mps": 38.0,
+      "speed_max_mps": 38.0,
+      "tracking_strength": "strong",
+      "heat_per_use": 8.0,
+      "tactical_role": "근접 결정타, 레드라인 폭딜 주력 (돌진 추적)"
+    },
+    {
+      "id": "auto_shotgun",
+      "display_name": "오토 샷건",
+      "category": "close_range",
+      "fcs_sync_min_m": 10.0,
+      "fcs_sync_max_m": 55.0,
+      "unsync_max_range_m": 75.0,
+      "speed_initial_mps": 95.0,
+      "speed_max_mps": 95.0,
+      "tracking_strength": "weak",
+      "heat_per_use": 4.0,
+      "tactical_role": "채프 스텝 견제, 근접전 압박 (산탄 확산)"
+    },
+    {
+      "id": "standard_rifle",
+      "display_name": "표준 빔/어설트 라이플",
+      "category": "mid_range",
+      "fcs_sync_min_m": 35.0,
+      "fcs_sync_max_m": 110.0,
+      "unsync_max_range_m": 160.0,
+      "speed_initial_mps": 115.0,
+      "speed_max_mps": 115.0,
+      "tracking_strength": "medium",
+      "heat_per_use": 3.0,
+      "tactical_role": "주력 견제 및 착지 잡기 핵심 무장 (스텝 1회 회피 가능)"
+    },
+    {
+      "id": "micro_missile_pod",
+      "display_name": "마이크로 미사일 포드",
+      "category": "mid_long_range",
+      "fcs_sync_min_m": 50.0,
+      "fcs_sync_max_m": 145.0,
+      "unsync_max_range_m": 180.0,
+      "speed_initial_mps": 55.0,
+      "speed_max_mps": 80.0,
+      "tracking_strength": "strong",
+      "heat_per_use": 6.0,
+      "tactical_role": "상대 채프 스텝·부스트 강제 소모 (가속 및 고선회 추적)"
+    },
+    {
+      "id": "railgun",
+      "display_name": "전자기 레일건",
+      "category": "long_range",
+      "fcs_sync_min_m": 90.0,
+      "fcs_sync_max_m": 190.0,
+      "unsync_max_range_m": 240.0,
+      "speed_initial_mps": 220.0,
+      "speed_max_mps": 220.0,
+      "tracking_strength": "weak_pre_fire",
+      "heat_per_use": 10.0,
+      "tactical_role": "초고속 착지 저격, 90m 이내 침투 시 동기화 해제"
+    }
+  ]
+}

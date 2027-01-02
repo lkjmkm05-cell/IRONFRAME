@@ -237,7 +237,7 @@ export async function review(data){
   $('brush').onchange=()=>{selectPart(+$('brush').value);refresh(false)}
   $('pick').onclick=()=>{pick=!pick;active($('pick'),pick)}
   $('radius').oninput=e=>text('px',e.target.value+' px')
-  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture,angles,manual:new Set(edits.overrides.keys())})
+  $('deploy').onclick=()=>send('battle',{...compact(rig,current),packed,texture,angles,rear:data.rear,manual:new Set(edits.overrides.keys())})
   $('undo').onclick=()=>{edits.undo();refresh()}
   $('reset').onclick=()=>{edits.reset();resetView();refresh()}
   const pointer=e=>{const r=overlay.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}

@@ -7,7 +7,7 @@
   "trailingSlash": true,
   "headers": [
     {
-      "source": "/v2/(auto|auto9|artic|play|fit|equipment)/(.*)",
+      "source": "/v2/(auto|auto9|artic|play|fit|equipment|back)/(.*)",
       "headers": [
         {
           "key": "Cross-Origin-Opener-Policy",

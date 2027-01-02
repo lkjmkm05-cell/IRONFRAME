@@ -1,0 +1,2 @@
+import fs from 'fs'
+export function save(f,w,h,px){const st=(w*3+3)&~3,b=Buffer.alloc(54+st*h);b.write('BM');b.writeUInt32LE(b.length,2);b.writeUInt32LE(54,10);b.writeUInt32LE(40,14);b.writeInt32LE(w,18);b.writeInt32LE(h,22);b.writeUInt16LE(1,26);b.writeUInt16LE(24,28);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=px(x,y),o=54+(h-1-y)*st+3*x;b[o]=p[2];b[o+1]=p[1];b[o+2]=p[0]}fs.writeFileSync(f,b)}

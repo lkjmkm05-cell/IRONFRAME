@@ -1,0 +1,5 @@
+import fs from 'fs';import {rgb} from './pic.mjs';import {save} from './bmp.mjs'
+const w=750,h=1000,all=new Uint8Array(w*h*4),pv=[];for(let i=0;i<4;i++){const {d}=rgb(i+1),bg=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0;for(const [a,c] of [[0,0],[1,0],[0,1],[1,1]]){const q=3*((2*y+c)*2*w+2*x+a);r+=d[q];g+=d[q+1];b+=d[q+2]}r/=4;g/=4;b/=4;bg[y*w+x]=r>b*1.22&&r>g*1.06&&r>90?1:0}
+ const m=all.subarray(i*w*h,(i+1)*w*h);/* 위쪽 가장자리에서 이어진 것은 배경: 로봇 색이 아닌 흐린 물건까지 */const lab=new Int32Array(w*h),st=[];let best=0,bs=0,n=0;for(let s=0;s<w*h;s++){if(bg[s]||lab[s])continue;n++;let c=0;st.push(s);lab[s]=n;while(st.length){const q=st.pop();c++;const x=q%w;for(const o of [x?q-1:-1,x<w-1?q+1:-1,q-w,q+w])if(o>=0&&o<w*h&&!bg[o]&&!lab[o]){lab[o]=n;st.push(o)}}if(lab[(480*w+365)]===n||lab[(530*w+365)]===n)best=n}
+ for(let q=0;q<w*h;q++)m[q]=lab[q]===best?1:0;pv.push([d,m])}
+fs.writeFileSync('../auto/mask.bin',all);save('msk.bmp',4*375,500,(x,y)=>{const [d,m]=pv[x/375|0],X=2*(x%375),Y=2*y,q=3*(2*Y*1500+2*X);return m[Y*w+X]?[d[q],d[q+1],d[q+2]]:[255,0,255]})

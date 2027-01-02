@@ -1,0 +1,166 @@
+// Deterministic match state. One call to tick() is one sixtieth of a second,
+// so nothing here receives elapsed time.
+import {Supply} from './supply.js'
+import {practiceCommand} from './bot.js'
+import {Weapons} from './weapons.js'
+import {damage,decay} from './damage.js'
+import {position,fly,diff,length,synced} from './ballistics.js'
+import {ThermalUnit} from './thermal.js'
+import {Mover} from './movement.js'
+import {InputBuffer} from './input-buffer.js'
+
+const axis=v=>Number.isFinite(v)?v:0
+const timed=['LandingVent','OverheatShutdown','ChaffStep']
+
+function readStick(command){
+  let x=axis(command.x),z=axis(command.z),length=Math.hypot(x,z)
+  if(length<=.09)return null
+  if(length>1){x/=length;z/=length;length=1}
+  return {x,z,length}
+}
+
+class Fighter {
+  constructor(config,frame,weapon,z){
+    this.hp=this.maxHp=config.frames[frame].max_hp??Math.floor(config.frames.medium_standard.max_hp*config.ext.supply.stripped_hp_ratio)
+    this.stagger=this.delay=this.stun=this.flash=0
+    this.weapon=new Weapons(config,weapon)
+    this.hits=[]
+    this.shield=0
+    this.thermal=new ThermalUnit(config,frame)
+    this.mover=new Mover()
+    this.mover.z=z
+    this.buffer=new InputBuffer()
+    this.cuttingHoming=false
+  }
+  move(command,target,config){
+    const {thermal,mover,buffer,weapon}=this
+    thermal.config=config
+    this.previous=position(mover)
+    decay(this,config)
+    if(!this.hp)return
+    weapon.tick(config)
+    const locked=this.stun>0
+    if(locked)this.stun--
+    const stick=locked?null:readStick(command)
+    for(const kind of command.pressed||[])
+      if(['boost','step','fire','melee'].includes(kind))buffer.press(kind,config.ticks.inputBuffer)
+
+    thermal.release(command)
+    if(!locked&&!weapon.attack&&command.guard&&thermal.state!=='ShieldGuard')thermal.startGuard()
+    const started=buffer.consume(kind=>{
+      if(locked)return false
+      if(kind==='fire'||kind==='melee')return weapon.start(kind,this,target,config)
+      // Steps and dashes break off an attack. Climbing leaves a shot running.
+      const cancel=!!weapon.attack&&(kind==='step'||!!stick)
+      if(weapon.attack?.melee&&(!cancel||thermal.airborne&&mover.y<=0))return false
+      const ok=kind==='step'?thermal.startStep(cancel):stick?thermal.startDash(cancel):thermal.startAscent()
+      if(ok&&cancel)weapon.attack=null
+      return ok
+    })
+    if(started==='boost'||started==='step')mover.aim(started,stick,config)
+
+    // A timed state still owns the tick on which it runs out.
+    const before=thermal.state
+    this.cuttingHoming=thermal.homingCutTicks>0
+    thermal.tick()
+    mover.advance(weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config)
+  }
+  snapshot(){
+    const {x,y,z,yaw,warp}=this.mover,t=this.thermal
+    const {hp,maxHp,stagger,stun,flash,weapon}=this
+    return {shield:this.shield,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
+      melee:!!weapon.attack?.melee,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
+      redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}
+  }
+}
+
+export class CombatCore {
+  constructor(config,{frame='medium_standard',weapon='standard_rifle',distance=0,enemyWeapon='standard_rifle',
+    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard'}={}){
+    if(![0,1,2].includes(teamSize))throw new RangeError('Invalid team size')
+    this.config=config
+    this.time=this.serial=0
+    this.result=null
+    this.shots=[]
+    const frames=[frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
+    this.supply=teamSize?new Supply(config,frames):null
+    const gap=distance|| (teamSize?60:0)
+    this.slots=frames.map((frame,i)=>({frame,weapon:[weapon,enemyWeapon][i]??'standard_rifle',
+      x:teamSize===2?(i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
+    this.units=this.slots.map((_,i)=>this.spawn(i,0))
+  }
+  spawn(i,warp){
+    const {frame,weapon,x,z}=this.slots[i]
+    const next=warp?this.supply.spawn(this.config,i):null
+    const u=new Fighter(this.config,next?.frame??frame,weapon,z)
+    u.slot=i
+    u.target=i^1
+    u.mover.x=x
+    u.mover.warp=warp
+    if(next){
+      u.hp=u.maxHp=next.hp
+      u.shield=this.config.ticks.respawnInvuln
+    }
+    return u
+  }
+  get player(){return this.units[0]}
+  get enemy(){return this.units[this.player.target]}
+  get thermal(){return this.player.thermal}
+  get mover(){return this.player.mover}
+  get buffer(){return this.player.buffer}
+  useConfig(config){this.pending=config}
+  settle(){
+    const dead=[]
+    this.units.forEach((u,i)=>{if(!u.hp)dead.push(i)})
+    if(!dead.length)return
+    this.result=this.supply.settle(dead)
+    if(this.result)return
+    // Shots aimed at a previous life must never follow the replacement.
+    this.shots=this.shots.filter(b=>!dead.includes(b.target))
+    for(const u of this.units)if(dead.includes(u.target))u.weapon.attack=null
+    for(const i of dead)this.units[i]=this.spawn(i,this.units[i].mover.warp+1)
+  }
+  retarget(){
+    for(const u of this.units){
+      if(u.weapon.attack)continue
+      const score=v=>length(diff(u.mover,v.mover))+(v.shield?400:0)
+      const other=u.target^2
+      if(score(this.units[other])+6<score(this.units[u.target]))u.target=other
+    }
+  }
+  tick(command={},other){
+    if(this.result)return
+    if(this.pending){this.config=this.pending;this.pending=null}
+    const config=this.config
+    this.time++
+    const commands=[command,other]
+    const inputs=this.units.map((_,i)=>commands[i]??(this.supply?practiceCommand(this,i):{}))
+    this.units.forEach((u,i)=>u.move(inputs[i],this.units[u.target],config))
+    if(!this.enemy)return
+    for(const [i,u] of this.units.entries())u.weapon.advance(u,this.units[u.target],this,i)
+    this.shots=this.shots.filter(b=>{
+      const target=this.units[b.target]
+      const miss=fly(b,target.previous,target.mover,target.cuttingHoming)
+      if(miss<=config.ext.physics.unit_radius_m+b.w.projectile_radius_m){
+        target.hits.push(b.hit)
+        return false
+      }
+      return b.left>0
+    })
+    for(const u of this.units){
+      if(u.shield)u.shield--
+      else damage(u,u.hits,config)
+      u.hits.length=0
+    }
+    if(this.supply)this.settle()
+    if(!this.result&&this.units.length===4)this.retarget()
+  }
+  snapshot(){
+    const unit=this.player.snapshot(),enemy=this.enemy?.snapshot()
+    const range=enemy?length(diff(enemy,unit)):0
+    const others=this.units.filter(u=>u!==this.player&&u!==this.enemy).map(u=>u.snapshot())
+    return {tick:this.time,unit,enemy,others,range,sync:synced(this.config.weapons[this.player.weapon.id],range),
+      supply:this.supply?.display(),result:this.result,
+      shots:this.shots.map(b=>({...b.p,id:b.id,owner:b.owner,dir:{...b.dir},weapon:b.w.id}))}
+  }
+}

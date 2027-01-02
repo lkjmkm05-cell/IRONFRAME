@@ -1,0 +1,51 @@
+--- a/plan.mjs
++++ b/plan.mjs
+@@ -1,3 +1,3 @@
+ // 뒤통수 사진 네 장의 대략적인 각도(머리 뒤를 정면으로 본다): 뒤, 오른쪽 뒤, 왼쪽 뒤, 더 위
+-export const P4=[[0,38],[28,42],[-30,40],[-6,60]]
++export const P4=[[0,22],[30,30],[-30,30],[0,58]]
+ export const look=i=>{const [A,E]=P4[i%4],a=A*Math.PI/180,e=E*Math.PI/180,z=[-Math.sin(a)*Math.cos(e),-Math.sin(e),-Math.cos(a)*Math.cos(e)],x=[Math.cos(a),0,-Math.sin(a)],y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];return {R:[...x,...y,...z],c:z.map(t=>-t*1.2)}}
+--- a/norm.mjs
++++ b/norm.mjs
+@@ -1 +1 @@
+-import fs from 'fs';const o=JSON.parse(fs.readFileSync('../auto/b0.cam.json')),k=1.39,m0=[-.01,.165,.15],m1=[.023,-.045,-.13],f=X=>X.map((v,i)=>(v-m0[i])*k+m1[i]);o.C=o.C.slice(0,4).map(c=>({...c,c:f(c.c)}));o.X=o.X.map(f);o.use=o.use.slice(0,4);fs.writeFileSync('../auto/bz.json',JSON.stringify(o))
++import fs from 'fs';const o=JSON.parse(fs.readFileSync('../auto/b2.cam.json')),k=3.0,m0=[-.024,.095,-.09],m1=[.023,-.045,-.13],f=X=>X.map((v,i)=>(v-m0[i])*k+m1[i]);o.C=o.C.slice(0,4).map(c=>({...c,c:f(c.c)}));o.X=o.X.map(f);o.use=o.use.slice(0,4);fs.writeFileSync('../auto/bz.json',JSON.stringify(o))
+--- a/fitb.mjs
++++ b/fitb.mjs
+@@ -7,7 +7,7 @@
+  for(let yaw=0;yaw<6.28;yaw+=.52)for(const pit of [-.5,0,.5]){let p=[0,0,0,0,.28,.03,Math.log(.3)];{const a=exp([pit,0,0]),b=exp([0,yaw,0]),M=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)M.push(a[3*i]*b[j]+a[3*i+1]*b[3+j]+a[3*i+2]*b[6+j]);const t=Math.acos(Math.max(-1,Math.min(1,(M[0]+M[4]+M[8]-1)/2))),k=t<1e-6?0:t/2/Math.sin(t);p[0]=k*(M[7]-M[5]);p[1]=k*(M[2]-M[6]);p[2]=k*(M[3]-M[1])}let r=res(p),c=cost(r),l=1e-2;for(let it=0;it<150;it++){const J=p.map((_,k)=>{const q=p.slice();q[k]+=1e-5;return res(q).map((v,i)=>(v-r[i])/1e-5)}),A=new Float64Array(49),g=new Float64Array(7);for(let i=0;i<r.length;i++){const j=i&~1,w=1/(1+(r[j]**2+r[j+1]**2)/64);for(let a=0;a<7;a++){g[a]-=w*J[a][i]*r[i];for(let b=0;b<7;b++)A[7*a+b]+=w*J[a][i]*J[b][i]}}for(let a=0;a<7;a++)A[8*a]*=1+l;const d=solve(A,g,7),q=p.map((v,k)=>v+d[k]),rr=res(q),cc=cost(rr);if(cc<c){p=q;r=rr;c=cc;l=Math.max(1e-7,l/4)}else{l*=5;if(l>1e7)break}}if(c<best[0])best=[c,p,r]}
+  console.log('비용',best[0].toFixed(0),'크기',Math.exp(best[1][6]).toFixed(3),L.map(([k,s],i)=>k+s+':'+best[2].slice(2*i,2*i+2).map(Math.round)).join(' '));return best[1]}
+ // 뒷머리
+-const B=JSON.parse(fs.readFileSync('../auto/bz.json')).C,b2={bl:[[310,550],[355,330],[255,470],[292,655]],br:[[1168,582],[1350,645],[1283,390],[1085,725]],bump:[[727,800],[735,800],[835,770],[675,905]],bridge:[[717,1030],[672,1078],[840,1075],[660,1085]],gl:[[600,1055],[565,1015],[697,1115],[563,1068]],gr:[[835,1055],[825,1115],[940,1065],[768,1085]]}
++const B=JSON.parse(fs.readFileSync('../auto/bz.json')).C,b2={bump:[[676,645],[692,670],[805,655],[611,805]],bl:[[524,542],[567,550],[640,572],[417,718]],br:[[828,548],[852,600],[938,537],[805,706]],gl:[[632,732],[650,740],null,[562,935]],gr:[[718,735],null,[857,750],[662,930]],bridge:[[674,735],null,null,[613,930]]}
+ const b3={};for(const k in b2){const h=hit(B,b2[k]);b3[k]=h.q;console.log(k,h.q.map(v=>v.toFixed(3)).join(),h.e.toFixed(0))}
+ const tips={bl:{2:[826,475],3:[790,337],4:[698,351],5:[673,344],6:[616,345],7:[787,315]},br:{1:[624,496],3:[740,317],4:[825,337],7:[847,330],8:[632,290]}}
+ const pb=fit(b3,{...tips,bump:{3:[740,395],4:[737,411],5:[805,435],6:[743,425],7:[845,397],8:[725,360]},bridge:{5:[796,510]},gl:{5:[755,512],6:[726,502]},gr:{4:[745,485],5:[832,512]}})
+--- a/out.mjs
++++ b/out.mjs
+@@ -1,7 +1,7 @@
+ // 합친 머리를 점·면·색으로 내보낸다. 색은 정면에 가까운 사진을 크게 섞어 점마다 하나로 굳힌다.
+ import fs from 'fs';import {W,N,proj} from './mvs.mjs';import {load} from './fill.mjs';import {fills,masks,trust,build,sources,normals,spin,paint} from './fuse.mjs'
+ process.env.POL??='10'
+-const f='../auto/b4.bin',L=load(f),F=await fills(f,L.use),K=trust(L.cams,L.use,F,masks(L.cams,L.use)),M=build(L.cams,L.use,F,{K}),S=sources(M,L.cams,L.use,K)
++const f='../auto/b4.bin',L=load(f),F=await fills(f,L.use),K=trust(L.cams,L.use,F,masks(L.cams,L.use)),M=build(L.cams,L.use,F,{K}),S=sources(M,L.cams,L.use,K).filter((_,i)=>i===0||i===3)
+ fs.writeFileSync('../join/bk_0.pos',Buffer.from(M.P.buffer));fs.writeFileSync('../join/bk_0.idx',Buffer.from(M.I.buffer))
+ // 면을 한 번 쪼개 사진의 결을 살린다
+ const P=[...M.P],n=[...M.n],I=[],E=new Map(),m=(a,b)=>{const k=Math.min(a,b)*4194304+Math.max(a,b);let v=E.get(k);if(v===undefined){v=P.length/3;for(let h=0;h<3;h++)P.push((P[3*a+h]+P[3*b+h])/2);const q=[0,1,2].map(h=>n[3*a+h]+n[3*b+h]),l=Math.hypot(...q)||1;n.push(q[0]/l,q[1]/l,q[2]/l);E.set(k,v)}return v}
+--- a/asm.mjs
++++ b/asm.mjs
+@@ -27,7 +27,7 @@
+  if(q===F)for(let t=0;t<q.J.length;t+=3)if([0,1,2].every(e=>q.X[3*q.J[t+e]+1]>.338))out.J.push(id[q.J[t]],id[q.J[t+2]],id[q.J[t+1]])}
+ {const q=patch(out.X,out.C,out.J,.09);console.log('메운 구멍',q.holes,'목 둘레 면',D.J.length/3);out.X=[...q.X];out.C=[...q.C];out.J=[...q.J]}
+ const s=[0,1,2].map(k=>{const r=out.X.filter((_,i)=>i%3===k).sort((a,b)=>a-b);return [r[r.length*.01|0],r[r.length*.99|0]].map(v=>v.toFixed(3))});console.log('뒤',B.J.length/3,'앞',F.J.length/3,'범위',s.join(' | '))
+-fs.writeFileSync(A+'gh.X',Buffer.from(Float32Array.from(out.X).buffer));fs.writeFileSync(A+'gh.J',Buffer.from(Uint32Array.from(out.J).buffer));fs.writeFileSync(A+'gh.C',Uint8Array.from(out.C))
++fs.writeFileSync(A+'gf.X',Buffer.from(Float32Array.from(out.X).buffer));fs.writeFileSync(A+'gf.J',Buffer.from(Uint32Array.from(out.J).buffer));fs.writeFileSync(A+'gf.C',Uint8Array.from(out.C))
+ // 새 사진으로 깎기: 몸의 면을 새 사진의 좌표로 되돌려, 배경에 걸리거나 잰 면보다 앞에 떠 있으면 가짜다
+ const inv=(()=>{const o=put(pb,[0,0,0]),c=[0,1,2].map(k=>put(pb,[0,1,2].map(j=>j===k?1:0)).map((v,i)=>v-o[i])),s2=c[0].reduce((a,v)=>a+v*v,0);return X=>c.map(v=>v.reduce((a,t,i)=>a+t*(X[i]-o[i]),0)/s2)})()
+ const L=load('../auto/b4.bin'),fb=fs.readFileSync('../auto/b4.bin.fill'),ff=new Float32Array(fb.buffer,fb.byteOffset,fb.length/4),mk=fs.readFileSync('../auto/mask.bin'),scale=Math.exp(pb[6])
+@@ -36,4 +36,4 @@
+ for(let f=0;f<lab.length;f++){if(lab[f]===H){gone[f]=1;continue}if(GU.has(lab[f]))continue;let hit=0,at=[0,1,2].map(k=>(pos[9*f+k]+pos[9*f+3+k]+pos[9*f+6+k])/3);if(Math.hypot(at[0]-cx,at[1]-.32,at[2]-.03)>.17)continue;
+  const X=inv(at);for(let i=0;i<4;i++){const [u,v,d]=proj(L.cams[i],X);const b=bgAt(i,u,v);if(b===1){hit++;continue}const U=Math.round(u),V=Math.round(v);if(U<0||V<0||U>=W||V>=W)continue;const z=ff[2*i*N+V*W+U],D=ff[(2*i+1)*N+V*W+U];if(z>0&&D<3&&(z-d)*scale>.018)hit++}
+  if(hit>=2){gone[f]=1;why[info.keys[lab[f]]]=(why[info.keys[lab[f]]]??0)+1}}
+-console.log('뺀 면: 머리',lab.filter(v=>v===H).length,'그 밖',JSON.stringify(why));fs.writeFileSync(A+'gh.gone',gone)
++console.log('뺀 면: 머리',lab.filter(v=>v===H).length,'그 밖',JSON.stringify(why));fs.writeFileSync(A+'gf.gone',gone)

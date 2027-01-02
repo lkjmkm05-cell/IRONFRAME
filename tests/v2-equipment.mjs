@@ -73,7 +73,7 @@ test('격리된 전투 화면에서 여는 워커 폴더에는 모두 격리 헤
   const {headers}=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url),'utf8'))
   const rule=headers.find(h=>h.headers.some(v=>v.key==='Cross-Origin-Embedder-Policy'))
   const match=new RegExp('^'+rule.source+'$')
-  for(const path of ['play/index.html','auto9/worker.js','artic/worker.js','equipment/worker.js'])assert.ok(match.test('/v2/'+path),path)
+  for(const path of ['play/index.html','auto9/worker.js','artic/worker.js','equipment/worker.js','back/worker.js','back/task.js'])assert.ok(match.test('/v2/'+path),path)
 })
 test('비스듬하거나 세로로 찍은 칼을 가로로, 눕혀 찍은 방패를 세로로 놓는다',()=>{
   const blade=propMask(0),shield=propMask(5)

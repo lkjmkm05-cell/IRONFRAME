@@ -71,13 +71,27 @@ test('a pause freezes the pose and a respawn starts a fresh one',()=>{
   stance.update({...still,warp:1},-1,10,1/60)
   assert.equal(stance.vx,0,'neither is a rematch')
 })
-test('a robot turns to its target to shoot and back to its path to walk',()=>{
+test('a robot turns to its target to shoot and back to its path to move',()=>{
   const stance=new Stance(rig)
   let x=0
   const walk=extra=>{for(let i=0;i<40;i++)stance.update({...still,x:x+=.2,yaw:Math.PI/2,...extra},0,50,1/60)}
   walk();assert.ok(Math.abs(stance.yaw-Math.PI/2)<.01)
   walk({attack:{melee:false,age:2,travel:6,windup:3}});assert.ok(Math.abs(stance.yaw)<.01)
   walk();assert.ok(Math.abs(stance.yaw-Math.PI/2)<.01)
+})
+test('ordinary movement flies, and only an overheated robot walks',()=>{
+  const go=(speed,extra={},n=40,stance=new Stance(rig))=>{
+    for(let i=0;i<n;i++)stance.update({...still,...extra,z:speed*i/60},0,50,1/60)
+    return stance
+  }
+  const fly=go(12),dash=go(28,{state:'BoostDash'}),hot=go(7.8,{state:'OverheatShutdown'})
+  assert.equal(fly.mode,'idle');assert.ok(fly.hover>.95)
+  assert.ok(fly.leanX>.1&&fly.leanX<dash.leanX,'a boost leans further')
+  assert.ok(dash.glide>fly.glide+.9)
+  assert.equal(hot.mode,'walk');assert.ok(hot.hover<.01)
+  assert.ok(go(12,{attack:{melee:false,age:2,travel:6,windup:3}}).hover>.95,'shooting keeps it in the air')
+  for(const extra of [{},{state:'ShieldGuard'},{state:'LandingVent'},{stun:30}])assert.ok(go(0,extra,60,go(12)).hover<.01)
+  assert.ok(go(12,{state:'Airborne',y:5}).hover<.01,'a real fall keeps its own height')
 })
 test('the snapshot tells the view who is attacking whom',()=>{
   const core=new CombatCore(config,{distance:60})

@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {outline} from '../dist/v2/back/outline.js'
+import {outlines} from '../dist/v2/back/outline.js'
 import {split,sixteen} from '../dist/v2/back/split.js'
 import {sort,fade} from '../dist/v2/back/turn.js'
-import {settle,canon,pack,fits} from '../dist/v2/back/build.js'
+import {settle,canon,centre,pack,fits} from '../dist/v2/back/build.js'
+import {scope} from '../dist/v2/back/depth.js'
+import {visible,put} from '../dist/v2/back/place.js'
 import {crew} from '../dist/v2/back/pool.js'
 import {room} from '../dist/v2/back/run.js'
 import {placeRear,rearOverall,rearInput} from '../dist/v2/auto/session.js'
@@ -41,13 +43,13 @@ function picture(wing,ground){
   return {image:{rgba,width:w,height:h},mask,at:(m,x,y)=>m[y*w+x]}
 }
 test('배경으로 지워진 같은 색의 날개를 되돌린다',()=>{
-  const {image,mask,at}=picture([30,120,50],[170,120,70]),out=outline(image,mask)
+  const {image,mask,at}=picture([30,120,50],[170,120,70]),four=Array(4),[out]=outlines(four.fill(image),four.slice().fill(mask),Uint8Array.from({length:300},(_,i)=>[30,120,50][i%3]))
   assert.equal(at(out,10,110),1);assert.equal(at(out,110,110),1)
   assert.equal(at(out,10,20),0);assert.equal(at(out,60,20),0)
 })
-test('배경이 기체와 같은 색이면 처음 윤곽을 그대로 쓴다',()=>{
-  const {image,mask}=picture([200,200,200],[200,200,200])
-  assert.deepEqual(outline(image,mask),mask)
+test('배경이 기체와 같은 색이어도 배경을 기체로 잡지 않는다',()=>{
+  const {image,mask,at}=picture([200,200,200],[200,200,200]),four=Array(4),[out]=outlines(four.fill(image),four.slice().fill(mask),new Uint8Array(300).fill(200))
+  assert.equal(at(out,60,110),1);assert.equal(at(out,10,20),0);assert.equal(at(out,110,110),0)
 })
 
 const faces=(n,seed=3)=>{let s=seed;const r=()=>(s=s*16807%2147483647)/2147483647-.5,a=new Float32Array(24*n);for(let f=0;f<n;f++){const c=[r(),r(),r()];for(let i=0;i<9;i++){a[9*f+i]=c[i%3]+.05*r();a[9*n+9*f+i]=r()}for(let i=0;i<6;i++)a[18*n+6*f+i]=r()}return a}
@@ -98,12 +100,36 @@ test('몸 사진과 이어지지 않는 머리는 쓰지 않는다',()=>{
   assert.ok(fits({points:184.6,good:111,cover:.457,spread:.26}))
   assert.ok(!fits({points:118,good:28,cover:.435,spread:.33}))
   assert.ok(!fits({points:95.1,good:36,cover:.099,spread:.15}))
+  // 등에 판이 선 로봇. 바로 맞춘 것과, 다른 로봇의 머리를 댄 것.
+  assert.ok(fits({points:165.2,good:85,cover:.51,spread:.13}))
+  assert.ok(!fits({points:119.9,good:31,cover:.655,spread:.43}))
+  assert.ok(!fits({points:126.1,good:49,cover:.316,spread:.26}))
+})
+test('머리를 가리는 등판까지의 거리를 따로 잰다',()=>{
+  // 카메라는 z=2에서 뒤를 본다. 머리는 z=0, 그 앞의 등판은 왼쪽 절반만 가린다.
+  const face=(x0,x1,z)=>[x0,-1,z,x1,-1,z,x1,1,z,x0,-1,z,x1,1,z,x0,1,z],m=[1,0,0,0,0,1,0,0,0,0,1,-1,0,0,0,2]
+  const {own,deep}=visible(Float32Array.from([...face(-1,1,0),...face(-1,0,.5)]),[0,0,1,1],['head','pack'],m,20,20),at=x=>10*20+x
+  assert.equal(own[at(13)],1);assert.equal(own[at(7)],3)
+  near(deep[at(7)],1.5,.01);assert.ok(deep[at(13)]>1e8)
+})
+test('머리가 작거나 커도 다듬을 때는 같은 크기와 자리로 옮긴다',()=>{
+  scope('head')
+  const packed=Float32Array.from({length:18},(_,i)=>i/10),rig={height:2,pins:{head:[.1,1.6,0]}},frame=canon(packed,2,rig)
+  for(const size of [-1.4,-1]){
+    const p=[.1,3,-.2,.01,.31,-.05,size],own=centre(packed,2,frame,p)
+    near(own.p[6],Math.log(.3515))
+    // 머리와 몸이 함께 옮겨진다.
+    const a=frame.undo(Float32Array.from(put(p,[.1,.2,.1]))),b=own.frame.undo(Float32Array.from(put(own.p,[.1,.2,.1])))
+    a.forEach((v,k)=>near(v,b[k],1e-4))
+  }
 })
 test('새 머리를 목에서 머리와 가슴으로 나누고 안 보일 면의 무리를 적는다',()=>{
   const tri=(x,y,z)=>[x,y,z,x+.001,y,z,x,y+.001,z],frame={undo:X=>X}
   const X=Float32Array.from([...tri(0,.3,0),...tri(0,.2,0)]),C=new Uint8Array(24).fill(9),J=Uint32Array.from([0,1,2,3,4,5])
   const P=Float32Array.from([...tri(0,.3,0),...tri(.2,.3,0),...tri(0,.1,0)]),out=pack({X,J,C,gone:[1,1,0]},P,frame)
   assert.deepEqual([...out.head],[0,1,2]);assert.deepEqual([...out.chest],[3,4,5]);assert.deepEqual([...out.hide],[1,2,0]);assert.equal(out.colour.length,18)
+  // 아래 테두리가 낮은 머리는 낮은 곳에서 나눈다.
+  assert.deepEqual([...pack({X,J,C,gone:[1,1,0],low:.19},P,frame).head],[0,1,2,3,4,5])
 })
 
 test('일을 나눠 맡기고 순서대로 돌려받으며 한 번에 정한 수만 돌린다',async()=>{

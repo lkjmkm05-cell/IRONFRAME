@@ -86,7 +86,7 @@ function warp(A, B, X, n) {
 }
 const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]],
   add = (a, u, e) => [a[0] + u[0] * e, a[1] + u[1] * e, a[2] + u[2] * e]
-export function run(MA, pr, look, {ids = [...Array(15).keys()], seed = 1, log = () => {}, start = 0, pics, only = false} = {}) {
+export function run(MA, pr, look, {ids = [...Array(15).keys()], seed = 1, log = () => {}, start = 0, pics, only = false, extra = [], lone = 0} = {}) {
   const I = pics,
     plan = [...Array(15)].map((_, i) => ({...look(i), f: F0})),
     C = Array.from({length: 15})
@@ -114,6 +114,12 @@ export function run(MA, pr, look, {ids = [...Array(15).keys()], seed = 1, log = 
       pts[k[1]].r = Math.min(pts[k[1]].r, k[2])
     }
   const byq = pts.slice().sort((a, b) => a.r - b.r)
+  // 짝을 못 찾은 점도 카메라를 알고 나면 깊이를 훑어 확인할 수 있다. 마지막 다듬기에만 쓴다.
+  const paired = pts.length
+  extra.forEach((l, c) => {
+    for (const p of l) get(c, p.x, p.y, p.s)
+  })
+  const more = pts.splice(paired).sort((a, b) => b.s - a.s)
   const init = E.filter(e => Math.abs((e.a % 5) - (e.b % 5)) + Math.abs(((e.a / 5) | 0) - ((e.b / 5) | 0)) === 1).sort((a, b) => b.s - a.s)[start]
   C[init.a] = plan[init.a]
   C[init.b] = init.B
@@ -587,8 +593,10 @@ export function run(MA, pr, look, {ids = [...Array(15).keys()], seed = 1, log = 
     ],
     1
   )
+  pts.push(...more)
+  byq.push(...more)
   for (const r of [3, 2, 2]) {
-    many(600)
+    many(600 + (more.length ? 600 : 0))
     info = settle(
       [
         [r, 2],
@@ -596,6 +604,13 @@ export function run(MA, pr, look, {ids = [...Array(15).keys()], seed = 1, log = 
       ],
       1
     )
+  }
+  // 두 장에서만 보이는 점도 더해 한 번 더 맞춘다.
+  for (let i = 0; i < lone; i++) {
+    const keep = settle([[2, 1]], 1)
+    if (!keep) break
+    info = {...keep, n3: info.n3}
+    many(1200)
   }
   info.foc = C.map(c => c?.f)
   const use = C.map(c => !!c)

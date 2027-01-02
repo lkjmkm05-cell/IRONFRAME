@@ -4,7 +4,7 @@ import {look, F0, mul, tr, exp, app, lens, fund, samp} from './math.js'
 
 import {scope, crop, cut, neighbours, agree, mid} from './depth.js'
 import {put, visible, far} from './place.js'
-import {sculpt} from './shape.js'
+import {sculpt, inHead} from './shape.js'
 import {split, sixteen} from './split.js'
 
 const unfit = (why, code) => Object.assign(Error(why), {unfit: true, code})
@@ -36,10 +36,16 @@ function upright(C) {
 }
 
 // 네 사진이 찍힌 자리를 찾는다.
-async function locate(crew, grays, say) {
+async function locate(crew, grays, masks, say, {least, more = true, lone = 0} = {}) {
   const jobs = []
-  for (let i = 0; i < 4; i++) for (let n = 0; n < 4; n++) jobs.push({gray: grays[i], i, n})
+  for (let i = 0; i < 4; i++) for (let n = 0; n < 4; n++) jobs.push({gray: grays[i], i, n, least})
   const found = await crew.run('features', jobs, {each: f => say(0.3 * f)})
+  // 카메라 대신 로봇을 돌려 찍으면 배경은 제자리에 남는다. 기체 위의 점만 쓴다.
+  found.forEach((l, i) => {
+    const {g, w, h} = grays[jobs[i].i],
+      m = masks[jobs[i].i]
+    if (g) found[i] = l.filter(p => m[Math.min((h >> 1) - 1, p.y >> 1) * (w >> 1) + Math.min((w >> 1) - 1, p.x >> 1)])
+  })
   const pairs = []
   for (let a = 0; a < 4; a++)
     for (let b = a + 1; b < 4; b++) {
@@ -68,7 +74,8 @@ async function locate(crew, grays, say) {
     })),
     {each: f => say(0.4 + 0.15 * f)}
   )
-  await crew.share('cameras', {pairs: links, poses, grays})
+  const extra = more ? grays.map((_, i) => found.filter((_, k) => jobs[k].i === i).flatMap(l => l.map(({x, y, s}) => ({x, y, s})))) : []
+  await crew.share('cameras', {pairs: links, poses, grays, extra, lone})
   const starts = links.filter(e => Math.abs(e.a - e.b) === 1).length
   const tries = (
     await crew.run(
@@ -150,8 +157,11 @@ const tall = 0.875,
   neck = [-0.0056341, 0.2385477, 0.0032698]
 export function canon(packed, count, rig) {
   const s = tall / rig.height,
-    t = neck.map((v, k) => v - s * rig.pins.head[k]),
-    pos = new Float32Array(9 * count)
+    t = neck.map((v, k) => v - s * rig.pins.head[k])
+  return frameOf(packed, count, s, t)
+}
+function frameOf(packed, count, s, t) {
+  const pos = new Float32Array(9 * count)
   for (let i = 0; i < pos.length; i++) pos[i] = s * packed[i] + t[i % 3]
   return {
     pos,
@@ -164,6 +174,21 @@ export function canon(packed, count, rig) {
       for (let i = 0; i < o.length; i++) o[i] = (X[i] - t[i % 3]) / s
       return o
     }
+  }
+}
+// 머리와 몸의 비율, 목의 깊이는 로봇마다 다르다. 다듬는 길이는 머리에 맞춰 정했으므로 찾아낸 머리가 정한 크기와 자리에 오게 좌표를 바꾼다.
+export function centre(packed, count, frame, p) {
+  const g = goal.scale / Math.exp(p[6]),
+    at = put(p, mid),
+    c = goal.aim.map((v, k) => v - g * at[k])
+  return {
+    frame: frameOf(
+      packed,
+      count,
+      g * frame.s,
+      frame.t.map((v, k) => g * v + c[k])
+    ),
+    p: [...p.slice(0, 3), ...c.map((v, k) => g * p[3 + k] + v), Math.log(goal.scale)]
   }
 }
 const spot = {at: [-0.001, 0.32, 0.03], r: 0.2}
@@ -213,7 +238,7 @@ async function place(crew, mesh, body, pos, labels, keys, pin, say) {
       mask,
       width: 2 * body.width,
       height: 2 * body.height,
-      own: visible(pos, labels, keys, matrix, body.width, body.height)
+      ...visible(pos, labels, keys, matrix, body.width, body.height)
     }))
   await crew.share('seat', {mesh, views, head, pin, lo, hi})
   const team = 8,
@@ -232,7 +257,7 @@ async function place(crew, mesh, body, pos, labels, keys, pin, say) {
     for (const v of l) if (v[0] > 0 && o.length < n && o.every(u => far(mesh.P, u[1], v[1], hi - lo) > g)) o.push(v)
     return o
   }
-  let pool = sort(await all('begin', i => ({seed: 100 + i, tries}), 0, 0.55)),
+  let pool = sort(await all('begin', i => ({seed: 100 + i, tries, part: i, parts: team}), 0, 0.55)),
     step = 0
   // 처음 두 번은 서로 떨어진 후보의 둘레를, 마지막에는 가장 좋은 셋의 둘레를 다시 푼다.
   for (const [n, g, weight] of [
@@ -257,7 +282,7 @@ async function place(crew, mesh, body, pos, labels, keys, pin, say) {
   return {p: top[i][1], points: top[i][0], spread: gap[i], ...top[i][2]}
 }
 
-// 처음 어림한 크기와 자리가 많이 달랐으면 몸에 맞춘 결과로 고쳐 다시 잰다.
+// 몸에 견준 머리의 크기가 예상과 많이 다르면 사진을 아주 멀리서나 가까이서 찍은 것이다. 크기를 고쳐 다시 잰다.
 const goal = {scale: 0.3515}
 function drift({p}) {
   const s = Math.exp(p[6]) / goal.scale,
@@ -282,22 +307,20 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
   lens(back)
   await crew.share('lens', {width: back.width, height: back.height, focal: back.focal})
   const grays = back.photos.map(rgb => grey({rgb, width: back.width, height: back.height}))
-  let {best, ...facts} = await locate(crew, grays, f => say('자리', f))
+  let {best, ...facts} = await locate(crew, grays, back.masks, f => say('자리', f))
   log('자리', {...facts, ms: clock()})
   const poor = () => !best || best.n3 < 30
   if (poor()) {
     // 오른쪽 뒤와 왼쪽 뒤를 바꿔 넣는 일이 가장 흔하다.
     for (const list of [back.photos, back.masks, grays]) [list[1], list[2]] = [list[2], list[1]]
-    ;({best, ...facts} = await locate(crew, grays, f => say('자리', f)))
+    ;({best, ...facts} = await locate(crew, grays, back.masks, f => say('자리', f)))
     log('바꾼 자리', {...facts, ms: clock()})
   }
   if (poor()) throw unfit('네 사진이 서로 이어지지 않습니다.', 'link')
-  const frame = canon(packed, labels.length, rig),
-    {keys} = rig,
-    pin = frame.point(rig.pins.head),
-    around = {at: spot.at.map((v, k) => (v - frame.t[k]) / frame.s), r: spot.r / frame.s},
-    near = split(packed.subarray(0, 9 * labels.length), around)
-  const shown = {...body, views: body.views.map(v => ({...v, matrix: frame.matrix(v.matrix), eye: frame.point(v.eye)}))}
+  const {keys} = rig,
+    over = frame => ({...body, views: body.views.map(v => ({...v, matrix: frame.matrix(v.matrix), eye: frame.point(v.eye)}))})
+  let frame = canon(packed, labels.length, rig),
+    shown = over(frame)
   let fit = settle(best),
     head,
     C,
@@ -306,50 +329,47 @@ export async function rebuild({packed, labels, rig, body, back}, crew, {say = ()
     C = best.C.map(c => ({R: c.R, f: c.f, c: moved(fit, c.c)}))
     head = await measure(crew, 'head', C, back, grays, most, f => say('깊이', (round + 0.9 * f) / 2))
     log('깊이', {sure: head.sure, faces: head.mesh.I.length / 3, ms: clock()})
-    seat = await place(crew, head.mesh, shown, frame.pos, labels, keys, pin, f => say('맞춤', (round + f) / 2))
+    seat = await place(crew, head.mesh, shown, frame.pos, labels, keys, frame.point(rig.pins.head), f => say('맞춤', (round + f) / 2))
     log('맞춤', {...seat, ms: clock()})
     scope('head')
     const d = drift(seat)
     log('어긋남', d)
     // 몸과 거의 이어지지 않으면 다른 로봇이다. 다시 재지 않는다.
     if (seat.points < 100 || seat.good < 40) break
-    if (round || (Math.abs(Math.log(d.s)) < 0.12 && d.off < 0.03)) break
-    // 지금 좌표의 점 q는 머리의 바라는 자리에 해당한다. 그 점이 한가운데로, 크기는 기준으로 오게 한다.
-    const R = exp(seat.p.slice(0, 3)),
-      back0 = app(
-        tr(R),
-        goal.aim.map((v, k) => v - seat.p[3 + k])
-      ).map((v, k) => v / Math.exp(seat.p[6]) + [0, -0.045, -0.1][k]),
-      was = fit
-    const q = back0.map((v, k) => (v - was.to[k]) / was.scale + was.from[k])
-    fit = {scale: was.scale * d.s, from: q, to: was.to}
+    if (round || Math.abs(Math.log(d.s)) < 0.45) break
+    fit = {...fit, scale: fit.scale * d.s}
   }
   if (!fits(seat)) throw unfit('머리가 몸 사진의 머리와 맞지 않습니다.', 'place')
+  const own = centre(packed, labels.length, frame, seat.p)
+  frame = own.frame
+  shown = over(frame)
+  const around = {at: spot.at.map((v, k) => (v - frame.t[k]) / frame.s), r: spot.r / frame.s},
+    near = split(packed.subarray(0, 9 * labels.length), around)
   const wide = await measure(crew, 'wide', C, back, grays, most, f => say('목 둘레', f))
   log('목 둘레', {sure: wide.sure, faces: wide.mesh.I.length / 3, ms: clock()})
   say('다듬기', 0)
   const {P, L} = refine(frame.pos, labels, near),
-    done = sculpt({pb: seat.p, head, wide, back, body: shown, pos: P, lab: L, keys})
+    done = sculpt({pb: own.p, head, wide, back, body: shown, pos: P, lab: L, keys})
   say('다듬기', 1)
-  log('다듬기', {score: done.score, before: done.before, plane: done.plane, faces: done.J.length / 3, ms: clock()})
+  log('다듬기', {score: done.score, before: done.before, back: done.back, plane: done.plane, faces: done.J.length / 3, ms: clock()})
   const {score} = done
   if (score.stray > limits.stray || score.hole > limits.hole || score.front > limits.front)
     throw unfit('만든 뒷머리가 사진과 많이 다릅니다.', 'score')
   return {...pack(done, P, frame), ...around}
 }
 // 앞에서만 보일 옛 면을 머리(1)와 날개·어깨(2)로, 새 면을 머리와 가슴으로 나눈다. 좌표는 몸의 것으로 되돌린다.
-export function pack({X, J, C, gone}, P, frame) {
+export function pack({X, J, C, gone, low: neck = 0.258}, P, frame) {
   const hide = new Uint8Array(gone.length),
     head = [],
     chest = []
   gone.forEach((g, f) => {
     if (!g) return
     const c = [0, 1, 2].map(k => (P[9 * f + k] + P[9 * f + 3 + k] + P[9 * f + 6 + k]) / 3)
-    hide[f] = Math.abs(c[0] + 0.001) < (c[1] > 0.335 ? 0.11 : 0.066) && c[2] > -0.02 && c[1] > 0.25 ? 1 : 2
+    hide[f] = inHead(c, neck) ? 1 : 2
   })
   for (let t = 0; t < J.length; t += 3) {
     const c = [0, 1].map(k => (X[3 * J[t] + k] + X[3 * J[t + 1] + k] + X[3 * J[t + 2] + k]) / 3),
-      low = Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : 0.258,
+      low = Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : neck,
       v = [J[t], J[t + 1], J[t + 2]]
     if (c[1] > low - 0.006) head.push(...v)
     if (c[1] < low + 0.006) chest.push(...v)

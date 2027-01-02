@@ -1,7 +1,9 @@
 // 사람이 점을 찍지 않고 뒤쪽 사진으로 만든 머리를 몸에 맞춘다. 아는 것은 몸 사진의 카메라뿐이다.
 // 1) 여러 크기·자리·방향에서 머리를 작은 몸 사진에 비춰 보고 2) 좋은 것만 다듬은 뒤 3) 작은 조각의 어긋남을 재서 맞춘다.
 import {app, solve, exp, mul, logR, rng} from './math.js'
-const OFF = [0, -0.045, -0.1]
+const OFF = [0, -0.045, -0.1],
+  HID = 0.004,
+  CORE = [0.023, -0.045, -0.13]
 // 머리 좌표를 몸 좌표로. 값 일곱 개는 회전 셋, 자리 셋, 크기의 로그다.
 export const put = (p, X) => {
   const v = app(
@@ -11,11 +13,12 @@ export const put = (p, X) => {
     s = Math.exp(p[6])
   return v.map((t, k) => p[3 + k] + s * t)
 }
-// 몸 사진의 화소마다 몸 모형의 어느 부위가 보이는지 그린다. 1 머리, 2 가슴, 3 그 밖, 0 배경
+// 몸 사진의 화소마다 몸 모형의 어느 부위가 보이는지(1 머리, 2 가슴, 3 그 밖, 0 배경)와, 머리가 아닌 면까지의 거리를 그린다.
 export function visible(P, L, keys, m, W, H) {
   const out = new Uint8Array(W * H),
     cls = keys.map(n => (n === 'head' ? 1 : n === 'chest' ? 2 : 3)),
-    z = new Float32Array(W * H).fill(1e9)
+    z = new Float32Array(W * H).fill(1e9),
+    deep = new Float32Array(W * H).fill(1e9)
   for (let f = 0; f < L.length; f++) {
     const q = [0, 3, 6].map(o => {
         const [a, b, c] = [P[9 * f + o], P[9 * f + o + 1], P[9 * f + o + 2]],
@@ -36,9 +39,10 @@ export function visible(P, L, keys, m, W, H) {
           z[o] = d
           out[o] = cls[L[f]]
         }
+        if (cls[L[f]] !== 1 && d < deep[o]) deep[o] = d
       }
   }
-  return out
+  return {own: out, deep, front: z}
 }
 // 두 자리가 얼마나 다른지: 머리 점들이 옮겨 간 거리의 가운데값을 키의 백분율로
 export function far(P, a, b, h) {
@@ -53,6 +57,15 @@ export function far(P, a, b, h) {
   return (100 * d[d.length >> 1]) / h
 }
 
+// 밝기가 달라도 같은 색으로 묶는다. 흰색·회색·검정과 열두 가지 색상
+const kind = (r, g, b) => {
+  const v = Math.max(r, g, b),
+    d = v - Math.min(r, g, b)
+  if (v < 60) return 0
+  if (d < 0.27 * v) return v < 140 ? 1 : 2
+  const h = v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return 3 + (Math.round(2 * h) % 12)
+}
 // mesh는 머리, views는 몸 사진의 카메라와 {rgb,width,height,mask,own}(윤곽은 사진의 절반 크기), head는 몸 모형의 머리 면이다.
 export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
   const V = new Map(list.map(v => [v.slot, v])),
@@ -65,8 +78,15 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
       w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
     for (const i of [a, b, c]) for (let k = 0; k < 3; k++) NM[i + k] += w[k]
   }
+  // 머리 한가운데 둘레에서 본 색만 머리의 색으로 친다. 몸 모형은 등의 판이나 날개까지 머리로 나눌 때가 있다.
+  const tint = new Float64Array(15)
+  for (let i = 0; i < n; i++)
+    if (COL[4 * i + 3] && Math.hypot(P[3 * i] - CORE[0], P[3 * i + 1] - CORE[1], P[3 * i + 2] - CORE[2]) < 0.13)
+      tint[kind(...COL.subarray(4 * i, 4 * i + 3))]++
+  const most = Math.max(...tint),
+    ours = tint.map(v => (v > 0.04 * most ? 1 : 0))
   const ALL = []
-  for (let i = 0; i < n; i++) if (COL[4 * i + 3]) ALL.push(i)
+  for (let i = 0; i < n; i++) if (COL[4 * i + 3] && ours[kind(...COL.subarray(4 * i, 4 * i + 3))]) ALL.push(i)
   const srt = k => ALL.map(i => P[3 * i + k]).sort((a, b) => a - b),
     q5 = [0, 1, 2].map(k => {
       const r = srt(k)
@@ -77,7 +97,7 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     WIDE = q5[0][2] - q5[0][0]
   // 몸 사진을 1/den 크기로 줄여 밝기와 초록 정도를 잰다
   function pyr(s, den) {
-    const {rgb: d, width: w, height: h, mask, own} = V.get(s),
+    const {rgb: d, width: w, height: h, mask, own, deep} = V.get(s),
       W = (w / den) | 0,
       H = (h / den) | 0,
       mw = w >> 1,
@@ -85,7 +105,8 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     const L = new Float32Array(W * H),
       G = new Float32Array(W * H),
       M = new Uint8Array(W * H),
-      O = new Uint8Array(W * H)
+      O = new Uint8Array(W * H),
+      D = new Float32Array(W * H)
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         let r = 0,
@@ -106,11 +127,16 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
         L[y * W + x] = 0.3 * r + 0.59 * g + 0.11 * b
         G[y * W + x] = g - (r + b) / 2
         M[y * W + x] = mask[o] ? 1 : 0
-        O[y * W + x] = own[o]
+        O[y * W + x] = own[o] === 1 && M[y * W + x] && !ours[kind(r, g, b)] ? 4 : own[o]
+        D[y * W + x] = deep[o] - HID
       }
-    let hn = 0
-    for (const o of O) if (o === 1) hn++
-    return {L, G, M, O, hn, W, H}
+    let hn = 0,
+      odd = 0
+    for (const o of O) {
+      if (o === 1) hn++
+      if (o === 4) odd++
+    }
+    return {L, G, M, O, D, hn, odd: odd / (hn + odd + 1), W, H}
   }
   const cam = s => V.get(s).matrix
   const YL = new Float32Array(n),
@@ -153,7 +179,8 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     }
     return hit
   }
-  function corr(im, hit, id) {
+  // 몸 모형보다 뒤에 놓인 곳은 가려져 보이지 않는다. 등의 판이나 날개가 머리를 가리는 로봇이 있다.
+  function corr(im, hit, id, z) {
     let a = 0,
       b = 0,
       aa = 0,
@@ -169,12 +196,17 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     let cov = 0,
       see = 0
     for (const q of hit) {
+      if (z[q] > im.D[q]) continue
       if (!im.M[q]) {
         miss++
         see++
         continue
       }
-      if (im.O[q] === 3) continue
+      if (im.O[q] === 4) {
+        miss += 0.3
+        see += 0.3
+        continue
+      }
       see++
       if (im.O[q] === 1) cov++
       const i = id[q],
@@ -198,7 +230,10 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     const sx = aa - (a * a) / N + gg - (g * g) / N,
       sy = bb - (b * b) / N + hh - (h * h) / N,
       c = ab - (a * b) / N + gh - (g * h) / N
-    return [c / Math.sqrt(sx * sy + 1) - (1.5 * miss) / see + (COV * cov) / (im.hn + 1), N]
+    // 몸 모형의 머리에 다른 부품이 많이 섞인 로봇은 무늬보다 머리 색 부분과 겹친 넓이를 본다.
+    const like = c / Math.sqrt(sx * sy + 1),
+      same = cov / (hit.length + im.hn - cov + 1)
+    return [like * (1 - im.odd) - (1.5 * miss) / see + ((COV + 0.5 * im.odd) * cov) / (im.hn + 1) + 2 * im.odd * same, N]
   }
   function total(p, IM, pts, B) {
     {
@@ -211,7 +246,7 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
       w = 0
     for (const [s, im] of IM) {
       const hit = draw(p, s, im, pts, B.z, B.id),
-        [c, m] = corr(im, hit, B.id),
+        [c, m] = corr(im, hit, B.id, B.z),
         k = Math.sqrt(Math.max(m, 60))
       t += k * c
       w += k
@@ -239,6 +274,27 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
           k = hk(...X)
         HG.has(k) ? HG.get(k).push(X) : HG.set(k, [X])
       }
+  }
+  // 몸 모형의 머리에서, 보이는 사진마다 색이 머리와 다른 곳은 다른 부품이다. 절반 넘게 섞였을 때만 걷어 낸다.
+  {
+    const drop = new Set()
+    let all = 0
+    for (const [k, l] of HG) {
+      let yes = 0,
+        no = 0
+      for (const X of l.filter((_, i) => i % Math.max(1, l.length >> 2) === 0))
+        for (const {matrix: m, rgb, width, height, front} of V.values()) {
+          const w = m[3] * X[0] + m[7] * X[1] + m[11] * X[2] + m[15],
+            x = (width * (0.5 + (0.5 * (m[0] * X[0] + m[4] * X[1] + m[8] * X[2] + m[12])) / w)) | 0,
+            y = (height * (0.5 - (0.5 * (m[1] * X[0] + m[5] * X[1] + m[9] * X[2] + m[13])) / w)) | 0
+          if (x < 0 || y < 0 || x >= width || y >= height || w > front[(y >> 1) * (width >> 1) + (x >> 1)] + 0.004) continue
+          const o = 3 * (y * width + x)
+          ours[kind(rgb[o], rgb[o + 1], rgb[o + 2])] ? yes++ : no++
+        }
+      all++
+      if (no >= yes) drop.add(k)
+    }
+    if (drop.size > 0.5 * all) for (const k of drop) HG.delete(k)
   }
   const YS = srt(1),
     yc = YS[(YS.length * 0.999) | 0] - (YS[(YS.length * 0.999) | 0] - MID[1]) * 0.62,
@@ -269,6 +325,49 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     }
     return o
   }
+  // 몸 모형 머리까지의 거리를 미리 재어 둔 칸. 거리만 어림할 때 쓴다.
+  const GAP = 0.003,
+    FAR = 0.02,
+    field = new Map(),
+    gk = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512
+  const shell = () => {
+    const seen = new Set(),
+      n = Math.ceil(FAR / GAP),
+      ball = []
+    for (let x = -n; x <= n; x++)
+      for (let y = -n; y <= n; y++)
+        for (let z = -n; z <= n; z++) {
+          const d = GAP * Math.hypot(x, y, z)
+          if (d < FAR) ball.push([x, y, z, d])
+        }
+    for (const l of HG.values())
+      for (const X of l) {
+        const c = X.map(v => Math.round(v / GAP)),
+          k = gk(...c)
+        if (seen.has(k)) continue
+        seen.add(k)
+        for (const [x, y, z, d] of ball) {
+          const q = gk(c[0] + x, c[1] + y, c[2] + z)
+          if (!(field.get(q) <= d)) field.set(q, d)
+        }
+      }
+  }
+  const hug = p => {
+    if (!field.size) shell()
+    const R = exp(p.slice(0, 3)),
+      k = Math.exp(p[6])
+    let s = 0
+    for (const i of TP) {
+      const a = P[3 * i] - OFF[0],
+        b = P[3 * i + 1] - OFF[1],
+        c = P[3 * i + 2] - OFF[2],
+        q = [0, 1, 2].map(e => Math.round((p[3 + e] + k * (R[3 * e] * a + R[3 * e + 1] * b + R[3 * e + 2] * c)) / GAP)),
+        d = field.get(gk(...q)) ?? FAR
+      s += 1 - (d / FAR) ** 2
+    }
+    return s / TP.length
+  }
+  const crown = (l, r) => l.reduce((a, v) => a + 1 - (v[2] / r) ** 2, 0) / TP.length
   const TH = 0.6,
     COV = 0.3
   const pick = (r, m) => {
@@ -313,14 +412,14 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
       for (let y = Math.max(rr + rad, y0); y < Math.min(H - rr - rad, y1); y += st)
         for (let x = Math.max(rr + rad, x0); x < Math.min(W - rr - rad, x1); x += st) {
           const o = y * W + x
-          if (z[o] > 1e8 || im.O[o] === 3 || !im.M[o]) continue
+          if (z[o] > 1e8 || z[o] > im.D[o] || im.O[o] === 4 || !im.M[o]) continue
           const S = []
           let a = 0,
             g = 0
           for (let j = -rr; j <= rr; j++)
             for (let i = -rr; i <= rr; i++) {
               const q = o + j * W + i
-              if (z[q] < 1e8 && im.O[q] !== 3 && Math.abs(z[q] - z[o]) < 0.05) {
+              if (z[q] < 1e8 && z[q] < im.D[q] && im.O[q] !== 4 && Math.abs(z[q] - z[o]) < 0.05) {
                 S.push([j * W + i, YL[id[q]], YG[id[q]]])
                 a += S.at(-1)[1]
                 g += S.at(-1)[2]
@@ -484,10 +583,14 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
       B2 = board(I2),
       p2 = pick(r, 16000)
     // 둘레를 좁혀 가며 더 나은 자리를 찾는다
-    const climb = (p, IM, pts, B, sg, N) => {
-      let b = total(p, IM, pts, B),
-        g = 1,
-        ok = 0
+    const climb = (p, IM, pts, B, sg, N, band, shape = 0) => {
+      // shape를 주면 뿔과 정수리가 몸 모형의 면에 얼마나 붙는지도 함께 본다.
+      const rate = p => {
+        const s = total(p, IM, pts, B)
+        return shape && s > -1 ? s + shape * hug(p) : s
+      }
+      let b = rate(p),
+        g = 1
       for (let t = 0; t < N; t++) {
         const c = app(
             exp(p.slice(0, 3)),
@@ -495,13 +598,13 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
           ).map((v, k) => p[3 + k] + Math.exp(p[6]) * v),
           dw = [G(), G(), G()].map(v => v * sg * g * 2),
           w = logR(mul(exp(dw), exp(p.slice(0, 3)))),
-          ls = p[6] + G() * sg * g * 1.5,
+          ls = Math.max(band[0], Math.min(band[1], p[6] + G() * sg * g * 1.5)),
           v = app(
             exp(w),
             MID.map((v, k) => v - OFF[k])
           ),
           q = [...w, ...c.map((t, k) => t + G() * sg * g * h * 0.3 - Math.exp(ls) * v[k]), ls],
-          s = total(q, IM, pts, B)
+          s = rate(q)
         if (s > b) {
           b = s
           p = q
@@ -529,8 +632,7 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
           M.g = g.length
         }
         const c = total(p, I2, p2, B2)
-        const near3 = pairs3(p, 0.01),
-          top3 = near3.reduce((a, v) => a + 1 - (v[2] / 0.01) ** 2, 0) / TP.length
+        const top3 = crown(pairs3(p, 0.01), 0.01)
         fin.push([
           c < -1 ? 0 : good + (ICP === 1 ? 30 * c + 200 * top3 : 60 * c + 100 * top3),
           p,
@@ -558,18 +660,22 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
     return {r, G, climb, polish, shake, p2, I2, B2}
   }
   return {
-    begin({seed, tries}) {
+    begin({seed, tries, part = 0, parts = 1}) {
       ICP = 1
+      // 큰 머리는 몸 사진을 넓게 덮어 처음 점수가 높다. 일꾼마다 크기의 구간을 나눠 맡는다.
+      const from = Math.log((h * 0.16) / WIDE),
+        wide = Math.log(0.45 / 0.16) / parts,
+        band = [from + wide * part, from + wide * (part + 1)]
       const {r, G, climb, polish, p2, I2, B2} = session(seed),
         I4 = small(8),
         B = board(I4),
         pts = pick(r, 5000),
         out = []
       for (let t = 0; t < tries; t++) {
-        const ls = Math.log((h * (0.18 + 0.27 * r())) / WIDE),
+        const ls = band[0] + wide * r(),
           p = make(
             yaw0 + G() * 0.15,
-            G() * 0.15,
+            G() * 0.3,
             G() * 0.07,
             [pin[0] + G() * 0.02 * h, pin[1] + h * (0.01 + 0.17 * r()), pin[2] + (r() - 0.5) * 0.24 * h],
             ls
@@ -582,10 +688,10 @@ export function seat({mesh: {P, I, C: COL}, views: list, head, pin, lo, hi}) {
         }
       }
       let top = out
-        .map(([, p]) => climb(p, I4, pts, B, 0.06, 260))
+        .map(([, p]) => climb(p, I4, pts, B, 0.06, 400, band))
         .sort((a, b) => b[0] - a[0])
         .slice(0, 3)
-      top = top.map(([, p]) => climb(p, I2, p2, B2, 0.03, 220)).sort((a, b) => b[0] - a[0])
+      top = top.map(([, p]) => climb(p, I4, pts, B, 0.05, 300, band, 0.6)).map(([, p]) => climb(p, I2, p2, B2, 0.02, 120, band, 0.6)).sort((a, b) => b[0] - a[0])
       return polish(top.slice(0, 2), [
         [16, 8, 8],
         [10, 8, 5],

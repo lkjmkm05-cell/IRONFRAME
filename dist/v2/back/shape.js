@@ -4,6 +4,10 @@ import {W, N, proj} from './depth.js'
 import {put} from './place.js'
 import {lean} from './lean.js'
 
+// 목 위의 머리에 드는 새 면과, 몸 모형에서 머리 자리에 있는 면
+export const above = (c, low) => c[1] > (Math.abs(c[0] + 0.001) > 0.058 ? 0.315 : low)
+export const inHead = (c, low) => Math.abs(c[0] + 0.001) < (c[1] > 0.335 ? 0.11 : 0.066) && c[2] > -0.02 && c[1] > low - 0.008
+
 // pb는 머리를 몸에 놓는 값, head와 wide는 {mesh,cams,fills}, back은 뒤쪽 사진, body는 몸 사진, pos·lab은 잘게 나눈 몸의 면이다.
 export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, want = 60000) {
   const info = {keys},
@@ -179,6 +183,7 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
   // 1. 새 머리와 목 둘레를 얹고, 새 사진에 비추어 실제로 없는 몸의 면을 찾는다
   function assemble() {
     const BOT = 0.266,
+      RIM = 0.215,
       cx = -0.001
     // 몸 모형에서 가장 가까운 면이 어느 부품인지
     const size = 0.012,
@@ -225,6 +230,33 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
       for (let i = 0; i < m; i++)
         ok[i] = C[4 * i + 3] && own([X[3 * i], X[3 * i + 1], X[3 * i + 2]], [nm[3 * i], nm[3 * i + 1], nm[3 * i + 2]], C, i) ? 1 : 0
       return {X, I, C, nm, ok, m}
+    }
+    // 머리에 둘러싸인 작은 다른 색은 센서나 무늬다. 함께 가져온다
+    const inlay = (q, odd) => {
+      const par = Int32Array.from({length: q.m}, (_, i) => i),
+        fd = x => {
+          while (par[x] !== x) x = par[x] = par[par[x]]
+          return x
+        },
+        open = new Set(),
+        count = new Map()
+      let all = 0
+      for (const v of q.ok) all += v
+      for (let t = 0; t < q.I.length; t += 3)
+        for (let k = 0; k < 3; k++) {
+          const a = q.I[t + k],
+            b = q.I[t + ((k + 1) % 3)]
+          if (odd[a] && odd[b]) par[fd(a)] = fd(b)
+        }
+      for (let t = 0; t < q.I.length; t += 3)
+        for (let k = 0; k < 3; k++) {
+          const a = q.I[t + k],
+            b = q.I[t + ((k + 1) % 3)]
+          if (odd[a] && !odd[b] && !q.ok[b]) open.add(fd(a))
+          if (odd[b] && !odd[a] && !q.ok[a]) open.add(fd(b))
+        }
+      for (let i = 0; i < q.m; i++) if (odd[i]) count.set(fd(i), (count.get(fd(i)) ?? 0) + 1)
+      for (let i = 0; i < q.m; i++) if (odd[i] && !open.has(fd(i)) && count.get(fd(i)) < 0.05 * all) q.ok[i] = 1
     }
     const big = (q, share = 0.02) => {
       let J = []
@@ -333,12 +365,23 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
       headTint = palette(narrow.mesh, q => Math.abs(q[0] - cx) < 0.045 && q[1] > 0.3 && q[1] < 0.345 && q[2] < 0.06),
       backTint = palette(wide.mesh, q => Math.abs(q[0] - cx) < 0.07 && q[1] < 0.25),
       headish = (C, i) => headTint[shade(C, i)] > 0.5 * backTint[shade(C, i)]
-    const B = part(
-      narrow.mesh,
-      pb,
-      (q, n, C, i) => box(q) && -0.35 * n[2] * 1 + 0.6 * n[1] > -0.15 && n[2] < 0.55 && q[2] > -0.045 && (q[1] > 0.3 || headish(C, i))
-    )
+    // 뒤통수의 아래 테두리가 낮은 로봇이 있다. 머리 색이 이어지는 데까지는 머리로 본다
+    const odd = new Uint8Array(narrow.mesh.P.length / 3),
+      B = part(narrow.mesh, pb, (q, n, C, i) => {
+        const rim = q[1] > RIM && q[1] <= BOT && Math.abs(q[0] - cx) < 0.06
+        if (!(rim || box(q)) || q[2] <= -0.045) return false
+        if (-0.35 * n[2] + 0.6 * n[1] > -0.15 && n[2] < 0.55 && ((q[1] > 0.3 && !rim) || headish(C, i))) return true
+        odd[i] = 1
+        return false
+      })
+    inlay(B, odd)
     B.J = big(B)
+    {
+      const y = []
+      for (const i of B.J) if (Math.abs(B.X[3 * i] - cx) < 0.05) y.push(B.X[3 * i + 1])
+      y.sort((a, b) => a - b)
+      info.low = Math.min(0.258, (y[(y.length * 0.01) | 0] ?? 1) - 0.004)
+    }
     const cell = 0.004,
       key = (x, y, z) => (Math.floor(x / cell) + 500) * 1e6 + (Math.floor(y / cell) + 500) * 1e3 + Math.floor(z / cell) + 500,
       g = new Set()
@@ -1338,10 +1381,113 @@ export function sculpt({pb, head: narrow, wide, back, body, pos, lab, keys}, wan
     return {X: cat(Float32Array, NX, X2), J: cat(Uint32Array, NJ, J2), C: cat(Uint8Array, NC, C2), gone}
   }
 
+  // 5. 머리 아래의 등판은 원래 몸 모형이 더 깔끔할 때가 많다. 가까이 찍은 사진의 색과 견주어 원래 면이 크게 틀리지 않으면 그대로 둔다
+  function plate({X, J, C, gone}) {
+    const mid = (A, a, b, c) => [0, 1, 2].map(k => (A[a + k] + A[b + k] + A[c + k]) / 3),
+      old = f => mid(pos, 9 * f, 9 * f + 3, 9 * f + 6),
+      up = [],
+      down = []
+    for (let t = 0; t < J.length; t += 3) (above(mid(X, 3 * J[t], 3 * J[t + 1], 3 * J[t + 2]), info.low) ? up : down).push(J[t], J[t + 1], J[t + 2])
+    const still = gone.slice(),
+      crown = model({gone: new Uint8Array(gone.length).fill(1), X, J: up}),
+      D = LW.cams.map(c => draw(crown, X => proj(c, inv(X)), W, W))
+    const clear = (c, i, x, y) => {
+      const u = Math.round((c.x0 + (x + 0.5) / c.s) / 2),
+        v = Math.round((c.y0 + (y + 0.5) / c.s) / 2)
+      if (u < 4 || v < 4 || u > mw - 5 || v > mh - 5) return false
+      for (let a = -4; a < 5; a += 4) for (let b = -4; b < 5; b += 4) if (mk[i][(v + a) * mw + u + b]) return false
+      return true
+    }
+    // 새 머리를 가리거나 사진에서 배경인 곳에 뜬 면은 되살리지 않는다
+    for (let f = 0; f < gone.length; f++) {
+      if (!gone[f] || inHead(old(f), info.low)) continue
+      const q = inv(old(f))
+      if (
+        !LW.cams.some((c, i) => {
+          const [x, y, d] = proj(c, q).map((v, k) => (k < 2 ? Math.round(v) : v))
+          if (x < 0 || y < 0 || x >= W || y >= W) return false
+          return (D[i].at[y * W + x] >= 0 && d < D[i].z[y * W + x]) || clear(c, i, x, y)
+        })
+      )
+        still[f] = 0
+    }
+    const all = model(),
+      rears = seenFrom([5, 4, 6]).map(s => ({...view.get(s), pr: bodyCam(s, 1), D: draw({...all, one: new Uint8Array(all.one.length)}, bodyCam(s), vw, vh)})),
+      paint = new Map(),
+      colour = f => {
+        if (paint.has(f)) return paint.get(f)
+        const c = old(f),
+          u = [0, 1, 2].map(k => pos[9 * f + 3 + k] - pos[9 * f + k]),
+          v = [0, 1, 2].map(k => pos[9 * f + 6 + k] - pos[9 * f + k]),
+          m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        let best = 0.1,
+          out = null
+        for (const {eye, rgb, pr, D} of rears) {
+          const e = eye.map((a, k) => a - c[k]),
+            d = (e[0] * m[0] + e[1] * m[1] + e[2] * m[2]) / (Math.hypot(...m) * Math.hypot(...e) + 1e-12)
+          if (d < best) continue
+          const [x, y, z] = pr(c),
+            q = Math.round(y / 2) * vw + Math.round(x / 2)
+          if (!(z < D.z[q] + 0.006)) continue
+          best = d
+          const o = 3 * (Math.round(y) * BW + Math.round(x))
+          out = [rgb[o], rgb[o + 1], rgb[o + 2]]
+        }
+        paint.set(f, out)
+        return out
+      }
+    const A = model({gone, X, J}),
+      B = model({gone: still, X, J: up}),
+      kept = f => f >= B.src.length,
+      tone = c => {
+        const s = c[0] + c[1] + c[2] + 30
+        return c.map(v => v / s)
+      }
+    const need = new Uint8Array(X.length / 3)
+    let n = 0,
+      miss = 0,
+      off = 0,
+      dark = 0
+    LW.cams.forEach((c, i) => {
+      const P = draw(A, X => proj(c, inv(X)), W, W),
+        Q = draw(B, X => proj(c, inv(X)), W, W)
+      for (let y = 0; y < W; y++)
+        for (let x = 0; x < W; x++) {
+          const q = y * W + x,
+            f = P.at[q]
+          if (f < A.src.length || above(cen(A, f), info.low)) continue
+          // 원래 면이 없어 뚫려 보이는 목 둘레는 새 면으로 막는다
+          if (Q.at[q] < 0 || Q.z[q] - P.z[q] > 0.04 / sc) for (let k = 0; k < 3; k++) need[J[3 * (f - A.src.length) + k]] = 1
+          if ((x | y) & 1) continue
+          const u = Math.round(c.x0 + (x + 0.5) / c.s),
+            v = Math.round(c.y0 + (y + 0.5) / c.s)
+          if (u < 0 || v < 0 || u >= 2 * mw || v >= 2 * mh || !mk[i][(v >> 1) * mw + (u >> 1)]) continue
+          n++
+          const g = Q.at[q]
+          if (g < 0 || kept(g)) {
+            if (g < 0) miss++
+            continue
+          }
+          const a = colour(B.src[g])
+          if (!a) continue
+          const o = 3 * (v * 2 * mw + u),
+            b = [0, 1, 2].map(k => back.photos[i][o + k] * info.gain[k]),
+            ta = tone(a),
+            tb = tone(b)
+          if (Math.hypot(...ta.map((v, k) => v - tb[k])) > 0.2) off++
+          if (Math.abs(Math.log((a[0] + a[1] + a[2] + 30) / (b[0] + b[1] + b[2] + 30))) > 0.9) dark++
+        }
+    })
+    return {miss: miss / n, off: off / n, dark: dark / n, still, up: up.concat(down.filter((_, t) => [0, 1, 2].some(k => need[down[t - (t % 3) + k]])))}
+  }
+
   const first = mirror(assemble()),
     flip = first.even ? flipper(first.plane) : p => p,
     full = shell(first, solid(flip), flip),
     {X, J, C} = lean(full, want),
-    done = {X, J, C, gone: full.gone}
-  return {...done, score: score(model(done)), before: score(model()), plane: first.plane, gain: info.gain, mirror: info.mirror}
+    done = {X, J, C, gone: full.gone, low: info.low}
+  const {still, up, ...fact} = plate(done)
+  // 색이 다르거나 밝기가 크게 다르면 원래 등판에 머리 같은 엉뚱한 것이 찍혀 있다
+  if (fact.off < 0.3 && fact.dark < 0.1) Object.assign(done, {gone: still, J: Uint32Array.from(up)})
+  return {...done, back: fact, score: score(model(done)), before: score(model()), plane: first.plane, gain: info.gain, mirror: info.mirror}
 }

@@ -12,15 +12,15 @@ import {seat} from './place.js'
 const kept = {}
 let chair
 const jobs = {
-  features: ({gray, i, n}) => sift(gray, i, n),
+  features: ({gray, i, n, least}) => sift(gray, i, n, least),
   match: ({a, b}) => match(a, b),
   meet,
   // 처음 두 장을 바꿔 가며 푼다. 이어지지 않으면 그 출발점만 버린다.
   cameras: ({start}) => {
-    const {pairs, poses, grays} = kept.cameras
+    const {pairs, poses, grays, extra, lone} = kept.cameras
     kept.pyramids ??= grays.map(pyr)
     try {
-      const {C, X, use, n3, per} = run(pairs, poses, look, {start, ids: [0, 1, 2, 3], pics: kept.pyramids})
+      const {C, X, use, n3, per} = run(pairs, poses, look, {start, ids: [0, 1, 2, 3], pics: kept.pyramids, extra, lone})
       return {C: C.slice(0, 4), X, use: use.slice(0, 4), n3, per: per.slice(0, 4)}
     } catch {
       return null

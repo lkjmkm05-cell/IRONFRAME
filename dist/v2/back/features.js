@@ -44,7 +44,7 @@ export function aff(R, n) {
   return [d(X, u), d(X, v), d(Y, u), d(Y, v)]
 }
 const Z = 0.85
-function sift(src, i, n) {
+function sift(src, i, n, least = 0.7) {
   const R = look(i).R,
     nn = NR[n],
     f = -(nn[0] * R[6] + nn[1] * R[7] + nn[2] * R[8])
@@ -100,7 +100,7 @@ function sift(src, i, n) {
         for (let x = 10; x < w - 10; x++) {
           const q = y * w + x,
             v = D[s][q]
-          if (Math.abs(v) < 0.7) continue
+          if (Math.abs(v) < least) continue
           let ok = 1
           for (let t = -1; t <= 1 && ok; t++)
             for (let n = -1; n <= 1 && ok; n++)

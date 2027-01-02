@@ -119,5 +119,5 @@ test('화면에서 고른 틀이 복원과 관절 나누기까지 전해진다',
   assert.match(app,/postMessage\(\{files,skip,head:\$\('headShape'\)\.value\}\)/)
   assert.match(worker,/restoreNine\(files,\{progress,skip,head\}\)/)
   assert.match(recover,/reconstruct\(views,\{[^}]*\bhead\}\)/)
-  assert.match(artic,/fit\(packed,summary\.head\)/)
+  assert.match(artic,/fit\(packed,summary\.head,summary\.arms\)/)
 })

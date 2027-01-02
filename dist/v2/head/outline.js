@@ -7,7 +7,7 @@ export function project({matrix:m,width,height},x,y,z){
 }
 const line=Float32Array.from({length:256},(_,v)=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4)
 const root=t=>t>.008856?Math.cbrt(t):7.787*t+16/116
-function lab(rgba,i){
+export function lab(rgba,i){
   const r=line[rgba[4*i]],g=line[rgba[4*i+1]],b=line[rgba[4*i+2]]
   const x=root((.4124*r+.3576*g+.1805*b)/.9505),y=root(.2126*r+.7152*g+.0722*b),z=root((.0193*r+.1192*g+.9505*b)/1.089)
   // 어두운 쪽은 색이 옅게 재어지므로 밝기로 나눠 같은 장갑의 그늘을 맞춘다.
@@ -15,7 +15,7 @@ function lab(rgba,i){
   return [l,500*(x-y)*k,200*(y-z)*k]
 }
 // 그늘이 져도 같은 장갑으로 보도록 밝기는 덜 본다. 흰색과 검정은 밝기로만 갈리므로 더 본다.
-const apart=(a,b)=>Math.hypot((Math.hypot(b[1],b[2])<12?.4:.25)*(a[0]-b[0]),a[1]-b[1],a[2]-b[2])
+export const apart=(a,b)=>Math.hypot((Math.hypot(b[1],b[2])<12?.4:.25)*(a[0]-b[0]),a[1]-b[1],a[2]-b[2])
 
 // 화소 목록에서 가장 많은 색. 눈과 이마 장식처럼 적은 색에 끌려가지 않는다.
 export function mainColour(view,pixels){

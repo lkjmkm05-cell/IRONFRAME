@@ -42,7 +42,7 @@ export function divisions(rig){
   const lower=above(cuts.R.legTop,'root',legs)
   lower.hang={axis:a.axis,foot:{R:p.footR[1],L:p.footL[1]}}
   const trunk=above(p.chest[1],'chest',lower)
-  let tree=a.face?face(a,p,trunk):split((x,y)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0])),'head',trunk)
+  let tree=a.face?face(a,p,trunk):split((x,y,z)=>Math.min(y-p.head[1],a.headHalf-Math.abs(x-p.head[0]),a.headBack===undefined?height:z-a.headBack),'head',trunk)
   for(const [s,j,sign] of [['R',0,-1],['L',1,1]]){
     if(a.joinedArms&&!a.freed?.includes(s))continue
     const place=y=>{const t=Math.max(0,Math.min(a.gaps.length-1,(y-ground)*a.gaps.length/height-.5));return [Math.floor(t),t%1]}
@@ -54,7 +54,9 @@ export function divisions(rig){
       const [back,edge,middle]=lo.map((v,k)=>v+(hi[k]-v)*t)
       return Math.min(z-back,Math.max(edge-sign*x,z-middle))
     },limb,'wing'+s),{scraps:true}))
-    const limb=arm(s,p,trim||undefined,a.whole?.[s]?'wing'+s:undefined)
+    // 사진에서 팔을 잰 기체는 날개가 어깨 높이까지 솟아 있으므로 어깨 장갑 뒤도 같은 깊이에서 가른다.
+    const cover=a.whole?.[s]?'wing'+s:a.measured&&trim?trim('guard'+s):undefined
+    const limb=arm(s,p,trim||undefined,cover)
     tree=split((x,y)=>{
       const [i,t]=place(y),lo=a.gaps[i]??a.defaultGap,hi=a.gaps[i+1]??lo
       const gap=lo[j]+(hi[j]-lo[j])*t

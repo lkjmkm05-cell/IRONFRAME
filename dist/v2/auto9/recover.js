@@ -5,11 +5,12 @@ import {segment} from './isnet.js'
 import {align} from './order.js'
 import {recall} from './recall.js'
 import {inspectSet,exclusions,foregroundIssue,problem,caution} from '../auto/checks.js'
-import {guard} from './guard.js'
+import {guard,eased} from './guard.js'
 import {checkSurface} from './components.js'
 import {diagnostics} from './check.js'
 import {carve} from '../reconstruction/visual-hull.js'
-import {mouldHead} from '../head/mould.js'
+import {mouldHead,bodyFrame} from '../head/mould.js'
+import {measureArms,uncover} from '../limb/arms.js'
 import {surfaceNets} from '../reconstruction/surface-nets.js'
 import {simplify} from '../reconstruction/simplify.js'
 import {sharpen} from '../reconstruction/sharpen.js'
@@ -43,11 +44,11 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
     matched.views=corrected
     matched.solved=check.solved
   }
-  const {views,solved,order,message}=matched
+  const {views,solved,order,message,lost}=matched
   issue??=matched.issue
   const extent=.68,step=2*extent/(size-1)
   progress?.('정렬 검사',0)
-  const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x))
+  const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x),matched.eased&&eased)
   const {carving,alignment}=guarded
   // 정렬까지는 아홉 칸을 유지하고 형상과 색에는 통과한 시점만 보낸다.
   const projected=guarded.projected.flatMap((v,i)=>alignment.excluded===i+1?[]:[{...v,slot:i+1}])
@@ -59,6 +60,8 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   }
   // 윗면 사진이 빠졌거나 머리를 또렷이 찾지 못하면 윤곽 그대로 만든다.
   const mould=mouldHead(field,{size,extent},projected,head)
+  const body=bodyFrame(field,{size,extent}),limbs=body&&measureArms(projected,body)
+  if(limbs)uncover(field,{size,extent},projected,limbs,body)
   const raw=surfaceNets(field,{size,extent})
   if(!raw.indices.length)throw Error('윤곽이 일치하는 입체 영역이 없습니다. 배경과 촬영 순서를 확인하세요.')
   progress?.('메시',.5)
@@ -78,6 +81,7 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   const warnings=[]
   const masks=views.map(v=>v?.audit??null)
   if(message)warnings.push(message)
+  if(lost)warnings.push('9번 사진에만 찍힌 부분은 다른 사진과 맞지 않아 쓰지 않았습니다.')
   if(alignment.excluded){
     issue??=problem(alignment.excluded,'alignment')
     warnings.push(issue.message,caution(alignment.excluded))
@@ -100,7 +104,7 @@ export function reconstruct(input,{size=224,progress,keepParts=false,issue,recut
   const guess=views.find(v=>v?.guessed)
   if(guess)warnings.push('사진에 렌즈 정보가 없거나 맞지 않아 윤곽으로 화각을 추정했습니다. 35 mm 환산 '+Math.round(guess.mm)+' mm입니다.')
   if(unknown>.05)warnings.push('색상을 확인할 수 없는 표면이 5%를 넘습니다.')
-  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue,head:mould},reports}
+  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue,head:mould,arms:limbs?.arms},reports}
 }
 
 export async function prepareNine(files,{ort,weights,progress,detailed=false,skip}={}){

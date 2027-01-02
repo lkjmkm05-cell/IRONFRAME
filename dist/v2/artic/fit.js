@@ -2,6 +2,7 @@
 // Work entirely from the silhouettes of horizontal triangle intersections.
 // Neither an appearance model nor a landmark table is used.
 import {anatomy} from './anatomy.js'
+import {attach} from './measured.js'
 import {classifier} from './divisions.js'
 import {hanging} from './hanging.js'
 import {stray} from './stray.js'
@@ -83,12 +84,18 @@ function turn(rows,metric,margin=1){
 }
 function center(b,y){return [b.x,y,b.z]}
 // head는 사진에서 잰 머리의 자리(head/mould.js)다. 목이 높게 잡혀도 턱까지 머리로 나눈다.
-export function fit(packed,head){
+// arms는 사진에서 잰 양팔의 자리(limb/arms.js)다. 윤곽으로 팔을 나누지 못했거나 손끝이 다를 때만 쓴다.
+export function fit(packed,head,arms){
   if(!packed.length||packed.length%24||!packed.every(Number.isFinite))bad()
-  const plan=anatomy(packed,sections)
+  let plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
   if(!plan.rig.anatomy.rear)try{return fitSections(packed)}catch{}
+  const other=s=>Math.abs(plan.rig.cuts[s].end-arms[s][0].y)>.06*plan.rig.height
+  const measured=arms&&(!plan.found||sides.some(other))
+  // 어깨 장갑이나 안테나를 팔로 잡았으면 허리와 목도 그 높이에 끌려가므로 처음부터 다시 잰다.
+  if(measured&&plan.found)plan=anatomy(packed,sections,true)
   const {rig}=plan
+  if(measured)attach(rig,arms,packed)
   if(head){
     // 깎고 남은 가슴 윗면이 머리에 얇게 딸려 가지 않도록 턱보다 조금 위에서 나눈다.
     const pin=rig.pins.head,low=head.chin+.008*rig.height
@@ -98,7 +105,7 @@ export function fit(packed,head){
     rig.anatomy.face={drop,half:.62*head.width,tip:(head.kind==='long'?.25:.62)*head.width,front:head.front-pin[2]+.2*head.width,back:head.back-pin[2]}
   }
   let labels=classify(packed,rig)
-  const whole=oneWing(packed,rig,labels)
+  const whole=!rig.anatomy.measured&&oneWing(packed,rig,labels)
   if(whole){rig.anatomy.whole=whole;labels=classify(packed,rig)}
   for(const s of sides){
     const foot=rig.keys.indexOf('foot'+s)

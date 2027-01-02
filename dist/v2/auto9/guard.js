@@ -10,10 +10,12 @@ function median(values){
 // 윗면은 머리 바로 위에서 찍기 어렵다. 앞쪽으로 38도까지 비스듬히 내려다본 사진도 윗면의 모양을 알려 준다.
 // 화면 안에서 돌아간 정도는 촬영 순서를 뜻하므로 둘레와 같은 기준을 쓴다.
 const lean=38
+// 윤곽이 모두 맞을 때만 쓰는 넉넉한 기준이다(ease.js).
+export const eased={ring:30,top:58}
 
 // Compare the estimated ring with the capture protocol, using the peer
 // elevation rather than assuming that the camera was exactly level.
-export function angles(solved){
+export function angles(solved,loose){
   const ring=solved.slice(0,-1)
   const pitch=median(ring.filter(Boolean).map(s=>s.params[4]))
   const spacing=2*Math.PI/ring.length
@@ -22,8 +24,8 @@ export function angles(solved){
     const [,,,a,e,r]=s.params,top=i===ring.length
     // At the pole, roll and azimuth describe one image-plane rotation.
     const yaw=top?degrees(a+r):degrees(a+i*spacing)
-    const tilt=degrees(e-(top?Math.PI/2:pitch)),roll=top?0:degrees(r),half=degrees(spacing)/2
-    return {yaw,tilt,roll,outlier:Math.max(yaw,roll)>half||tilt>(top?lean:half)}
+    const tilt=degrees(e-(top?Math.PI/2:pitch)),roll=top?0:degrees(r),half=loose?.ring??degrees(spacing)/2
+    return {yaw,tilt,roll,outlier:Math.max(yaw,roll)>half||tilt>(top?loose?.top??lean:half)}
   })
 }
 
@@ -45,9 +47,9 @@ export function conflicts(views,extent,size=68){
 }
 
 // 빠진 사진도 각도 계산에서는 원래 자리를 유지한다. 충돌 통계는 참여한 사진끼리만 구한다.
-export function inspectAlignment(views,solved,extent){
+export function inspectAlignment(views,solved,extent,loose){
   const projected=views.map((v,i)=>({...v,...solved[i]}))
-  const offsets=angles(solved)
+  const offsets=angles(solved,loose)
   const {common,alone}=conflicts(projected.filter((_,i)=>solved[i]),extent)
   const typical=median(alone)
   let slot=0
@@ -68,8 +70,8 @@ export function inspectAlignment(views,solved,extent){
   return {projected,checks,common,suspects}
 }
 
-export function guard(views,solved,extent,progress){
-  const {projected,checks,common,suspects}=inspectAlignment(views,solved,extent)
+export function guard(views,solved,extent,progress,loose){
+  const {projected,checks,common,suspects}=inspectAlignment(views,solved,extent,loose)
   const missing=solved.indexOf(null)
   if(suspects.length>1||missing>=0&&suspects.length){
     const numbers=missing<0?suspects:[missing,...suspects]
@@ -82,7 +84,7 @@ export function guard(views,solved,extent,progress){
   const exclude=suspects[0]??-1
   if(exclude>=0){
     const refit=orbit(views,{exclude,progress})
-    const other=angles(refit).findIndex(a=>a?.outlier)
+    const other=angles(refit,loose).findIndex(a=>a?.outlier)
     if(other>=0)throw Error((exclude+1)+'번 제외 후 '+(other+1)+'번 카메라 각도도 촬영 순서와 다릅니다.')
     // 진단 번호는 그대로 두고 복원 단계에서 제외한 시점을 걸러 낸다.
     refit.forEach((s,i)=>Object.assign(projected[i],s??{confidence:0}))

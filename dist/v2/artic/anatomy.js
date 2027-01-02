@@ -62,7 +62,8 @@ export function cuffHeight(list,fallback){
   return fallback
 }
 
-export function anatomy(packed,sections){
+// joined면 윤곽에서 찾은 팔을 믿지 않는다.
+export function anatomy(packed,sections,joined){
   if(!lowerBound(packed))throw Error('기체 형상을 읽지 못했습니다. 다시 촬영하세요.')
   const p=packed.subarray(0,packed.length/24*9),count=160
   const first=sections(p,count),{height:tall}=first
@@ -110,7 +111,7 @@ export function anatomy(packed,sections){
   for(const r of above)r.split=split(r)
   // 팔꿈치가 몸에 닿은 높이 위에서 틈이 다시 열리면 같은 팔로 잇는다.
   // 아래로는 잇지 않는다. 팔 아래의 막힌 곳은 등짐일 수 있어 followArm이 따로 살핀다.
-  const arms=longest(above,r=>r.split).filter(r=>r.split)
+  const arms=joined?[]:longest(above,r=>r.split).filter(r=>r.split)
   for(let i=above.indexOf(arms.at(-1))+1,miss=0;arms.length&&i<above.length&&miss<=.04*count;i++){
     if(above[i].split){arms.push(above[i]);miss=0}else miss++
   }
@@ -120,6 +121,10 @@ export function anatomy(packed,sections){
   const half=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(r=>r.all.w))/2
   // 골반 아래에도 손끝이 따로 보이면 같은 팔을 아래로 연장한다.
   // 가장 바깥 다리까지 팔로 따라가지 않도록 이전 줄의 팔과 실제로 겹쳐야 한다.
+  const onLeg=(k,s,b)=>{
+    const t=tracks.find(t=>t.row.i===k)?.[s],cover=(a,c,p,q)=>Math.min(a[q],c[q])-Math.max(a[p],c[p])
+    return t&&cover(t,b,'left','right')>.6*Math.min(t.w,b.right-b.left)&&cover(t,b,'back','front')>.6*Math.min(t.d,b.front-b.back)
+  }
   const ends={}
   if(found)for(const s of sides){
     let last=arms[0].split[s],end=low
@@ -127,7 +132,7 @@ export function anatomy(packed,sections){
       const span=rows[k].spans.find(b=>Math.min(last.right,b.right)>Math.max(last.left,b.left)&&
         Math.min(last.front,b.front)>Math.max(last.back,b.back)&&
         (s==='R'?b.right<arms[0].split.core.left:b.left>arms[0].split.core.right))
-      if(!span)break
+      if(!span||onLeg(k,s,span))break
       last=span;end=rows[k].y
     }
     ends[s]=end
@@ -149,6 +154,11 @@ export function anatomy(packed,sections){
   const collar=narrow&&throat.filter(r=>r.b.area<=1.12*narrow.b.area&&Math.abs(r.y-narrow.y)<.05*height)
   if(collar?.length&&throat.some(r=>r.y>narrow.y&&r.b.area>1.4*narrow.b.area))
     neckY=median(collar.map(r=>r.y))
+  // 넓은 돔 머리는 어깨 위의 가운데 덩어리 전체가 머리다. 어깨 장갑이 섞인 높이와 비뚤어진 덩어리는 재지 않는다.
+  const dome=rows.slice(at(neckY+.015*height),at(top-.02*height)).map(r=>r.spans.length===1&&r.spans[0]).filter(Boolean)
+    .map(b=>({half:b.w/2,off:Math.abs(b.x-middle)})).sort((a,b)=>a.half-b.half)
+  const broad=dome.length>=.07*count?dome[dome.length*.95|0]:null
+  const headHalf=broad&&broad.half<.24*height&&broad.off<.15*broad.half?Math.max(.085*height,broad.half+.01*height):.085*height
   const headRow=rows[at(mid(neckY,top))].lines.filter(l=>Math.abs(mid(l.left,l.right)-middle)<.07*height)
   const depth=r=>r.all?mid(r.all.back,r.all.front):mid(back,back+.18*height)
   const bodyZ=median(rows.slice(at(crotch),at(high)).filter(r=>r.all).map(depth))
@@ -219,5 +229,5 @@ export function anatomy(packed,sections){
   const stride=Math.max(.05,(hipY-Math.max(pins.footL[1],pins.footR[1]))*.7/height)
   const dividers=Array(count).fill(null)
   return {rig:{pins,keys,soles,covers,ground:floor,height,stride,cuts,dividers,
-    anatomy:{joinedArms:!found,gaps,defaultGap,armRear:{R:hidden.R?.rear??null,L:hidden.L?.rear??null},rear,axis,headHalf:.085*height,packHalf:.1*height}},found,kneeDepth}
+    anatomy:{joinedArms:!found,gaps,defaultGap,armRear:{R:hidden.R?.rear??null,L:hidden.L?.rear??null},rear,axis,headHalf,packHalf:.1*height}},found,kneeDepth}
 }

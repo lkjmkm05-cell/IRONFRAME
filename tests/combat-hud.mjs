@@ -60,6 +60,14 @@ test('small portrait enemy plate avoids the awakening button and both meters',()
     for(const b of blocks)assert.ok(p.x+116<=b.left||p.x>=b.right||p.y+70<=b.top||p.y>=b.bottom)
   }
 })
+test('respawn notice leaves room for the enemy timer in portrait and landscape',()=>{
+  for(const [width,height,notice] of [[320,568,{left:64,right:256,top:226,bottom:256}],
+    [844,390,{left:322,right:522,top:140,bottom:174}]]){
+    const p=fitPlate({x:width/2-58,y:notice.top},116,70,[notice],width,height)
+    assert.ok(p.y>=0&&p.y+70<=height)
+    assert.ok(p.x+116<=notice.left||p.x>=notice.right||p.y+70<=notice.top||p.y>=notice.bottom)
+  }
+})
 test('each button keeps its control, its name and a readable icon',()=>{
   const page=fs.readFileSync(new URL('../dist/v2/duel/index.html',import.meta.url),'utf8')
   for(const [id,name] of [['fire','사격'],['melee','근접'],['guard','가드'],['step','스텝'],['boost','부스트']])

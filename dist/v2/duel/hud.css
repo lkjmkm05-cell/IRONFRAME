@@ -59,6 +59,8 @@
 #target.inline-lock>small{display:flex;gap:3px;flex-wrap:wrap}
 #target strong{overflow:hidden;text-overflow:ellipsis}
 
+/* 재출격 안내는 조준선에서 벗어나고, 긴 로봇 이름은 한 줄로 제한한다. */
+#notice{top:auto;bottom:calc(var(--bot) + 52px);max-width:min(34vw,380px);padding:5px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #meters{position:absolute;left:50%;bottom:var(--bot);transform:translateX(-50%);width:min(30vw,380px)}
 #awake-bar{position:relative;isolation:isolate;overflow:hidden;transform:skewX(-16deg);margin:0 3px 6px;background:#071523dc;border:1px solid #94ddff8c}
 #awake-bar::before{content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v));background:linear-gradient(90deg,#305399,#13acb8)}
@@ -115,9 +117,11 @@
  #hud:not(.match) #pilot,#hud:not(.match) #radar{top:var(--top)}
  #hud:not(.match) #menu{top:calc(var(--top) + 14px + var(--r))}
  #target.docked{top:calc(var(--top) + 150px + var(--r))}
+ #notice{top:calc(var(--top) + 128px + var(--r));bottom:auto;max-width:88vw;font-size:12px}
  #meters{bottom:calc(var(--bot) + var(--b)*3.4 + 14px);width:min(66vw,380px)}
  #actions [data-control=awaken]{right:0;bottom:calc(var(--b)*3.4 + 76px)}
 }
 @media(max-height:359px) and (orientation:landscape){
+ #notice{bottom:auto;top:calc(var(--top) + 44px);max-width:28vw}
  #actions [data-control=awaken]{right:calc(50vw - var(--xr) - var(--b)*.5);bottom:54px}
 }

@@ -104,11 +104,12 @@ export class Hud {
   }
   // 자리는 화면 크기나 방식이 바뀔 때만 다시 잰다.
   blocks(){
-    const key=innerWidth+'x'+innerHeight+$('hud').className+this.buttons.awaken.hidden+$('awake-bar').hidden
+    const key=innerWidth+'x'+innerHeight+$('hud').className+this.buttons.awaken.hidden+$('awake-bar').hidden+$('notice').textContent
     if(this.key!==key){
       this.key=key
       const controls=Object.values(this.buttons).filter(b=>!b.hidden)
-      this.list=[$('pilot'),$('radar'),$('setup'),$('pause'),$('versus'),$('meters'),$('pad'),...controls].filter(e=>!e.hidden).map(e=>{
+      const notices=$('notice').textContent?[$('notice')]:[]
+      this.list=[...notices,$('pilot'),$('radar'),$('setup'),$('pause'),$('versus'),$('meters'),$('pad'),...controls].filter(e=>!e.hidden).map(e=>{
         const {left,right,top,bottom}=e.getBoundingClientRect()
         return {left,right,top,bottom,fixed:controls.includes(e)?'left':e===$('pilot')?'down':''}
       })
@@ -121,7 +122,15 @@ export class Hud {
     tag.hidden=!at
     plate.classList.toggle('inline-lock',!at)
     plate.classList.toggle('docked',!at)
-    if(!at){plate.style.transform='';return}
+    if(!at){
+      plate.style.transform=''
+      if($('notice').textContent){
+        const box=plate.getBoundingClientRect()
+        const {x,y}=fitPlate(box,box.width,box.height,this.blocks(),innerWidth,innerHeight)
+        plate.style.transform='translate(calc(-50% + '+(x-box.x)+'px),'+(y-box.y)+'px)'
+      }
+      return
+    }
     text(tag,sights[sight.state].label)
     tag.className=sight.state
     tag.style.transform='translate('+at.x.toFixed(1)+'px,'+at.y.toFixed(1)+'px) translate(-50%,-100%)'

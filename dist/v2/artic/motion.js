@@ -1,6 +1,7 @@
 import {Matrix4,Quaternion,Vector3} from '../../t.js'
 import {pose as play} from '../play/pose.js'
 import {solveLeg} from '../rig-trial/motion.js'
+import {hover} from './hover.js'
 
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 const rotation=m=>new Quaternion().setFromRotationMatrix(m)
@@ -38,6 +39,7 @@ function stand(rig,phase,state){
 // Open the guard around the fitted shoulder and let its armour follow the
 // upper arm during strikes. The hand, forearm and arm remain a rigid chain.
 export function pose(rig,mode,phase){
+  if(rig.anatomy?.skirt)return hover(rig,mode,phase)
   const state=play(rig,mode,phase)
   if(mode==='idle')return stand(rig,phase,state)
   if(mode!=='punch'&&mode!=='kick')return state

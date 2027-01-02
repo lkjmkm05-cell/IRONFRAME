@@ -2,7 +2,7 @@ import {loadout} from '../equipment/state.js'
 import {inspections,originals,baseBattle} from './session.js'
 import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
-import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
+import {slots,place,reverse,overall,merge,blockers,compact,bodyNote} from './session.js'
 import {bodyAngles,rearAngles,angle} from './angles.js'
 import {recolour} from './recolour.js'
 import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
@@ -315,6 +315,8 @@ function prepareBattle(thumb){
     rigged={...compact(data.rig,data.labels),packed:data.packed,texture:data.texture,angles:data.angles}
     $('toGear').hidden=$('toBattle').hidden=false
     text('battleNote','')
+    const shape=bodyNote(data.rig)
+    if(shape)text('outcome',[$('outcome').textContent,shape].filter(Boolean).join(' '))
     // 얼굴 사진은 맞지 않아도 로봇을 만드는 데 지장이 없다.
     if(source.face&&!(data.face>0))text('outcome',[$('outcome').textContent,unmatched].filter(Boolean).join(' '))
     await keep(thumb)

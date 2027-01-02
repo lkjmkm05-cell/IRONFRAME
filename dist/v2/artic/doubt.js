@@ -28,6 +28,6 @@ export function doubts(packed,rig){
     else if(reach<.82*long)ask('hand'+s,'반대쪽 팔과 길이가 다릅니다.')
     else if(off('hand'+s))ask('hand'+s,'점이 기체에서 벗어나 있습니다.')
   }
-  for(const s of sides)for(const k of ['thigh','foot'])if(off(k+s))ask(k+s,'점이 기체에서 벗어나 있습니다.')
+  if(!anatomy?.skirt)for(const s of sides)for(const k of ['thigh','foot'])if(off(k+s))ask(k+s,'점이 기체에서 벗어나 있습니다.')
   return out.slice(0,most)
 }

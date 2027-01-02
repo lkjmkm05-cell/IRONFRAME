@@ -58,14 +58,18 @@ export function rearInput({packed,labels,rig},{summary,photos},files){
 }
 
 // Knee sockets are cut from the thigh and shin, so combat needs both pairs.
-const needed=['chest','thighR','shinR','footR','thighL','shinL','footL']
+// 스커트뿐인 기체는 다리 대신 골반에 모두 붙어 있다.
+const needed=['chest','thighR','shinR','footR','thighL','shinL','footL'],legless=['chest','root']
 export function blockers(rig,labels){
   const used=new Set(labels)
   return {
-    missing:needed.filter(k=>!used.has(rig.keys.indexOf(k))),
+    missing:(rig.anatomy?.skirt?legless:needed).filter(k=>!used.has(rig.keys.indexOf(k))),
     stride:!(rig.stride>0)
   }
 }
+// 하체와 몸통을 무엇으로 알아봤는지 따로 알린다. 보통 체형이면 알릴 것이 없다.
+export const bodyNote=({anatomy:a})=>[a?.skirt&&'다리 없는 기체로 알아봤습니다. 걷는 대신 떠서 움직입니다.',
+  a?.round&&'허리와 목이 없는 둥근 몸으로 알아봤습니다.'].filter(Boolean).join(' ')
 // A robot without wings or skirt plates leaves those parts empty. Combat
 // partitions by key and rejects empty groups, so drop them with their covers.
 export function compact(rig,labels){

@@ -1,6 +1,5 @@
 import * as T from '../../t.js'
 import {Quality} from '../../performance.js'
-import {disposeBody} from '../play/view.js'
 import {Puppet,botRobot} from './puppet.js'
 import {reticle,sights} from './sight.js'
 
@@ -48,7 +47,7 @@ function threats(state,camera,forward){
   return marks
 }
 
-export function createView(canvas,actor){
+export function createView(canvas,actors){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.3,450)
   scene.background=new T.Color(0x0f1f2b)
@@ -57,7 +56,8 @@ export function createView(canvas,actor){
   const sun=new T.DirectionalLight(0xfff0d8,2);sun.position.set(-40,80,50);scene.add(sun)
   const quality=new Quality(),pool=[]
   // 봇의 기체는 처음 나올 때 한 번만 만든다.
-  const puppets=[new Puppet(scene,actor,false)]
+  const puppets=[new Puppet(scene,actors[0],false)]
+  let lineup=actors
   const puppet=slot=>puppets[slot]??=new Puppet(scene,botRobot(),slot%2===1,slot%2?[1.3,.7,.55]:[.6,1,.95])
   const bolt=new T.SphereGeometry(1,8,6)
   const mark=reticle(),aim=mark.group
@@ -113,6 +113,8 @@ export function createView(canvas,actor){
       camera.aspect=W/H;camera.updateProjectionMatrix()
     }
     const {x,y,z}=state.unit,e=state.enemy,dt=running?Math.min(.1,elapsed/1000):0
+    const mine=lineup[state.unit.sortie]
+    if(puppets[0].actor!==mine)puppets[0].use(mine)
     const all=[state.unit,e,...state.others],bySlot=new Map(all.map(u=>[u.slot,u]))
     for(const [slot,p] of puppets.entries())if(p&&!bySlot.has(slot))p.update(null)
     for(const u of all){
@@ -135,8 +137,20 @@ export function createView(canvas,actor){
     renderer.render(scene,camera)
     return {marks:threats(state,camera,angle),label:label(sight)}
   }
-  function replace(next){disposeBody(puppets[0].use(next).body)}
+  // 나중에 나올 로봇도 미리 한 번 그려 교체할 때 끊기지 않게 한다.
+  function field(next){
+    lineup=next
+    puppets[0].use(next[0])
+    const waiting=[...new Set(next)].filter(a=>a!==next[0]).map(a=>a.body)
+    if(!waiting.length)return
+    const eye=new T.PerspectiveCamera(50,1,.3,100)
+    eye.position.set(0,3,14);eye.lookAt(0,2.6,0)
+    for(const body of waiting)scene.add(body)
+    renderer.render(scene,eye)
+    for(const body of waiting)scene.remove(body)
+  }
+  field(actors)
   function hold(slot,ticks){puppet(slot).hold.add(ticks)}
   function calm(){for(const p of puppets)p?.hold.reset()}
-  return {render,replace,hold,calm}
+  return {render,field,hold,calm,memory:renderer.info.memory}
 }

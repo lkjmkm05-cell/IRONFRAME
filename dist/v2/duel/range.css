@@ -37,6 +37,14 @@ meter::-webkit-meter-optimum-value{background:#67e7d0}
 .fields{margin:0;font-size:14px}
 .fields div{display:flex;gap:12px;align-items:center;margin:4px 0;line-height:1.55}
 .fields select{min-height:40px;max-width:min(60vw,290px)}
+.fields .seat{align-items:flex-start;padding:4px 0;border-top:1px solid #2b4755}
+.seat dt{line-height:40px;white-space:nowrap}
+.seat dd{flex:1;display:flex;flex-wrap:wrap;gap:4px}
+.seat select{flex:1 1 40%;min-width:0;max-width:none}
+.seat select:first-child{flex-basis:100%}
+.seat.same select:not(:first-child){display:none}
+#outlook{color:#d8fff5;font-size:13px}
+#squad{font-style:normal;font-size:1.2em;line-height:1;letter-spacing:1px;color:#fff;white-space:nowrap}
 .fields a{color:#81f5da}
 #options summary{min-height:32px;padding:6px 0;color:#9fb6c0;font-size:13px;cursor:pointer}
 #options #note{color:#ffd58a}#note:empty{display:none}

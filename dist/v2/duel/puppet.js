@@ -48,7 +48,11 @@ export class Puppet {
   use(actor){
     const old=this.actor
     this.hold.reset()
-    if(old)this.tilt.remove(old.body)
+    if(old){
+      this.tilt.remove(old.body)
+      // 다시 나올 수 있으므로 피격 색을 지우고 넘긴다.
+      for(const {material,color} of this.paints)material.color.copy(color)
+    }
     this.actor=actor
     this.stance=new Stance(actor.rig,actor.arms)
     actor.brace=(a,m)=>decorate(a.rig,m,this.stance)

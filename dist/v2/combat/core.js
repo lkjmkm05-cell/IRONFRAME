@@ -75,7 +75,7 @@ class Fighter {
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal
     const {hp,maxHp,stagger,stun,flash,weapon}=this,a=weapon.attack
-    return {shield:this.shield,down:this.down,rise:this.rise,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
+    return {sortie:this.sortie,shield:this.shield,down:this.down,rise:this.rise,slot:this.slot,hp,maxHp,stagger,stun,flash,ammo:weapon.ammo,reload:weapon.reload,cooldown:weapon.cooldown.fire,
       melee:!!a?.melee,attack:a&&{melee:a.melee,stage:a.stage,recovery:a.hit.w.ticks.recovery,age:a.age,travel:a.travel,windup:a.hit.w.ticks.windup},target:this.target,x,y,z,yaw,warp,frame:t.frameId,state:t.state,stateTicks:t.stateTicks,heat:t.heat,
       redline:t.isRedline,guarding:t.isGuarding,cuttingHoming:this.cuttingHoming}
   }
@@ -83,7 +83,7 @@ class Fighter {
 
 export class CombatCore {
   constructor(config,{frame='medium_standard',weapon='standard_rifle',distance=0,enemyWeapon='standard_rifle',
-    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard'}={}){
+    teamSize=0,enemyFrame='medium_standard',allyFrame='medium_standard',rivalFrame='medium_standard',lineup}={}){
     if(![0,1,2].includes(teamSize))throw new RangeError('Invalid team size')
     this.config=config
     this.time=this.serial=0
@@ -92,18 +92,23 @@ export class CombatCore {
     // What happened on the latest tick, for sound and effects. Nothing in the
     // simulation reads this back, so it stays out of snapshot().
     this.events=[]
-    const frames=[frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
-    this.supply=teamSize?new Supply(config,frames):null
+    // lineup is the player's first, second and reserve robot. The reserve has no
+    // frame of its own. Without a lineup the same robot returns every time.
+    if(lineup&&lineup.length!==3)throw new RangeError('Invalid lineup')
+    lineup??=[{frame,weapon}]
+    const frames=[lineup[0].frame,enemyFrame,allyFrame,rivalFrame].slice(0,teamSize*2||(distance?2:1))
+    this.supply=teamSize?new Supply(config,[lineup.slice(0,2).map(r=>r.frame),...frames.slice(1)]):null
     const gap=distance|| (teamSize?60:0)
-    this.slots=frames.map((frame,i)=>({frame,weapon:[weapon,enemyWeapon][i]??'standard_rifle',
+    this.slots=frames.map((frame,i)=>({frame,weapons:i?[i===1?enemyWeapon:'standard_rifle']:lineup.map(r=>r.weapon),
       x:teamSize===2?(i<2?-18:18):0,z:i%2?-gap/2:gap/2}))
     this.units=this.slots.map((_,i)=>this.spawn(i,0))
   }
   spawn(i,warp){
-    const {frame,weapon,x,z}=this.slots[i]
+    const {frame,weapons,x,z}=this.slots[i],sortie=Math.min(warp,2)
     const next=warp?this.supply.spawn(this.config,i):null
-    const u=new Fighter(this.config,next?.frame??frame,weapon,z)
+    const u=new Fighter(this.config,next?.frame??frame,weapons[sortie]??weapons[0],z)
     u.slot=i
+    u.sortie=sortie
     u.target=i^1
     u.mover.x=x
     u.mover.warp=warp

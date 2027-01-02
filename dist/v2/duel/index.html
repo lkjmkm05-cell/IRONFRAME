@@ -11,7 +11,7 @@
 <canvas id="world" aria-label="250미터 대전 시험장"></canvas>
 <div id="hud">
 <div id="telemetry">
-<section id="pilot"><strong id="pilot-name">01　내 기체</strong><div class="supply" id="ours" hidden><span></span></div><b id="own"></b><meter id="life" min="0" max="1"></meter><span id="state"></span></section>
+<section id="pilot"><strong><span id="pilot-name">01　내 기체</span> <i id="squad"></i></strong><div class="supply" id="ours" hidden><span></span></div><b id="own"></b><meter id="life" min="0" max="1"></meter><span id="state"></span></section>
 <section id="scope"><strong id="range"></strong><span id="lock"></span><small id="format"></small></section>
 <section id="target"><strong id="target-name">02　훈련 표적</strong><div class="supply" id="theirs" hidden><span></span></div><b id="foe"></b><meter id="foelife" min="0" max="1"></meter><span id="condition"></span></section>
 </div>
@@ -22,11 +22,12 @@
 <dialog id="options">
 <h1>출격 준비</h1>
 <dl class="fields">
-<div><dt>로봇</dt><dd><select id="robot" aria-label="내 로봇"><option value="">기본 기체</option></select></dd></div>
-<div id="make" hidden><dt></dt><dd><a href="../auto/">사진으로 내 로봇 만들기</a></dd></div>
 <div><dt>방식</dt><dd><select id="battle" aria-label="대전 방식"><option value="1">1대1 · 연습 봇</option><option value="2">2대2 · 팀 대전</option><option value="0">표적 훈련</option></select></dd></div>
-<div><dt>성능</dt><dd><select id="frame" aria-label="기체 프레임"></select></dd></div>
-<div><dt>사격</dt><dd><select id="weapon" aria-label="사격 무장"></select></dd></div>
+<div class="seat"><dt id="first">1번</dt><dd><select id="robot" aria-label="내 로봇"><option value="">기본 기체</option></select><select id="frame" aria-label="기체 프레임"></select><select id="weapon" aria-label="사격 무장"></select></dd></div>
+<div id="seat2" class="seat" hidden><dt>2번</dt><dd><select id="robot2" aria-label="2번 로봇"><option value="same">1번과 같음</option><option value="">기본 기체</option></select><select id="frame2" aria-label="2번 성능"></select><select id="weapon2" aria-label="2번 사격 무장"></select></dd></div>
+<div id="seat3" class="seat" hidden><dt>예비</dt><dd><select id="robot3" aria-label="예비 로봇"><option value="same">1번과 같음</option><option value="">기본 기체</option></select><select id="weapon3" aria-label="예비 사격 무장"></select></dd></div>
+<div><dt></dt><dd id="outlook" hidden></dd></div>
+<div id="make" hidden><dt></dt><dd><a href="../auto/">사진으로 내 로봇 만들기</a></dd></div>
 <div><dt>거리</dt><dd><select id="distance" aria-label="시작 거리"><option>10</option><option>30</option><option selected>60</option><option>85</option><option>90</option><option>150</option><option>190</option></select> m</dd></div>
 <div id="opponent-row" hidden><dt>상대</dt><dd><select id="opponent" aria-label="상대 프레임"></select></dd></div>
 <div id="partner-row" hidden><dt>아군</dt><dd><select id="partner" aria-label="아군 프레임"></select></dd></div>
@@ -43,8 +44,8 @@
 <div><dt>틱</dt><dd id="tick">0</dd></div>
 <div><dt>수치</dt><dd id="version">—</dd></div>
 </dl></details>
-<p id="rules" hidden>팀 보급 100% · 경량 35 / 중형 45 / 중장갑 55<br>격파되면 원래 기체 비용을 차감합니다. 보급이 부족하면 응급 기체로 출격하며, 0%가 되면 패배합니다.</p>
-<p>로봇과 로봇에 붙인 칼·총·방패는 모습만 바꿉니다. 체력과 속도는 성능에서, 피해와 사거리는 사격에서 고릅니다.</p>
+<p id="rules" hidden>팀 보급 100% · 경량 35 / 중형 45 / 중장갑 55<br>격파되면 원래 기체 비용을 차감합니다. 보급이 부족하면 응급 기체로 출격하며, 0%가 되면 패배합니다.<br>1번, 2번, 예비 순서로 나옵니다. 예비는 항상 응급 기체이며 HP는 1번과 2번 중 약한 쪽의 45%입니다.</p>
+<p>로봇과 로봇에 붙인 칼·총·방패는 모습만 바꿉니다. 체력과 속도는 프레임이, 피해와 사거리는 사격 무장이 정합니다.</p>
 <p id="note" role="status"></p>
 <div class="row"><button id="deploy">출격</button><button id="close">취소</button><a class="leave" href="../auto/">내 로봇</a></div>
 </dialog>

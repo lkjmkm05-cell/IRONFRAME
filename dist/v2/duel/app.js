@@ -7,6 +7,8 @@ import {Sight,sights} from './sight.js'
 import {Buzz,Shake,loadSettings,react,saveSettings} from './feel.js'
 import {Sound,place} from './sound.js'
 import {arm,baseRobot} from './puppet.js'
+import {Crew,lineup,loadSquad,marks,outlook,saveSquad,seats} from './squad.js'
+import {disposeBody} from '../play/view.js'
 import {unit} from '../play/unit.js'
 import {pose} from '../artic/motion.js'
 import {hangar} from '../auto/hangar.js'
@@ -15,8 +17,13 @@ const $=id=>document.getElementById(id)
 const store=new ConfigStore(readData)
 const garage=hangar()
 let core,view,previous,current,last,running=false
-// 화면에 올라간 로봇. 빈 글자는 기본 기체다.
-let worn,sortied=false
+let sortied=false
+// 자리마다 고르는 상자. 예비에는 성능이 없다.
+const fields=[['robot','frame','weapon'],['robot2','frame2','weapon2'],['robot3',null,'weapon3']]
+const squad=()=>fields.map(([robot,frame,weapon])=>({robot:$(robot).value,frame:frame?$(frame).value:undefined,weapon:$(weapon).value}))
+const line=()=>lineup(squad())
+const robotNames=new Map([['','기본 기체']])
+let lives=0
 
 // 타격감. 끄거나 켜도 전투 결과는 같다.
 const feel=loadSettings(),sound=new Sound(),buzz=new Buzz(),shake=new Shake()
@@ -71,7 +78,11 @@ const clock=new FixedClock(()=>{
   current=core.snapshot()
   events.push(...core.events)
   look()
-  if(current.unit.warp!==previous.unit.warp)input.clear()
+  if(current.unit.warp!==previous.unit.warp){
+    input.clear()
+    const {sortie,frame}=current.unit
+    tell(seats[sortie]+' · '+robotNames.get(line()[sortie].robot)+(frame==='stripped_emergency'?' · 응급 기체':''),1000)
+  }
   if(current.result||!current.unit.hp||!current.enemy.hp){
     finished=true
     input.clear()
@@ -132,8 +143,9 @@ function spawn(){
   $('hud').classList.toggle('match',!!teamSize)
   $('format').textContent=teamSize?teamSize+' 대 '+teamSize:''
   for(const id of ['ours','theirs'])$(id).hidden=!teamSize
-  core=new CombatCore(store.current,{teamSize,frame:$('frame').value,weapon:$('weapon').value,distance:Number($('distance').value),
+  core=new CombatCore(store.current,{teamSize,frame:$('frame').value,weapon:$('weapon').value,lineup:teamSize?line():undefined,distance:Number($('distance').value),
     enemyFrame:teamSize?$('opponent').value:'medium_standard',allyFrame:$('partner').value,rivalFrame:$('rival').value})
+  lives=teamSize?outlook(store.current,line(),teamSize).count:0
   previous=current=core.snapshot()
   sight=new Sight()
   look()
@@ -145,7 +157,7 @@ function spawn(){
   view?.calm()
 }
 const options=$('options')
-const choices=['robot','battle','frame','weapon','mode','distance','opponent','partner','rival']
+const choices=[...fields.flat().filter(Boolean),'battle','mode','distance','opponent','partner','rival']
 function setFields(){
   const size=Number($('battle').value)
   $('mode-row').hidden=!!size
@@ -156,8 +168,16 @@ function setFields(){
     emergency.disabled=!!size
     if(size&&emergency.selected)$('frame').value='medium_standard'
   }
+  $('first').textContent=size?'1번':'로봇'
+  for(const [i,id] of ['seat2','seat3'].entries()){
+    $(id).hidden=!size
+    $(id).classList.toggle('same',$(fields[i+1][0]).value==='same')
+  }
+  $('outlook').hidden=!size
+  if(size)$('outlook').textContent=outlook(store.current,line(),size).text
 }
 $('battle').onchange=setFields
+for(const id of fields.flat())if(id)$(id).onchange=setFields
 let saved
 $('setup').onclick=prepare
 function prepare(){
@@ -174,29 +194,30 @@ function prepare(){
   options.showModal()
 }
 // 사진 로봇은 고른 뒤에 읽는다. 열지 못하면 출격하지 않고 다른 로봇을 고르게 한다.
+const crew=new Crew(async id=>{
+  if(!id)return {actor:baseRobot(),missing:[]}
+  const {body,slots}=await garage.open(Number(id))
+  const actor=await unit(body,pose)
+  return {actor,missing:await arm(actor,slots)}
+},({actor})=>disposeBody(actor.body))
 async function equip(){
-  const id=$('robot').value
-  if(view&&id===worn)return
-  let actor=null,missing=[]
-  if(id){
-    const {body,slots}=await garage.open(Number(id))
-    actor=await unit(body,pose)
-    missing=await arm(actor,slots)
-  }
-  actor??=baseRobot()
-  if(view)view.replace(actor)
+  const ids=(Number($('battle').value)?line():line().slice(0,1)).map(r=>r.robot)
+  const found=await crew.gather(ids,(i,n)=>$('note').textContent='기체를 준비하고 있습니다.'+(n>1?' ('+i+'/'+n+')':''))
+  const actors=found.robots.map(r=>r.actor)
+  if(view)view.field(actors)
   else{
-    view=createView($('world'),actor)
+    view=createView($('world'),actors)
     requestAnimationFrame(frame)
   }
-  worn=id
+  crew.settle(found)
+  const missing=[...new Set(found.robots.flatMap(r=>r.missing))]
   tell(missing.length?'불러오지 못한 무기를 빼고 출격했습니다: '+missing.join(', '):'')
 }
 let telling
-function tell(text){
+function tell(text,ms=6000){
   clearTimeout(telling)
   $('notice').textContent=text
-  if(text)telling=setTimeout(()=>$('notice').textContent='',6000)
+  if(text)telling=setTimeout(()=>$('notice').textContent='',ms)
 }
 let busy=false
 $('deploy').onclick=async()=>{
@@ -207,12 +228,13 @@ $('deploy').onclick=async()=>{
   $('note').textContent='기체를 준비하고 있습니다.'
   try{
     await equip()
+    saveSquad(squad())
     sortied=true
     options.close('deploy')
   }catch(e){
     console.error(e)
     $('note').textContent=/WebGL/i.test(e.message)?'3D 화면을 열 수 없습니다. WebGL을 지원하는 브라우저에서 여세요.'
-      :'이 로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
+      :(Number($('battle').value)?seats[e.seat??0]+' ':'이 ')+'로봇을 열지 못했습니다. 다른 로봇을 고르세요. ('+e.message+')'
   }finally{busy=$('deploy').disabled=$('close').disabled=false}
 }
 $('close').onclick=()=>{sound.unlock();options.close('cancel')}
@@ -228,6 +250,7 @@ $('retry').onclick=spawn
 function combatHud({unit,enemy,range,supply}){
   const label=(u,name)=>name+(u.frame==='stripped_emergency'?' · 응급':'')
   $('pilot-name').textContent=label(unit,'내 기체')
+  $('squad').textContent=lives?marks(unit.sortie,lives):''
   $('target-name').textContent=label(enemy,supply?'상대 '+(enemy.slot===1?'01':'02'):'훈련 표적')
   if(supply){
     for(const [i,id] of ['ours','theirs'].entries()){
@@ -283,20 +306,26 @@ function threats(marks){
 function start(){
   for(const f of store.current.balance.frames){
     $('frame').add(new Option(f.display_name,f.id))
-    if(!f.is_emergency_mode)for(const id of ['opponent','partner','rival'])$(id).add(new Option(f.display_name,f.id))
+    if(!f.is_emergency_mode)for(const id of ['frame2','opponent','partner','rival'])$(id).add(new Option(f.display_name,f.id))
   }
-  for(const [id,name] of Object.entries(names))$('weapon').add(new Option(name,id))
+  for(const [id,name] of Object.entries(names))for(const box of ['weapon','weapon2','weapon3'])$(box).add(new Option(name,id))
+  const options=id=>[...$(id).options].map(o=>o.value)
+  loadSquad(cards,new URLSearchParams(location.search).get('robot'),options('frame2'),options('weapon')).forEach((seat,i)=>{
+    const [robot,frame,weapon]=fields[i]
+    $(robot).value=seat.robot
+    if(frame)$(frame).value=seat.frame
+    $(weapon).value=seat.weapon
+  })
   spawn()
   prepare()
 }
 // 만든 로봇을 최근에 쓴 순서로 보여 준다. 저장소를 못 열어도 기본 기체로 대전할 수 있다.
 const gearNames={blade:'칼',gun:'총',shield:'방패'}
+let cards=[]
 async function robots(){
-  const cards=await garage.list().catch(()=>[])
-  for(const card of cards)$('robot').add(new Option([card.name,...(card.gear??[]).map(k=>gearNames[k]).filter(Boolean)].join(' · '),card.id))
-  const asked=new URLSearchParams(location.search).get('robot')
-  const pick=cards.find(c=>String(c.id)===asked)??cards[0]
-  if(pick)$('robot').value=pick.id
+  cards=await garage.list().catch(()=>[])
+  for(const card of cards)robotNames.set(String(card.id),card.name)
+  for(const card of cards)for(const id of ['robot','robot2','robot3'])$(id).add(new Option([card.name,...(card.gear??[]).map(k=>gearNames[k]).filter(Boolean)].join(' · '),card.id))
   $('make').hidden=!!cards.length
 }
 function frame(now){

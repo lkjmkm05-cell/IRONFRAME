@@ -56,7 +56,7 @@ export function surfaceBrush(renderer,geometry){
     vertexColors:true,side:T.DoubleSide,toneMapped:false,blending:T.NoBlending
   })))
   const target=new T.WebGLRenderTarget(1,1,{samples:0})
-  let pixels,width,height,middle
+  let pixels,width,height,middle,hidden=null
   geometry.computeBoundingBox()
   const skin=.015*(geometry.boundingBox.max.y-geometry.boundingBox.min.y)
   function sample(camera,w,h){
@@ -76,17 +76,20 @@ export function surfaceBrush(renderer,geometry){
     if(x<0||y<0||x>=width||y>=height)return -1
     return (pixels[i]+(pixels[i+1]<<8)+(pixels[i+2]<<16))-1
   }
-  function stamp(x,y,r,fn){
-    for(let j=Math.floor(y-r);j<=y+r;j++){
-      for(let i=Math.floor(x-r);i<=x+r;i++){
-        if((i-x)**2+(j-y)**2>r*r)continue
+  const stamp=(x,y,r,fn)=>area([x-r,y-r,x+r,y+r],(i,j)=>(i-x)**2+(j-y)**2<=r*r,fn)
+  // 화면의 한 구역. within은 그 안의 점이 칠할 곳인지 알려 준다.
+  function area([x0,y0,x1,y1],within,fn){
+    x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(width-1,x1);y1=Math.min(height-1,y1)
+    for(let j=Math.floor(y0);j<=y1;j++){
+      for(let i=Math.floor(x0);i<=x1;i++){
+        if(!within(i,j))continue
         const k=face(i,j)
         if(k>=0&&k<n/3)fn(k)
       }
     }
     for(let f=0;f<n/3;f++){
       const cx=middle[4*f],cy=middle[4*f+1]
-      if((cx-x)**2+(cy-y)**2>r*r||middle[4*f+3]<-.2)continue
+      if(cx<x0||cy<y0||cx>x1||cy>y1||middle[4*f+3]<-.2||hidden?.has(f)||!within(cx,cy))continue
       for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
         const k=face(cx+dx,cy+dy)
         if(k<0||k>=n/3)continue
@@ -95,5 +98,7 @@ export function surfaceBrush(renderer,geometry){
       }
     }
   }
-  return {sample,face,stamp}
+  // 숨긴 면은 그리지 않으므로 그 뒤의 면을 칠할 수 있다.
+  function hide(index,faces){model.setIndex(index);hidden=faces}
+  return {sample,face,stamp,area,hide}
 }

@@ -17,8 +17,18 @@ function material(image,mips){
 }
 export function body(scene,packed,rig,image,mips=false){
   const n=packed.length/8,keys=rig.keys
-  const photo=material(image,mips),map=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
-  const palette=keys.map((k,i)=>new T.Color().setHSL((i*.618034)%1,.66,.53))
+  const photo=material(image,mips),map=new T.MeshBasicMaterial({map:photo.map,vertexColors:true,side:T.DoubleSide})
+  // 파츠 색 아래로 사진이 비치게 한다. solid가 1이면 파츠 색만 보인다.
+  const solid={value:1}
+  map.onBeforeCompile=s=>{
+    s.uniforms.solid=solid
+    s.fragmentShader=s.fragmentShader.replace('void main() {','uniform float solid;\nvoid main() {')
+      .replace('#include <color_fragment>',`vec3 shot=diffuseColor.rgb;
+        float shade=.35+1.1*sqrt(dot(shot,vec3(.2126,.7152,.0722)));
+        diffuseColor.rgb=mix(mix(shot,vColor.rgb*shade,.62),vColor.rgb,solid);`)
+  }
+  // 색상이 비슷해지는 여덟 번째부터는 밝기를 바꿔 구별한다.
+  const palette=keys.map((k,i)=>new T.Color().setHSL((i*.618034)%1,.66,[.53,.72,.38][(i>>3)%3]))
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.BufferAttribute(packed.subarray(0,n*3),3))
   geometry.setAttribute('normal',new T.BufferAttribute(packed.subarray(n*3,n*6),3))
@@ -28,8 +38,11 @@ export function body(scene,packed,rig,image,mips=false){
   const bind=new T.Mesh(geometry,photo)
   scene.add(bind)
   const pieces=[],extras=[]
+  // 하나를 강조하면 나머지는 어둡게 한다.
+  let focus=null
+  const dim=palette.map(c=>c.clone().lerp(new T.Color(.1,.13,.16),.8))
   function colorFace(i,id){
-    const c=palette[id]
+    const c=(focus===null||focus===id?palette:dim)[id]
     for(let j=3*i;j<3*i+3;j++)rgb.setXYZ(j,c.r,c.g,c.b)
     rgb.needsUpdate=true
   }
@@ -47,7 +60,6 @@ export function body(scene,packed,rig,image,mips=false){
   function rebuild(labels,manual){
     const next=jointMeshes(packed,labels,rig,image,photo,manual)
     clear()
-    labels.forEach((k,i)=>colorFace(i,k))
     pieces.push(...next.pieces)
     extras.push(...next.extras)
     for(const {id,mesh} of pieces){
@@ -64,7 +76,9 @@ export function body(scene,packed,rig,image,mips=false){
     }
     return triangles
   }
-  function draw(mode,phase,parts,caps){
+  function paint(labels,only=null){focus=only;labels.forEach((k,i)=>colorFace(i,k))}
+  function draw(mode,phase,parts,caps,clear=1){
+    solid.value=clear
     bind.visible=!mode
     bind.material=parts?map:photo
     const state=mode&&pose(rig,mode,phase)
@@ -85,5 +99,5 @@ export function body(scene,packed,rig,image,mips=false){
     scene.remove(bind)
     geometry.dispose();photo.map.dispose();photo.dispose();map.dispose()
   }
-  return {draw,rebuild,bind,colorFace,palette,dispose,exteriorCount}
+  return {draw,rebuild,paint,bind,colorFace,palette,dispose,exteriorCount}
 }

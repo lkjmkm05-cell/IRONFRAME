@@ -33,7 +33,24 @@ p,small{font-size:13px;color:#bbccda;margin:12px 0}
 .track{margin:10px 0}
 .track button{min-width:55px;padding:6px 8px}
 input{accent-color:var(--mint);min-width:0;flex:1;height:32px;cursor:pointer;touch-action:none}
-#swatch{width:22px;height:22px;border-radius:50%}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#history{position:absolute;top:10px;right:12px;display:flex;gap:5px}
+#history button,#whole{width:42px;padding:0;background:#102231dc;display:grid;place-items:center}
+#tools{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#tools button{display:grid;justify-items:center;gap:2px;min-height:54px;padding:7px 0 5px;font-size:11px;letter-spacing:-.4px}
+#paint:not([hidden]){display:flex;flex-direction:column}
+#chips,#paint h2:first-child{order:1}
+.painting #view{position:sticky;top:12px;z-index:1}
+#hint{margin:8px 0;min-height:2.8em}
+#chips{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#chips button{display:flex;align-items:center;gap:7px;min-height:38px;padding:5px 9px;font-size:13px}
+#chips i{flex:none;width:15px;height:15px;border-radius:50%;background:var(--c)}
+#chips .none i{background:none;border:2px dashed var(--c)}
+#chips .none:not(.on){color:#8fa3b2}
+#chips button.on{box-shadow:0 0 0 2px var(--mint) inset;background:#24404a;color:#fff}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px}
+.options button{padding:7px 4px;font-size:13px}
+.track label{flex:none}
 .stats{flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 .stats strong{color:var(--mint)}
 .stats small{flex-basis:100%;margin:0}
@@ -51,7 +68,19 @@ nav{gap:4px;margin:9px 0}
 nav button{flex:1;font-size:13px;padding:7px 3px}
 #work{display:flex;flex-direction:column;gap:9px}
 #view{height:clamp(310px,50svh,580px)}
-aside{padding:9px}
+#chips,#paint h2:first-child{order:0}
+#chips{grid-template-columns:none;grid-template-rows:auto auto;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+#chips button{min-height:42px}
+.options{grid-template-columns:repeat(4,auto)}
+.options button{font-size:12px;letter-spacing:-.4px}
+#hint{min-height:0}
+aside{padding:9px;display:flex;flex-direction:column}
+.painting #view{top:0}
+.painting #angles{order:1}
+.painting .stats{order:2}
+.painting #help{order:3}
+.hosted header{display:none}
+.hosted nav{margin-top:9px}
 h2{display:none}
 .panel{margin:9px 0}
 .track,.stats,p{margin:8px 0}

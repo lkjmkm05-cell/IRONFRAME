@@ -3,6 +3,7 @@ import {inspections,originals,baseBattle} from './session.js'
 import {inspectSet,exclusions,caution,problem} from './checks.js'
 import {reorder} from '../auto9/order.js'
 import {slots,place,reverse,overall,merge,blockers,compact} from './session.js'
+import {bodyAngles,rearAngles,angle} from './angles.js'
 import {rearSlots,placeRear,rearOverall,rearInput} from './session.js'
 import {rebuildHead} from '../back/run.js'
 import {receive} from './frame.js'
@@ -84,6 +85,7 @@ function refresh(){
     button.classList.toggle('filled',!!entry)
     button.classList.toggle('bad',!!badge)
     button.setAttribute('aria-label',caption.textContent+(entry?' 사진 바꾸기':' 사진 넣기')+(badge?' · '+badge.label:''))
+    if(!entry)button.append(angle(bodyAngles[i]))
     if(entry?.info.preview){
       if(!urls[i])urls[i]=URL.createObjectURL(entry.info.preview)
       const image=new Image()
@@ -199,7 +201,7 @@ function setRear(next){
     button.replaceChildren(caption)
     button.classList.toggle('filled',!!rear[i])
     button.setAttribute('aria-label','머리 뒤쪽 '+rearSlots[i]+(rear[i]?' 사진 바꾸기':' 사진 넣기'))
-    if(!rear[i])return
+    if(!rear[i])return button.append(angle(rearAngles[i]))
     const image=new Image()
     image.alt='';image.src=rearUrls[i]
     button.prepend(image)

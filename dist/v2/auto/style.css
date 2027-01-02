@@ -33,6 +33,16 @@ button:focus-visible,.button:focus-within,summary:focus-visible,a:focus-visible{
 #rearSlots button.filled{border-style:solid}
 #rearSlots img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #rearSlots span{position:absolute;left:0;right:0;bottom:0;padding:5px 6px;background:#0b1620d9;color:#e3edf3;font-size:12px;font-weight:600}
+.angle{position:absolute;inset:4px 4px 28px;display:block}
+.angle svg{display:block;width:100%;height:100%}
+.angle path{fill:#8fa6b5;stroke:var(--panel);stroke-width:.7;stroke-linejoin:round}
+.angle .top{fill:#b4c6d1}.angle .low{fill:#70889a}
+.angle .dark{fill:#4a6072}.angle .dark.top{fill:#5d7588}.angle .dark.low{fill:#3c5060}
+.angle .face,.angle .face.top,.angle .face.low{fill:var(--mint)}
+.angle .ring{fill:none;stroke:#4a6072;stroke-width:1.2;stroke-dasharray:2 2}
+.angle .me{fill:#8fa6b5}
+.angle .eye{fill:#ffd58a}
+.angle .way{fill:none;stroke:#ffd58a;stroke-width:2;stroke-linecap:round}
 #faceSlot:focus-within{outline:3px solid #fff;outline-offset:2px}
 #faceSlot input{position:absolute;opacity:0;width:1px;height:1px}
 #faceSlot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

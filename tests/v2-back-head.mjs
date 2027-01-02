@@ -7,6 +7,8 @@ import {settle,canon,centre,pack,fits} from '../dist/v2/back/build.js'
 import {scope} from '../dist/v2/back/depth.js'
 import {visible,put} from '../dist/v2/back/place.js'
 import {carve,rejoin} from '../dist/v2/back/trim.js'
+import {horns,slim} from '../dist/v2/back/horns.js'
+import {repaint} from '../dist/v2/back/repaint.js'
 import {crew} from '../dist/v2/back/pool.js'
 import {room} from '../dist/v2/back/run.js'
 import {placeRear,rearOverall,rearInput} from '../dist/v2/auto/session.js'
@@ -146,6 +148,49 @@ test('등판의 옛 면은 사진에 찍힌 큰 덩어리만 되살린다',()=>{
   // 큰 판에서 몇 면이 안 찍혔어도 둘레를 따라 함께 되살아난다.
   rejoin(Float32Array.from(P),gone,still,f=>own[f]!=='unseen'&&![51,90,128].includes(f))
   own.forEach((who,f)=>assert.equal(still[f],who==='big'?0:1,who+f))
+})
+// 머리통과 비스듬한 뿔 하나를 뒤쪽 네 자리에서 찍은 사진
+const stage=({horn=true}={})=>{
+  const w=640,h=640,root=[.03,.345,.02],tip=[.075,.395,-.02],aim=[0,.34,.01],balls=[[[0,.32,.02],.045]]
+  if(horn)for(let i=0;i<=60;i++)balls.push([root.map((v,k)=>v+(tip[k]-v)*i/60),.004])
+  const cams=[[180,36],[145,36],[215,36],[180,62]].map(([a,e])=>{a*=Math.PI/180;e*=Math.PI/180
+    const f=[-Math.sin(a)*Math.cos(e),-Math.sin(e),-Math.cos(a)*Math.cos(e)],r=[f[2]/Math.hypot(f[0],f[2]),0,-f[0]/Math.hypot(f[0],f[2])].map(v=>-v),d=[f[1]*r[2]-f[2]*r[1],f[2]*r[0]-f[0]*r[2],f[0]*r[1]-f[1]*r[0]]
+    return {R:[...r,...d,...f],c:aim.map((v,k)=>v-f[k]),f:2*1500,cx:w,cy:h,x0:0,y0:0,s:1}})
+  const masks=[],photos=[]
+  for(const c of cams){const m=new Uint8Array(w*h),p=new Uint8Array(12*w*h).fill(90)
+    for(const [q,r] of balls){const v=q.map((t,k)=>t-c.c[k]),[x,y,z]=[0,1,2].map(i=>c.R[3*i]*v[0]+c.R[3*i+1]*v[1]+c.R[3*i+2]*v[2]),X=w/2+1500*x/z,Y=h/2+1500*y/z,S=1500*r/z
+      for(let b=Math.floor(Y-S);b<=Y+S;b++)for(let a=Math.floor(X-S);a<=X+S;a++)if((a-X)**2+(b-Y)**2<=S*S)m[b*w+a]=1}
+    for(let y=0;y<2*h;y++)for(let x=0;x<2*w;x++)if(m[(y>>1)*w+(x>>1)])p.set([200,40,40],3*(y*2*w+x))
+    masks.push(m);photos.push(p)}
+  // 부서진 옛 뿔: 뿔 둘레의 면 하나와 몸의 면 하나, 그리고 남아야 할 머리통의 면 하나
+  const mid=root.map((v,k)=>(v+tip[k])/2),tri=c=>[...c,c[0]+.001,c[1],c[2],c[0],c[1]+.001,c[2]]
+  const made={X:Float32Array.from([...tri(mid),...tri([0,.33,-.02])]),J:Uint32Array.from([0,1,2,3,4,5]),C:new Uint8Array(24).fill(255),gone:new Uint8Array(2)}
+  return {made,root,tip,ask:{cams,inv:X=>X,eyes:cams.map(c=>c.c),masks,photos,width:2*w,height:2*h,gain:[1,1,1],pos:Float32Array.from([...tri(mid),...tri([0,.33,-.02])]),mine:()=>true}}
+}
+test('붓이 들어가지 않는 가는 부분만 고른다',()=>{
+  const on=Uint8Array.from({length:60*40},(_,q)=>{const x=q%60,y=q/60|0;return x>4&&x<35&&y>4&&y<35||x>=35&&x<55&&y>17&&y<22?1:0}),t=slim(on,60,40,6)
+  assert.equal(t[20*60+50],1);assert.equal(t[20*60+20],0);assert.equal(t[2*60+50],0)
+})
+test('가는 뿔은 네 사진의 윤곽을 따라 새로 서고 부서진 옛 뿔은 빠진다',()=>{
+  const {made,root,tip,ask}=stage(),out=horns(made,ask)
+  assert.equal(out.horns,1);assert.deepEqual([...out.gone],[1,0]);assert.deepEqual([...out.J.slice(0,3)],[3,4,5])
+  const d=tip.map((v,k)=>v-root[k]),l=Math.hypot(...d)
+  let end=0
+  for(let i=6;i<out.X.length/3;i++){const p=[0,1,2].map(k=>out.X[3*i+k]-root[k]),t=p.reduce((a,v,k)=>a+v*d[k],0)/l,off=Math.hypot(...p.map((v,k)=>v-t*d[k]/l))
+    end=Math.max(end,t);// 윤곽만으로는 양 끝의 깊이가 덜 정확하다
+    assert.ok(off<(t>.028&&t<.07?.006:.0105),'뿔에서 벗어난 거리 '+off);if(t>.02)assert.ok(out.C[4*i]>190&&out.C[4*i+1]<50)}
+  assert.ok(Math.abs(end-l-.004)<.006,'뿔의 길이 '+end+' / '+l)
+})
+test('뿔이 없는 머리는 그대로 둔다',()=>{const {made,ask}=stage({horn:false});assert.equal(horns(made,ask),made)})
+test('다시 칠할 때 가려진 점과 아주 다른 색은 받지 않는다',()=>{
+  // 카메라는 +z에서 내려다본다. 오른쪽 절반은 앞의 것에 가려 있다.
+  const X=[],J=[],n=9;for(let y=0;y<n;y++)for(let x=0;x<n;x++)X.push(x,y,0)
+  for(let y=0;y<n-1;y++)for(let x=0;x<n-1;x++){const a=y*n+x;J.push(a,a+1,a+n+1,a,a+n+1,a+n)}
+  const C=new Uint8Array(4*n*n).fill(200),depth=new Float32Array(n*n).map((_,q)=>q%n>5?4:10),view={eye:[4,4,10],at:p=>[p[0],p[1],10-p[2]],depth,w:n,h:n,scale:1,edge:1,pick:()=>[0,0,200]}
+  const made={X:Float32Array.from(X),J:Uint32Array.from(J),C},blue=repaint(made,[view],()=>true),same=repaint(made,[view],()=>false)
+  assert.deepEqual([...blue.slice(4*(4*n+2),4*(4*n+2)+3)],[0,0,200])
+  assert.deepEqual([...blue.slice(4*(4*n+7),4*(4*n+7)+3)],[0,0,200],'가려진 점은 둘레의 색을 잇는다')
+  assert.deepEqual([...same],[...C]);assert.equal(C[0],200)
 })
 test('일을 나눠 맡기고 순서대로 돌려받으며 한 번에 정한 수만 돌린다',async()=>{
   let busy=0,peak=0

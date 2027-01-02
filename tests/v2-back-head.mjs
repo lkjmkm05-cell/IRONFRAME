@@ -4,13 +4,14 @@ import {outlines} from '../dist/v2/back/outline.js'
 import {split,sixteen} from '../dist/v2/back/split.js'
 import {sort,fade} from '../dist/v2/back/turn.js'
 import {settle,canon,centre,pack,fits} from '../dist/v2/back/build.js'
-import {scope} from '../dist/v2/back/depth.js'
+import {scope,W,N} from '../dist/v2/back/depth.js'
 import {visible,put} from '../dist/v2/back/place.js'
 import {carve,rejoin} from '../dist/v2/back/trim.js'
 import {horns,slim} from '../dist/v2/back/horns.js'
 import {repaint} from '../dist/v2/back/repaint.js'
 import {crew} from '../dist/v2/back/pool.js'
 import {room} from '../dist/v2/back/run.js'
+import {crown,far} from '../dist/v2/back/crown.js'
 import {placeRear,rearOverall,rearInput} from '../dist/v2/auto/session.js'
 
 const near=(a,b,e=1e-5)=>assert.ok(Math.abs(a-b)<e,a+' / '+b)
@@ -204,4 +205,23 @@ test('휴대폰에서는 메모리를 많이 쓰는 일을 한 번에 하나만 
   assert.deepEqual(room({cores:8,small:true}),{size:4,most:1})
   assert.deepEqual(room({cores:16,small:false}),{size:8,most:3})
   assert.deepEqual(room({cores:2,small:false}),{size:1,most:1})
+})
+// 둥근 머리가 어깨 앞에 놓인 사진. 깊이가 번져 어깨 일부도 머리인 줄 안다
+const bust=body=>{
+  const at=q=>[q%W,q/W|0],head=q=>{const [x,y]=at(q);return Math.hypot(x-280,y-240)<90},robot=new Uint8Array(N),core=new Uint8Array(N)
+  for(let q=0;q<N;q++){const [x,y]=at(q);robot[q]=head(q)||y>250&&x>90&&x<470?1:0;core[q]=Math.hypot(x-280,y-240)<60||Math.hypot(x-200,y-300)<14?1:0}
+  // 머리 가운데의 홈은 어둡고, 아래쪽은 그늘졌다
+  const colour=(x,y)=>{const q=y*W+x;if(!robot[q])return [90,70,60];if(!head(q))return body;const k=x===280?.7:y>290?.6:1;return [220*k,220*k,225*k]}
+  return {head,out:crown(colour,robot,core)}
+}
+test('깊이가 어깨로 번져도 색으로 머리만 가려낸다',()=>{
+  const {head,out}=bust([20,60,200])
+  let wrong=0,size=0;for(let q=0;q<N;q++){size+=head(q);wrong+=out[q]!==+head(q)}
+  assert.ok(wrong<.05*size,'틀린 칸 '+wrong+' / '+size)
+  assert.equal(out[300*W+200],0,'머리로 잘못 안 어깨');assert.equal(out[310*W+280],1,'그늘진 턱')
+})
+test('머리와 어깨의 색이 같으면 머리를 가려내지 않는다',()=>assert.equal(bust([220,220,225]).out,null))
+test('가장 가까운 씨앗까지의 거리를 잰다',()=>{
+  const on=new Uint8Array(20*10);on[5*20+4]=1
+  const D=far(on,20);near(D[5*20+4],0);near(D[5*20+14],10);near(D[2*20+1],3*Math.SQRT2)
 })

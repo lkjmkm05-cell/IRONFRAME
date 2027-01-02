@@ -24,7 +24,8 @@ test('the site copies match the data files',()=>{
 test('seconds become integer 60Hz ticks',()=>{
   const {ticks,frames,weapons}=createConfig(balance,ext)
   assert.deepEqual({...ticks},{dashStartup:3,dashMinActive:9,guardDeploy:5,inputBuffer:7,homingCut:11,chaffStep:15,
-    groundCoolDelay:24,stagger:42,staggerDecayDelay:90,overheat:66,respawnInvuln:120,syncLungeMax:56})
+    groundCoolDelay:24,stagger:42,staggerDecayDelay:90,overheat:66,respawnInvuln:120,syncLungeMax:56,
+    chainMin:6,chainMax:18,hitstun:30,down:48,rise:30})
   assert.deepEqual(Object.fromEntries(Object.entries(frames).map(([id,f])=>[id,[f.landingTicks.normal,f.landingTicks.redline]])),{
     medium_standard:[21,29],light_high_mobility:[18,26],heavy_firepower:[25,33],stripped_emergency:[17,25]})
   assert.deepEqual({...weapons.railgun.ticks},{windup:11,active:1,recovery:21,cooldown:132,reload:300})

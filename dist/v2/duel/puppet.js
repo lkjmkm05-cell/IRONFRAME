@@ -68,13 +68,14 @@ export class Puppet {
     this.hero.position.set(u.x,u.y,u.z)
     this.hero.rotation.y=s.yaw
     this.ring.position.set(u.x,.08,u.z)
-    this.tilt.rotation.set(s.leanX,0,s.leanZ)
-    this.tilt.position.y=centre+.22*s.glide+1.1*s.hover-.03*s.crouch
+    // 쓰러지면 등을 대고 눕는다.
+    this.tilt.rotation.set(s.leanX*(1-s.fall)-1.48*s.fall,0,s.leanZ*(1-s.fall))
+    this.tilt.position.y=centre*(1-s.fall)+.85*s.fall+.22*s.glide+1.1*s.hover-.03*s.crouch
     this.actor.apply(s.mode,s.t,dt)
     this.paint(u)
     this.shield.visible=s.guard>.05
     this.shield.material.opacity=(u.guarding?.38:.16)*s.guard
-    this.bubble.visible=!!u.shield
+    this.bubble.visible=!!(u.shield||u.rise)
     const thrust=u.state==='AerialAscent'?1:Math.max(s.glide,.85*s.hover)
     for(const jet of this.jets){
       jet.visible=thrust>.08

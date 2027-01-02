@@ -113,7 +113,7 @@ test('melee reaches 35m once and cannot chase outside sync',()=>{
     const c=duel(rifle,d)
     c.tick({pressed:['melee']})
     run(c,90)
-    assert.equal(c.enemy.hp,d===35?540:650)
+    assert.equal(c.enemy.hp,d===35?570:650)
   }
 })
 test('four missiles consume one round and rifle magazine automatically reloads',()=>{

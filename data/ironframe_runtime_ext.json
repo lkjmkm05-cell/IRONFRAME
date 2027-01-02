@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "ext_version": "0.1.3",
+    "ext_version": "0.2.0",
     "requires_balance_version": "0.1.0-prototype",
     "notes": "v1.1 실행 확장 수치. 확정 balance JSON에 없는 값만 둔다. 초기 튜닝 가능."
   },
@@ -23,7 +23,20 @@
     "distance_m": 7.0
   },
   "melee": {
-    "sync_lunge_max_sec": 0.93
+    "sync_lunge_max_sec": 0.93,
+    "chain_min_sec": 0.1,
+    "chain_max_sec": 0.3,
+    "hitstun_sec": 0.5,
+    "followups": [
+      { "damage": 70.0, "stagger": 35.0, "windup_sec": 0.1, "active_sec": 0.15, "recovery_sec": 0.3, "knockdown": false },
+      { "damage": 110.0, "stagger": 0.0, "windup_sec": 0.1, "active_sec": 0.15, "recovery_sec": 0.5, "knockdown": true }
+    ]
+  },
+  "down": {
+    "max_chain_hits": 4,
+    "duration_sec": 0.8,
+    "rise_protect_sec": 0.5,
+    "fall_speed_mps": 20.0
   },
   "stagger": {
     "threshold": 100.0,
@@ -43,8 +56,8 @@
     {
       "id": "pile_bunker_blade",
       "projectile_count": 1,
-      "damage": 110.0,
-      "stagger": 65.0,
+      "damage": 80.0,
+      "stagger": 35.0,
       "guard_heat_per_use": 15.0,
       "windup_sec": 0.1,
       "active_sec": 0.15,

@@ -180,11 +180,11 @@ function combatHud({unit,enemy,range,sync,supply}){
       $(id).style.setProperty('--left',value/core.supply.pool*100+'%')
     }
   }
-  const status=u=>!u.hp?'격파':u.stun?'경직 '+u.stun:u.melee?'근접 돌진':states[u.state]+(u.stateTicks?' '+u.stateTicks:'')
+  const status=u=>!u.hp?'격파':u.down?'쓰러짐':u.stun?'경직 '+u.stun:u.melee?'근접 '+u.attack.stage+'타':states[u.state]+(u.stateTicks?' '+u.stateTicks:'')
   for(const [u,label,bar,action] of [[unit,'own','life','state'],[enemy,'foe','foelife','condition']]){
     $(label).textContent='HP '+Math.ceil(u.hp)+' / '+u.maxHp
     $(bar).value=u.hp/u.maxHp
-    $(action).textContent=u.shield?'재출격 보호 '+(u.shield/60).toFixed(1)+'초':status(u)+' · 충격 '+Math.floor(u.stagger)
+    $(action).textContent=u.shield?'재출격 보호 '+(u.shield/60).toFixed(1)+'초':u.rise?'기상 보호 '+(u.rise/60).toFixed(1)+'초':status(u)+' · 충격 '+Math.floor(u.stagger)
   }
   $('range').textContent=range.toFixed(1)+' m'
   $('lock').textContent=sync?'동기화':'비동기'

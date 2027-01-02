@@ -45,15 +45,17 @@ export class ThermalUnit {
   }
   // Start methods return false when refused. An accepted action may still
   // overheat the unit instead of moving it.
-  startDash(){
+  // attacking adds the cancel cost of breaking off a shot or a lunge.
+  startDash(attacking=false){
     if(!this.free&&this.state!=='AerialAscent'&&this.state!=='ShieldGuard')return false
-    this.addHeat(this.config.balance.thermal_system.boost_dash.ignition_heat,'action')
+    const heat=this.config.balance.thermal_system
+    this.addHeat(heat.boost_dash.ignition_heat+(attacking?heat.cancel_extra_heat:0),'action')
     if(!this.isOverheated)this.enter('BoostDash')
     return true
   }
-  startStep(){
-    const cancel=this.state==='BoostDash'
-    if(!this.free&&!cancel&&this.state!=='AerialAscent'&&this.state!=='ShieldGuard')return false
+  startStep(attacking=false){
+    const dashing=this.state==='BoostDash',cancel=dashing||attacking
+    if(!this.free&&!dashing&&this.state!=='AerialAscent'&&this.state!=='ShieldGuard')return false
     const heat=this.config.balance.thermal_system
     this.addHeat(heat.chaff_step.heat_cost+(cancel?heat.cancel_extra_heat:0),'action')
     if(!this.isOverheated){

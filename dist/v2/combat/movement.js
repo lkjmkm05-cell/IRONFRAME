@@ -44,6 +44,8 @@ export class Mover {
     if(thermal.airborne)this.fly(phase,thermal,ext.physics)
   }
   fly(phase,thermal,physics){
+    // weapons.js steers a lunge. Landing recovery waits until it is over.
+    if(phase==='Lunge'){this.vy=0;return}
     // Dashes and steps hold their height. Heat limits how long that lasts.
     if(phase==='BoostDash'||phase==='ChaffStep')this.vy=0
     else if(phase==='AerialAscent')this.vy=thermal.age<=1?physics.jump_initial_speed_mps:physics.ascent_speed_mps

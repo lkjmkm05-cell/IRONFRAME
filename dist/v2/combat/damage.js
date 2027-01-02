@@ -11,10 +11,15 @@ export function damage(u,hits,config){
   if(!hits.length||!u.hp)return
   const t=u.thermal,guard=t.isGuarding
   u.flash=7
-  for(const {w,damage,stagger} of hits){
+  for(const hit of hits){
+    const {w,damage,stagger}=hit
     if(guard)t.addHeat(w.guard_heat_per_use/w.projectile_count,'guard')
     else{
-      t.receiveHit()
+      // Projectiles of one shot share this record, so they heat only once.
+      if(t.isRedline&&!hit.heated){
+        hit.heated=true
+        t.receiveHit()
+      }
       u.hp=Math.max(0,u.hp-damage)
       u.stagger+=stagger
       u.delay=config.ticks.staggerDecayDelay

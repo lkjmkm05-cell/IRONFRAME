@@ -1,4 +1,5 @@
 // Deterministic match state. One call to tick() is one sixtieth of a second,
+// so nothing here receives elapsed time.
 import {Supply} from './supply.js'
 import {practiceCommand} from './bot.js'
 import {Weapons} from './weapons.js'
@@ -20,7 +21,7 @@ function readStick(command){
 
 class Fighter {
   constructor(config,frame,weapon,z){
-    this.hp=this.maxHp=config.frames[frame].max_hp??Math.round(config.frames.medium_standard.max_hp*config.ext.supply.stripped_hp_ratio)
+    this.hp=this.maxHp=config.frames[frame].max_hp??Math.floor(config.frames.medium_standard.max_hp*config.ext.supply.stripped_hp_ratio)
     this.stagger=this.delay=this.stun=this.flash=0
     this.weapon=new Weapons(config,weapon)
     this.hits=[]
@@ -40,7 +41,7 @@ class Fighter {
     weapon.tick(config)
     const locked=this.stun>0
     if(locked)this.stun--
-    const stick=locked||weapon.attack?.melee?null:readStick(command)
+    const stick=locked?null:readStick(command)
     for(const kind of command.pressed||[])
       if(['boost','step','fire','melee'].includes(kind))buffer.press(kind,config.ticks.inputBuffer)
 
@@ -49,8 +50,12 @@ class Fighter {
     const started=buffer.consume(kind=>{
       if(locked)return false
       if(kind==='fire'||kind==='melee')return weapon.start(kind,this,target,config)
-      if(weapon.attack?.melee)return false
-      return kind==='step'?thermal.startStep():stick?thermal.startDash():thermal.startAscent()
+      // Steps and dashes break off an attack. Climbing leaves a shot running.
+      const cancel=!!weapon.attack&&(kind==='step'||!!stick)
+      if(weapon.attack?.melee&&(!cancel||thermal.airborne&&mover.y<=0))return false
+      const ok=kind==='step'?thermal.startStep(cancel):stick?thermal.startDash(cancel):thermal.startAscent()
+      if(ok&&cancel)weapon.attack=null
+      return ok
     })
     if(started==='boost'||started==='step')mover.aim(started,stick,config)
 
@@ -58,7 +63,7 @@ class Fighter {
     const before=thermal.state
     this.cuttingHoming=thermal.homingCutTicks>0
     thermal.tick()
-    mover.advance(timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config)
+    mover.advance(weapon.lunging?'Lunge':timed.includes(before)?before:thermal.state,thermal,weapon.attack?.melee?null:stick,config)
   }
   snapshot(){
     const {x,y,z,yaw,warp}=this.mover,t=this.thermal

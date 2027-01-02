@@ -10,6 +10,7 @@ export class Weapons {
     this.cooldown={fire:0,melee:0}
     this.attack=null
   }
+  get lunging(){return !!this.attack?.melee&&this.attack.age<this.attack.travel}
   tick(config){
     for(const kind of ['fire','melee'])if(this.cooldown[kind])this.cooldown[kind]--
     if(this.reload&&!--this.reload)this.ammo=config.weapons[this.id].magazine

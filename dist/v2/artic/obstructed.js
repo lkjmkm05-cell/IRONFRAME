@@ -51,11 +51,12 @@ export function followArm({rows,arms,side,height,step}){
       const {box}=found.get(i)
       if(i<arms[arms.length>>1].i&&prev&&(!overlap(box,prev)||Math.abs(box.x-prev.x)>.5*width)){
         for(const k of order)if(k<=i)found.delete(k)
+        sure=true
         break
       }
       prev=box;low=i
     }
-    end=rows[Math.min(first,low)].y;sure=true
+    end=rows[Math.min(first,low)].y
   }
   const clean=[...found].filter(([i,f])=>!fused(f.box,i,f.gap)).map(([i,f])=>({i,...f})).sort((a,b)=>a.i-b.i)
   const low=Math.min(...found.keys())

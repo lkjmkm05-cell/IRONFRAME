@@ -135,7 +135,7 @@ export function anatomy(packed,sections){
   const hidden={}
   if(found)for(const s of sides){
     hidden[s]=followArm({rows,arms,side:s,height,step})
-    // 옆에 늘어진 날개를 가려낸 팔은 그 끝이 손끝이다. 좌우 폭만 본 끝은 날개까지 내려가 있을 수 있다.
+    // 손끝에서 다른 것으로 건너뛴 곳을 찾았으면 그 위가 손끝이다. 좌우 폭만 본 끝은 날개까지 내려가 있을 수 있다.
     if(hidden[s])ends[s]=hidden[s].sure?hidden[s].end:Math.min(ends[s],hidden[s].end)
   }
   const armWidth=found?median(arms.map(r=>mid(r.split.R.right-r.split.R.left,r.split.L.right-r.split.L.left))):.55*half

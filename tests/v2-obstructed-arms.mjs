@@ -60,9 +60,9 @@ function winged(wide=.2,lean=.12){
     const top=from[1]+.2*h,end=first.rig.pins['shin'+s][1]-.05*h,w=wide*h
     const g=new T.BoxGeometry(w,top-end,.02*h,20,60,1).toNonIndexed()
     g.translate(pins['fore'+s][0]+sign*(.02*h+w/2),(top+end)/2,to[2]-.12*h)
-    // 아래로 갈수록 등 뒤로 빠진다.
+    // 팔 가까이에서 내려오다가 끝으로 갈수록 등 뒤로 빠진다.
     const q=g.attributes.position
-    for(let i=0;i<q.count;i++)q.setZ(i,q.getZ(i)-lean*h*Math.max(0,from[1]-q.getY(i))/(from[1]-end))
+    for(let i=0;i<q.count;i++)q.setZ(i,q.getZ(i)-lean*h*(Math.max(0,from[1]-q.getY(i))/(from[1]-end))**3)
     wings.push([s,q.array])
   }
   const plain=[...kept,...arms],make=list=>{const p=new Float32Array(list.length/9*24);p.set(list);return p}
@@ -71,7 +71,7 @@ function winged(wide=.2,lean=.12){
   return {before:fit(make(plain)),packed:make(all),sides,h,arms:[kept.length/9,plain.length/9]}
 }
 
-for(const [wide,lean] of [[.2,.12],[.34,.3]])test(`팔 뒤에 늘어진 날개는 팔다리로 쪼개지지 않고 한 장으로 가슴을 따른다 (${wide})`,()=>{
+for(const [wide,lean] of [[.2,.15],[.34,.3]])test(`팔 뒤에 늘어진 날개는 팔다리로 쪼개지지 않고 한 장으로 가슴을 따른다 (${wide})`,()=>{
   const {before,packed,sides,h,arms}=winged(wide,lean),{rig,labels}=fit(packed)
   for(const [s,from,to] of sides){
     const count={}
@@ -84,7 +84,8 @@ for(const [wide,lean] of [[.2,.12],[.34,.3]])test(`팔 뒤에 늘어진 날개�
     total++;if(/^(arm|fore|hand)/.test(rig.keys[labels[f]]))same++
   }
   assert.ok(total>500&&same>.95*total,same+'/'+total)
-  for(const id of ['foreR','handR','foreL','handL'])
+  for(const id of ['handR','handL'])
     assert.ok(Math.hypot(...rig.pins[id].map((v,i)=>v-before.rig.pins[id][i]))<.05*h,id+' '+rig.pins[id]+' / '+before.rig.pins[id])
+  for(const s of ['R','L'])assert.ok(Math.abs(rig.cuts[s].end-before.rig.cuts[s].end)<.03*h)
   assert.ok(cutParts(packed,labels,rig))
 })

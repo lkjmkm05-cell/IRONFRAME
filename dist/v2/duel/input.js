@@ -1,8 +1,8 @@
 // Every control is held by a pointer ID or a key code. Releasing one source
 // never affects another, so a second thumb can act while the first one steers.
 const keys={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',
-  Space:'boost',ShiftLeft:'step',ShiftRight:'step',KeyL:'guard'}
-const actions=['boost','step']
+  Space:'boost',ShiftLeft:'step',ShiftRight:'step',KeyL:'guard',KeyJ:'fire',KeyK:'melee'}
+const actions=['boost','step','fire','melee']
 
 export class InputState {
   constructor(){this.clear()}

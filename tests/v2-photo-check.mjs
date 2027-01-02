@@ -69,7 +69,12 @@ test('정상 여백과 실제 잘림, 작은 전경과 인식 실패를 구별�
   assert.equal(foregroundIssue(v,2).code,'small')
   for(let y=1;y<60;y++)v.mask.fill(1,y*100+40,y*100+60)
   assert.equal(foregroundIssue(v,3),undefined)
+  // 얇은 끝만 닿으면 알리기만 하고 사진은 그대로 쓴다.
   v.mask[40]=1
+  const tip=foregroundIssue(v,4)
+  assert.equal(tip.code,'grazed')
+  assert.equal(exclusions([tip]),undefined)
+  v.mask.fill(1,40,46)
   assert.equal(foregroundIssue(v,4).code,'clipped')
 })
 test('밝기와 흔들림은 경고만 하고 중복과 소수 화면 비율은 해당 번호를 짚는다',()=>{

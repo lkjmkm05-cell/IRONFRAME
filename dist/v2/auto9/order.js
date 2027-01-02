@@ -1,6 +1,7 @@
 import {angles,inspectAlignment} from './guard.js'
 import {problem} from '../auto/checks.js'
 import {orbit} from './orbit.js'
+import {lens} from './lens.js'
 
 const identity=Array.from({length:9},(_,i)=>i)
 export const reorder=(items,order)=>order.map(i=>items[i])
@@ -26,6 +27,26 @@ export function scaled(v){
     mask[y*width+x]=v.mask[Math.floor((y+.5)*v.height/height)*v.width+Math.floor((x+.5)*v.width/width)]
   return {mask,width,height,focal:v.focal}
 }
+// 메신저로 받았거나 편집한 사진에는 렌즈 정보가 없다. 배율을 잘못 잡으면 순서가 맞아도 윤곽이 어긋나며,
+// 날개처럼 몸에서 멀리 나온 부품이 클수록 심하다. 배율을 바꿔 가며 짧게 정렬해 윤곽이 가장 잘 맞는 값을 찾는다.
+const zooms=[20,24,28,32,37,43,50,58,68,80,95]
+export function zoomed(views,exclude=-1,solve=orbit){
+  const small=views.map(scaled)
+  const scores=zooms.map(mm=>{
+    const trial=small.map(v=>v&&{...v,focal:lens(v.width,v.height,mm)})
+    try{return errors(trial,solve(trial,{exclude,rounds:24,quick:true})).score}catch{return Infinity}
+  })
+  const best=Math.min(...scores),i=scores.indexOf(best)
+  if(!Number.isFinite(best)||Math.max(...scores)-best<1)return null
+  // 가장 좋은 값과 그 양옆을 지나는 포물선의 꼭짓점을 쓴다. 눈금은 거의 같은 비율로 벌어져 있다.
+  let shift=0
+  if(i&&i<zooms.length-1&&Number.isFinite(scores[i-1]+scores[i+1])){
+    const bend=scores[i-1]-2*best+scores[i+1]
+    if(bend>0)shift=(scores[i-1]-scores[i+1])/(2*bend)
+  }
+  const mm=zooms[i]*Math.pow(zooms[i+Math.sign(shift)]/zooms[i],Math.abs(shift))
+  return views.map(v=>v&&{...v,mm,guessed:true,focal:lens(v.width,v.height,mm)})
+}
 export function errors(views,solved){
   const scale=1024/Math.max(...views.filter(Boolean).map(v=>Math.max(v.width,v.height)))
   const values=solved.map(s=>s?s.error*scale:0)
@@ -39,7 +60,8 @@ function rank(views,exclude,progress,solve){
     const ordered=reorder(small,c.order)
     try{
       const solved=solve(ordered,{exclude,rounds:7,quick:true})
-      const drift=angles(solved).reduce((m,a)=>a?Math.max(m,a.yaw,a.tilt,a.roll):m,0)
+      // 윗면의 기울기는 순서와 관계없이 사진마다 다르므로 허용한 만큼 뺀다.
+      const drift=angles(solved).reduce((m,a,i)=>a?Math.max(m,a.yaw,i===8?a.tilt-16:a.tilt,a.roll):m,0)
       c.score=Math.hypot(errors(ordered,solved).score,Math.max(0,drift-12))
     }catch{c.score=Infinity}
     progress?.((i+1)/list.length)
@@ -61,12 +83,25 @@ function doubt(slots){
 }
 
 export function align(views,exclude=-1,progress,solve=orbit){
+  // 디코더는 렌즈 정보가 없는 사진의 mm을 null로 둔다. 한 장이라도 있으면 같은 카메라로 찍은 것으로 본다.
+  const active=views.filter((v,i)=>v&&i!==exclude),known=active.find(v=>v.mm>0)?.mm
+  const blank=active.length>0&&active.every(v=>v.mm===null)
+  if(blank)views=zoomed(views,exclude,solve)??views
+  else if(known&&active.some(v=>v.mm===null))
+    views=views.map(v=>v?.mm===null?{...v,mm:known,guessed:true,focal:lens(v.width,v.height,known)}:v)
   const solved=solve(views,{exclude,progress:t=>progress?.('정렬',t)})
   if(reliable(views,solved))return {views,solved,order:identity}
+  // 잘라 낸 사진은 렌즈 정보가 남아 있어도 배율이 달라진다.
+  if(known){
+    const other=zoomed(views,exclude,solve),refit=other&&solve(other,{exclude})
+    if(refit&&reliable(other,refit))return {views:other,solved:refit,order:identity}
+  }
   const ranked=rank(views,exclude,t=>progress?.('순서 검사',t),solve)
   const best=ranked[0]
   if(decisive(ranked)){
-    const ordered=reorder(views,best.order)
+    let ordered=reorder(views,best.order)
+    // 틀린 순서로 추정한 배율은 믿을 수 없다.
+    if(blank)ordered=zoomed(ordered,exclude,solve)??ordered
     const refit=solve(ordered,{exclude,progress:t=>progress?.('재정렬',t)})
     if(reliable(ordered,refit))return {views:ordered,solved:refit,...best}
   }

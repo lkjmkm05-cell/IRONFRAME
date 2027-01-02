@@ -7,6 +7,10 @@ function median(values){
   return (a[a.length>>1]+a[(a.length-1)>>1])/2
 }
 
+// 윗면은 머리 바로 위에서 찍기 어렵다. 앞쪽으로 38도까지 비스듬히 내려다본 사진도 윗면의 모양을 알려 준다.
+// 화면 안에서 돌아간 정도는 촬영 순서를 뜻하므로 둘레와 같은 기준을 쓴다.
+const lean=38
+
 // Compare the estimated ring with the capture protocol, using the peer
 // elevation rather than assuming that the camera was exactly level.
 export function angles(solved){
@@ -18,8 +22,8 @@ export function angles(solved){
     const [,,,a,e,r]=s.params,top=i===ring.length
     // At the pole, roll and azimuth describe one image-plane rotation.
     const yaw=top?degrees(a+r):degrees(a+i*spacing)
-    const tilt=degrees(e-(top?Math.PI/2:pitch)),roll=top?0:degrees(r)
-    return {yaw,tilt,roll,outlier:Math.max(yaw,tilt,roll)>degrees(spacing)/2}
+    const tilt=degrees(e-(top?Math.PI/2:pitch)),roll=top?0:degrees(r),half=degrees(spacing)/2
+    return {yaw,tilt,roll,outlier:Math.max(yaw,roll)>half||tilt>(top?lean:half)}
   })
 }
 

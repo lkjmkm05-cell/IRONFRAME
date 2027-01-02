@@ -12,6 +12,8 @@ function median(values){
 const lean=38
 // 윤곽이 모두 맞을 때만 쓰는 넉넉한 기준이다(ease.js).
 export const eased={ring:30,top:58}
+// 사진끼리 생김새가 달라 윤곽을 밀어 맞춘 묶음은 각도도 그만큼 흔들린다.
+export const loosened={ring:40,top:58}
 
 // Compare the estimated ring with the capture protocol, using the peer
 // elevation rather than assuming that the camera was exactly level.

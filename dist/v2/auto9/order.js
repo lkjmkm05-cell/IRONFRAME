@@ -2,7 +2,7 @@ import {angles,inspectAlignment} from './guard.js'
 import {problem} from '../auto/checks.js'
 import {orbit} from './orbit.js'
 import {lens} from './lens.js'
-import {ease} from './ease.js'
+import {ease,loosen} from './ease.js'
 
 const identity=Array.from({length:9},(_,i)=>i)
 export const reorder=(items,order)=>order.map(i=>items[i])
@@ -118,6 +118,15 @@ export function align(views,exclude=-1,progress,solve=orbit){
   // 바꾼 순서로도 맞지 않으면 각도가 조금 어긋난 사진과 윗면에만 찍힌 부품을 받아들여 본다.
   const other=exclude<0?ease(views,solve):null
   if(other)return {views:other.views,solved:other.solved,order:identity,eased:true,lost:other.lost}
+  // 방향은 차례대로 도는데 사진마다 생김새가 조금씩 다르면 사진을 밀어 맞춘다.
+  // 생김새가 다르면 순서 점수도 흐려져 정면까지 바꾸려 들 수 있다. 정면은 사람이 가장 확실히 아는 사진이므로 그대로 두고,
+  // 나머지 순서를 바꾼 쪽이 훨씬 잘 맞을 때만 그 순서로 해 본다.
+  const own=ranked.find(c=>!c.message),rival=ranked.find(c=>c.message&&c.order[0]===0&&c.order[8]===8)
+  const swapped=rival&&rival.score+3<own.score&&rival.score<.65*own.score,order=swapped?rival:own
+  let placed=swapped?reorder(views,order.order):views
+  if(swapped&&blank)placed=zoomed(placed,exclude,solve)??placed
+  const loose=(exclude<0||exclude===8)&&loosen(placed,solve,t=>progress?.('맞춤',t))
+  if(loose)return {...loose,order:order.order,message:order.message}
   const suspect=ranked.slice(0,2).flatMap(c=>c.order.flatMap((v,i)=>i!==v?[i+1]:[]))
   if(!best.message){
     const {values}=errors(views,solved)

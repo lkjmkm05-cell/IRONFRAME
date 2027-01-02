@@ -4,7 +4,7 @@ import {depthSpans} from './tracks.js'
 const mid=(a,b)=>(a+b)/2,median=a=>a.slice().sort((x,y)=>x-y)[a.length>>1]
 const overlap=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)
 
-export function followArm({rows,arms,side,height,step}){
+export function followArm({rows,arms,side,height,step,onLeg=()=>false}){
   const sign=side==='R'?-1:1,j=side==='R'?0:1,found=new Map()
   const pieces=(r,gap)=>depthSpans(r.lines,step*.3).filter(b=>b.w>step&&sign*(b.x-gap)>0)
   const largest=list=>list.reduce((a,b)=>!a||b.area>a.area?b:a,null)
@@ -25,7 +25,9 @@ export function followArm({rows,arms,side,height,step}){
   let crossed=0,miss=0,end=rows[first].y,skipped=false,sure=false
   for(let i=first-1;i>=0;i--){
     const core=rows[i].spans.find(b=>b.left<arms[0].split.core.right&&b.right>arms[0].split.core.left)
-    const edge=core&&(sign<0?core.left:core.right)
+    // 꼬리나 가운데 장갑만 축에 걸치면 그 옆의 다리까지가 몸이다.
+    const body=core&&[core,...rows[i].spans.filter(b=>onLeg(i,side,b))]
+    const edge=core&&(sign<0?Math.min(...body.map(b=>b.left)):Math.max(...body.map(b=>b.right)))
     const list=core?pieces(rows[i],edge).filter(b=>sign*((sign<0?b.right:b.left)-edge)>0&&overlap(b,last)&&b.w<1.7*width):[]
     const box=largest(list)
     if(box){

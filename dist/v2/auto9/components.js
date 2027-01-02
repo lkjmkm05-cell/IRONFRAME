@@ -29,6 +29,7 @@ function phantom(positions,piece,views,covered){
 
 // A vertex contact does not attach a surface. Group faces by common
 // edges, including all neighbours along a non-manifold edge.
+// keepParts가 수이면 전체 면에서 그 비율보다 작은 조각은 남기지 않는다.
 export function checkSurface(mesh,step,views=[],keepParts=false){
   const {positions:p,indices:t}=mesh
   const vertices=p.length/3,edges=new Map()
@@ -75,7 +76,7 @@ export function checkSurface(mesh,step,views=[],keepParts=false){
     t.forEach((v,i)=>pieces.get(root(Math.floor(i/3)))?.push(v))
     const covered=views.map(view=>project(p,indices,view))
     const kept=[]
-    for(const piece of pieces.values())if(!views.length||!phantom(p,piece,views,covered)){
+    for(const piece of pieces.values())if(!(piece.length<keepParts*t.length&&keepParts!==true)&&(!views.length||!phantom(p,piece,views,covered))){
       if(keepParts){for(const v of piece){used[v]=1;kept.push(v)}continue}
       throw Error('형상 검사 실패. 본체와 떨어진 큰 부품이 있어 자동 삭제하거나 연결하지 않았습니다. 배경이 함께 잘렸거나 이음부가 지워진 사진이 있는지 확인하세요.')
     }

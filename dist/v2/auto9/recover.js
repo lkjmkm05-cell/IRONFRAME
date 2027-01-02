@@ -5,7 +5,7 @@ import {segment} from './isnet.js'
 import {align} from './order.js'
 import {recall} from './recall.js'
 import {inspectSet,exclusions,foregroundIssue,problem,caution} from '../auto/checks.js'
-import {guard,eased} from './guard.js'
+import {guard,eased,loosened} from './guard.js'
 import {checkSurface} from './components.js'
 import {diagnostics} from './check.js'
 import {carve} from '../reconstruction/visual-hull.js'
@@ -52,14 +52,13 @@ export function shape(input,{size=224,progress,keepParts=false,issue,recut,match
     const corrected=recut(matched.views)
     const check=align(corrected,issue?issue.slot-1:-1,progress)
     if(check.message)throw Error('사진 순서가 확실하지 않습니다. 정면부터 둘레 8장과 윗면 순서를 확인하세요.')
-    matched.views=corrected
-    matched.solved=check.solved
+    Object.assign(matched,{views:check.views,solved:check.solved,eased:check.eased,loose:check.loose})
   }
-  const {views,solved,order,message,lost}=matched
+  const {views,solved,order,message,lost,loose}=matched
   issue??=matched.issue
   let extent=.68
   progress?.('정렬 검사',0)
-  const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x),matched.eased&&eased)
+  const guarded=guard(views,solved,extent,x=>progress?.('재정렬',x),matched.loose?loosened:matched.eased&&eased)
   const {carving,alignment}=guarded
   // 정렬까지는 아홉 칸을 유지하고 형상과 색에는 통과한 시점만 보낸다.
   const projected=guarded.projected.flatMap((v,i)=>alignment.excluded===i+1?[]:[{...v,slot:i+1}])
@@ -77,7 +76,9 @@ export function shape(input,{size=224,progress,keepParts=false,issue,recut,match
   const mould=mouldHead(field,{size,extent},projected,head)
   const body=bodyFrame(field,{size,extent}),limbs=body&&measureArms(projected,body)
   if(limbs)uncover(field,{size,extent},projected,limbs,body)
-  return {field,size,extent,step,carving,keepParts,projected,mould,limbs,views,alignment,order,message,lost,issue,progress}
+  // 모양이 다른 사진을 맞춘 기체에서 본체와 떨어진 작은 조각은 덜 맞은 자리가 남긴 부스러기다.
+  if(loose&&keepParts)keepParts=.02
+  return {field,size,extent,step,carving,keepParts,projected,mould,limbs,views,alignment,order,message,lost,loose,issue,progress}
 }
 function surface({field,size,extent,step,carving,keepParts}){
   const raw=surfaceNets(field,{size,extent})
@@ -125,7 +126,7 @@ export async function confirmArms(state,confirm){
   state.rig=rig
 }
 export function finish(state){
-  const {step,projected,mould,limbs,views,alignment,order,message,lost,progress}=state
+  const {step,projected,mould,limbs,views,alignment,order,message,lost,loose,progress}=state
   let {issue}=state
   progress?.('메시',.5)
   const {mesh,removedSpecks,phantoms}=state.made??surface(state)
@@ -141,7 +142,10 @@ export function finish(state){
   const masks=views.map(v=>v?.audit??null)
   if(message)warnings.push(message)
   if(lost)warnings.push('9번 사진에만 찍힌 부분은 다른 사진과 맞지 않아 쓰지 않았습니다.')
-  if(alignment.excluded){
+  // 윗면은 잘못 찍은 것이 아니라 모양에 쓰지 않은 것이므로 다시 찍으라고 하지 않는다.
+  const uneven=loose?'사진마다 모양이 조금 달라 9번을 빼고 서로 맞춰 만들었습니다. 이상하면 사진 순서를 확인하세요.':undefined
+  if(uneven)warnings.push(uneven)
+  if(alignment.excluded&&!(loose&&!issue&&alignment.excluded===9)){
     issue??=problem(alignment.excluded,'alignment')
     warnings.push(issue.message,caution(alignment.excluded))
   }
@@ -163,7 +167,7 @@ export function finish(state){
   const guess=views.find(v=>v?.guessed)
   if(guess)warnings.push('사진에 렌즈 정보가 없거나 맞지 않아 윤곽으로 화각을 추정했습니다. 35 mm 환산 '+Math.round(guess.mm)+' mm입니다.')
   if(unknown>.05)warnings.push('색상을 확인할 수 없는 표면이 5%를 넘습니다.')
-  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,issue,head:mould,arms:limbs?.arms,rig:state.rig},reports}
+  return {geometry,texture,views:projected,summary:{scores,triangles,unknown,warnings,masks,alignment,removedSpecks,phantoms,order,correction:message,uneven,issue,head:mould,arms:limbs?.arms,rig:state.rig},reports}
 }
 
 export async function prepareNine(files,{ort,weights,progress,detailed=false,skip}={}){

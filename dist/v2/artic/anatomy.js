@@ -83,6 +83,9 @@ export function anatomy(packed,sections,joined){
   const slim=skirt?waistline(first.rows,{axis,height:tall}):null
   // 다리가 없으면 잘록한 곳 바로 아래부터가 스커트다.
   const crotch=slim?slim.y-.06*tall:legs.at(-1)?.y
+  // 두 다리 사이에 꼬리가 따로 내려오면 셋이 모두 갈라진 높이에서 다리를 나눈다. 붙은 채로 자르면 꼬리가 다리를 따라 찢어진다.
+  const tails=tracks.filter(t=>t.row.spans.some(b=>b.left<axis&&b.right>axis&&b.left>t.R.right&&b.right<t.L.left))
+  const legTop=tails.length>.6*tracks.length&&tails.length>8?Math.min(crotch,tails.at(-1).row.y):crotch
   const thigh=legs.slice(-Math.ceil(legs.length*.3))
   // 날개 끝이 허벅지 높이까지 내려올 수 있다. 축에 가까운 다리 단면만 넓은 구간에서 본다.
   const back=slim?slim.back:median(legs.slice(-Math.ceil(legs.length*.6)).map(r=>Math.min(...sides.map(s=>{
@@ -148,7 +151,7 @@ export function anatomy(packed,sections,joined){
   const hidden={}
   if(found)for(const s of sides){
     if(ball||skirt&&!rear)continue // 팔을 가릴 등짐이 없다.
-    hidden[s]=followArm({rows,arms,side:s,height,step})
+    hidden[s]=followArm({rows,arms,side:s,height,step,onLeg})
     // 손끝에서 다른 것으로 건너뛴 곳을 찾았으면 그 위가 손끝이다. 좌우 폭만 본 끝은 날개까지 내려가 있을 수 있다.
     if(hidden[s])ends[s]=hidden[s].sure?hidden[s].end:Math.min(ends[s],hidden[s].end)
   }
@@ -237,7 +240,7 @@ export function anatomy(packed,sections,joined){
     covers['fore'+s]=[e.w*.34,e.w*.34,e.d*.3]
     covers['hand'+s]=[w.w*.34,w.w*.3,w.d*.3]
     pins['wing'+s]=[middle+sign*.14*height,shoulderY,rear?rear.z:back]
-    cuts[s]={inner:defaultGap[j],edge:defaultGap[j],end:end-1.6*step,start:high,legWidth,skirt:Infinity,legTop:crotch,armWidth:a.w,armBack:-Infinity}
+    cuts[s]={inner:defaultGap[j],edge:defaultGap[j],end:end-1.6*step,start:high,legWidth,skirt:Infinity,legTop,armWidth:a.w,armBack:-Infinity}
     soles[s]=floor
   }
   // 다리가 없어도 동작 계산은 두 다리를 쓴다. 보이지 않는 다리를 스커트 안에 세우고, 모양은 모두 골반에 붙인다.

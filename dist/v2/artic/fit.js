@@ -95,7 +95,10 @@ export function fit(packed,head,arms,known){
   let plan=anatomy(packed,sections)
   // 등 장비가 없고 세밀한 단면 규칙이 통하는 기체는 기존 계산을 그대로 쓴다.
   const {rear,skirt,round}=plan.rig.anatomy
-  if(!rear&&!skirt&&!round)try{return fitSections(packed)}catch{}
+  if(!rear&&!skirt&&!round)try{
+    const simple=fitSections(packed)
+    if(balanced(simple.rig))return simple
+  }catch{}
   const other=s=>Math.abs(plan.rig.cuts[s].end-arms[s][0].y)>.06*plan.rig.height
   const measured=arms&&(!plan.found||sides.some(other))
   // 어깨 장갑이나 안테나를 팔로 잡았으면 허리와 목도 그 높이에 끌려가므로 처음부터 다시 잰다.
@@ -138,6 +141,15 @@ export function fit(packed,head,arms,known){
     b[2]=hi
   }
   return {rig,labels}
+}
+// 단면 규칙은 팔이 허리 장갑이나 허벅지와 섞인 기체에서도 값을 낸다.
+// 팔꿈치가 어깨나 손목에 붙었거나 한쪽 팔의 경계만 몸 안쪽에 있으면 잘못 나눈 것이다.
+function balanced({pins,cuts,height}){
+  const edge=s=>Math.abs(cuts[s].edge-pins.root[0])
+  return Math.abs(edge('R')-edge('L'))<.1*height&&sides.every(s=>{
+    const upper=pins['arm'+s][1]-pins['fore'+s][1],lower=pins['fore'+s][1]-pins['hand'+s][1]
+    return upper>.35*lower&&lower>.25*upper
+  })
 }
 function fitSections(packed){
   const {rows,height,step,floor}=sections(packed.subarray(0,packed.length/24*9),160)
@@ -316,6 +328,17 @@ function rejoin(packed,{keys},ids){
   }
   for(let f=0;f<ids.length;f++){const r=root(f);size.set(r,(size.get(r)??0)+area(f))}
   for(const [r,n] of size){const t=teams[ids[r]];if(!main.has(t)||n>size.get(main.get(t)))main.set(t,r)}
+  // 등짐이 없는 기체에서 팔 뒤의 덮개만 깊이로 떨어져 나오면 날개 전체가 그 조각이다. 이웃이 팔뿐이면 팔로 돌려보낸다.
+  const near=new Map()
+  for(const list of points.values())for(const f of list)if(/^wing/.test(teams[ids[f]])&&main.get(teams[ids[f]])===root(f)){
+    const t=teams[ids[f]]
+    if(!near.has(t))near.set(t,new Set())
+    for(const g of list)near.get(t).add(teams[ids[g]])
+  }
+  for(const [t,set] of near){
+    const limb='arm'+t.at(-1)
+    if([...set].every(k=>k===t||k===limb)&&size.get(main.get(t))<.1*(size.get(main.get(limb))??0))main.delete(t)
+  }
   const votes=new Map()
   for(const list of points.values())for(const f of list){
     const r=root(f)

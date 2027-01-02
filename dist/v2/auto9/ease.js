@@ -1,7 +1,8 @@
 // 순서는 맞지만 몇 장의 각도가 어긋났거나 윗면에 다른 사진에는 없는 부품이 찍힌 사진 묶음을 살린다.
 // 평소 기준으로 정렬하지 못했을 때만 쓰므로 잘 맞는 사진의 결과는 달라지지 않는다.
 import {carve} from '../reconstruction/visual-hull.js'
-import {angles,eased} from './guard.js'
+import {angles,eased,loosened} from './guard.js'
+import {settle} from './settle.js'
 
 const limit=8,size=112,extent=.68
 const errors=(views,solved)=>{
@@ -53,4 +54,18 @@ export function ease(views,solve){
   if(lost<.002||lost>.12)return null
   const next=views.map((v,i)=>i===8?{...v,mask}:v),solved=solve(next,{top:best.top})
   return sound(next,solved)?{views:next,solved,lost}:null
+}
+
+// 여기까지 왔으면 카메라만 옮겨서는 맞지 않는 사진이다. 둘레 여덟 장이 차례대로 도는지만 확인하고 윤곽을 밀어 맞춘다.
+// 윗면은 그린 사진마다 기울기가 제각각이라 모양에는 쓰지 않는다.
+// 순서가 틀리면 한두 장만 크게 어긋나지 않고 둘레 전체가 크게 어긋난다.
+const apart=32,spread=17,left=6,lean=24 // 밀기 전의 가장 큰 어긋남과 평균, 민 뒤에 남은 어긋남(긴 변 1024 기준 화소), 둘레 카메라가 기운 각도
+export function loosen(views,solve,progress){
+  if(views.length!==9||views.slice(0,8).some(v=>!v))return null
+  const solved=solve(views,{exclude:8,progress:t=>progress?.(.5*t)}),e=errors(views,solved)
+  if(!turning(solved)||angles(solved,loosened).some(a=>a&&(a.outlier||Math.max(a.tilt,a.roll)>lean))||Math.max(...e)>apart||Math.hypot(...e)/Math.sqrt(8)>spread)return null
+  const made=settle(views,solved,{progress:t=>progress?.(.5+.5*t)})
+  if(made.rest>left)return null
+  const scale=Math.max(views[0].width,views[0].height)/1024
+  return {views:made.views,solved:solved.map(s=>s&&{...s,error:made.rest*scale,confidence:1}),eased:true,loose:{before:Math.max(...e),after:made.rest}}
 }

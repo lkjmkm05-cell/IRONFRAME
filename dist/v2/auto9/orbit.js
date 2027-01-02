@@ -60,19 +60,19 @@ function observe({width:w,height:h,mask},index){
   return {cx,cy,span:(ymax-ymin)/h,breadth:(xmax-xmin)/h,sdf,edge,inset}
 }
 
-function rays(c,u,v){
+export function rays(c,u,v){
   const {X,Y,Z,k,tx,ty,f}=c
   const a=u*k-tx,b=v*k-ty
   return [0,1,2].map(i=>a*X[i]+b*Y[i]).concat([0,1,2].map(i=>Z[i]+(u*X[i]+v*Y[i])/f))
 }
-function sample(image,x,y,w,h){
+export function sample(image,x,y,w,h){
   const u=clamp(x,0,w-1.00001),v=clamp(y,0,h-1.00001)
   const i=u|0,j=v|0,n=i+j*w,dx=u-i,dy=v-j
   return (image[n]*(1-dx)+image[n+1]*dx)*(1-dy)+(image[n+w]*(1-dx)+image[n+w+1]*dx)*dy-abs(x-u)-abs(y-v)
 }
 // Find a point on this foreground ray whose reprojections lie in all the
 // other silhouettes. Scan across disconnected intervals, then refine locally.
-function witness(ray,cams,images,skip,w,h,margin,steps,storage){
+export function witness(ray,cams,images,skip,w,h,margin,steps,storage){
   const [x,y,z,dx,dy,dz]=ray
   let n=0
   for(let j=0;j<cams.length;j++)if(j!==skip){
